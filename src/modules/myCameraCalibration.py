@@ -66,9 +66,19 @@ def myExtrinsicParameterCalibration(
 if __name__ == "__main__":
     from pprint import pformat
 
-    def runTestCase(category, number, name, overview, testInput, code, expected, test):
+    def runTestCase(
+        category,
+        number,
+        targetFunction,
+        name,
+        overview,
+        testInput,
+        code,
+        expected,
+        test,
+    ):
         print(f"\n[{category} {number}] {name}")
-        print("対象関数 : myExtrinsicParameterCalibration")
+        print(f"対象関数 : {targetFunction}")
         print(f"概要     : {overview}")
         print(f"入力     : {pformat(testInput, sort_dicts=False)}")
         print(f"実行コード: {code}")
@@ -152,6 +162,7 @@ if __name__ == "__main__":
     runTestCase(
         "個別テスト",
         counts["個別テスト"],
+        "recoverRealScaleTranslation",
         "実スケール並進ベクトルの出力契約",
         "実際の補助関数へ既知入力を渡して戻り値を確認します。",
         {"depthMap shape": (2, 2), "unitTranslation": [1.0, 0.0, 0.0]},
@@ -185,6 +196,7 @@ if __name__ == "__main__":
     runTestCase(
         "統合テスト",
         counts["統合テスト"],
+        "myExtrinsicParameterCalibration",
         "外部パラメータ較正の既知入出力",
         "各実関数を順に呼び出し、最終戻り値と順序を確認します。",
         {
@@ -238,6 +250,7 @@ if __name__ == "__main__":
         runTestCase(
             "異常系テスト",
             counts["異常系テスト"],
+            "myExtrinsicParameterCalibration",
             name,
             "不正な入力を拒否することを確認します。",
             replacements,
