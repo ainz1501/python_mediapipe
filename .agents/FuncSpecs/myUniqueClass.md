@@ -158,9 +158,10 @@ from depthFromDefocus import FocalStack
 
 ## テスト方法
 
-### 実行対象の切り替え
+### テストの配置・実行
 
-- `depthFromDefocus.py`の`TEST_TARGET`へ`"FocalStack"`を設定する。
+- テストコードは`src/other/test/FocalStackTest.py`へ配置し、実装をimportする。
+- プロジェクト直下から`.venv/bin/python src/other/test/FocalStackTest.py`を実行する。
 - FocalStackのテストだけを実行・表示し、Depth from Defocusのテストは実行・表示しない。
 - 集計にはFocalStackのテスト件数だけを含める。
 

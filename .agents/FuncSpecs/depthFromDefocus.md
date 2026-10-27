@@ -103,8 +103,8 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### 個別テスト
 
-- `initAIFImage`の仮置きが2次元の`np.ndarray`を返すことを確認する。
-- `alternatingMinimization`の仮置きが、2次元の深度マップと2次元のAIF画像を`np.ndarray`として返すことを確認する。
+- `initAIFImage()`の仮置きが3次元の`np.ndarray`を返すことを確認する。
+- `alternatingMinimization()`の仮置きが、2次元の深度マップと3次元のAIF画像を`np.ndarray`として返すことを確認する。
 - 各関数が返す配列が空でないことを確認する。
 
 ### 統合テスト
@@ -117,8 +117,8 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### テストデータ
 
-- 初期AIF画像とAIF画像には、3チャネル、4画素を表すshape `(3, 4)`の行列を使用する。
-- 深度マップにはshapeが`(1, 4)`の行列を使用する。
+- 初期AIF画像とAIF画像には、3チャネル、高さ2、幅2を表すshape `(3, 2, 2)`の配列を使用する。
+- 深度マップにはshapeが`(2, 2)`の行列を使用する。
 - 行列の行数・列数はともに4以下とする。
 
 ### 処理フロー目視チェックリスト
@@ -157,8 +157,8 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### テスト結果の表示
 
-- `depthFromDefocus.py`の`TEST_TARGET`へ`"Depth from Defocus"`を設定した場合だけ、本関数と使用関数のテストを実行・表示する。
-- `depthFromDefocus.py`を1回実行して、全テストケースを順番に実行する。
+- テストコードは`src/other/test/depthFromDefocusTest.py`へ配置し、実装をimportする。
+- プロジェクト直下から`.venv/bin/python src/other/test/depthFromDefocusTest.py`を1回実行して、全テストケースを順番に実行する。
 - 各ケースについて、概要、入力、真値またはゴール条件、実際の出力、結果をターミナルへ表示する。
 - 合格は`合格`、不合格は`不合格`と日本語で表示する。
 - テスト名、概要、入力、ゴール条件、実際の出力、最終集計も日本語で表示する。
