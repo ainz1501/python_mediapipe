@@ -87,7 +87,7 @@ rotationMatrix, unitTranslation = epa.eightPointAlgorithm(
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |depthMap|np.ndarray|(H, W)|float|各画素に対応するカメラ中心からの深度|
-|aifImage|np.ndarray|(C, H×W)|float|全画素に焦点が合ったAIF画像をチャネル、画素の順に並べた行列|
+|aifImage|np.ndarray|(C, H, W)|float|空間構造を保持したチャネル優先形式のAIF画像|
 
 ```python
 depthMap, aifImage = dfd.depthFromDefocus(focalStack)
@@ -138,7 +138,7 @@ realScaleTranslation = recoverRealScaleTranslation(
 
 ### 統合テスト
 
-- 8点以上の対応ランドマーク、shape `(K, C, HW)`の焦点スタック、内部パラメータ行列を実関数へ入力する。
+- 8点以上の対応ランドマーク、shape `(K, C, H, W)`の焦点スタック、内部パラメータ行列を実関数へ入力する。
 - 戻り値が回転行列、実スケール並進ベクトルの順であることを確認する。
 - 戻り値の型、shapeおよび既知出力を確認する。
 - 呼び出し先関数をモックへ置き換えない。

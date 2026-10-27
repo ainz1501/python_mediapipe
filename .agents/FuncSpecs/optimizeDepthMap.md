@@ -37,10 +37,10 @@
 
 ## 入力・出力
 （*は関数の出力を示す）
-- AIF画像 $I$（最初のループでは初期AIF画像 $I_{init}$ を入力）
-- 焦点スタック $J$
+- AIF画像 $I \in \R^{C \times H \times W}$（最初のループでは初期AIF画像 $I_{init}$ を入力）
+- 焦点スタック画像 $J \in \R^{K \times C \times H \times W}$
 - 撮影時のカメラパラメータ
-- 深度マップ $Z$ *
+- 深度マップ $Z \in \R^{H \times W}$ *
 
 ## ハイパーパラメータ
 以下のパラメータは`depthFromDefocus.py`モジュール内部で設定する<br>
@@ -92,10 +92,10 @@
 
 ### 入力・出力
 （*は関数の出力を示す）
-- AIF画像 `I`
+- AIF画像 `I` $\R^{C \times H \times W}$
 - 焦点スタック `J`
     - 焦点スタックの各画像用の独自クラス `FocalStack` を要素にもつ配列
-        - 画像 `J[].img` 
+        - 画像 `J[].img` $\R^{C \times H \times W}$
         - 撮影時のカメラのパラメータ `J[].params`
             - 焦点距離 `.f`
             - レンズ開口径 `.D`

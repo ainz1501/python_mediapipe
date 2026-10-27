@@ -44,10 +44,10 @@ AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高�
 （*は関数の出力を示す）
 - 深度マップ $\R^{H \times W}$
 - 焦点スタック $K$ 枚
-    - 画像 $\R^{C \times WH}$
+    - 画像 $\R^{C \times H \times W}$
     - 撮影時のパラメータ 
-- AIF画像 $\R^{C \times WH}$
-- AIF画像* $\R^{C \times WH}$
+- AIF画像 $\R^{C \times H \times W}$
+- AIF画像* $\R^{C \times H \times W}$
 - ガウスぼかしカーネル行列* $\R^{KWH \times WH}$
 - 焦点スタック行列* $\R^{C \times KWH}$
 
@@ -143,14 +143,14 @@ FISTAのステップサイズを求めるためのリプシッツ定数を求め
 - 焦点スタック $J_k$ 
     - 異なる焦点距離で撮影した各画像
         - 撮影した画像の枚数を $K$ とする
-    - 画像サイズを $m\times n$ とすると、各画像は $C \times mn$ のチャネル優先行列
+    - 画像サイズを $m\times n$ とすると、各画像は $C \times m \times n$ のチャネル優先配列
 - 撮影時のカメラのパラメータ
     - 焦点距離 $f$
     - 開口径 $D$
     - 物体側の合焦距離 $Z_f$
 - 初期AIF画像 $I_{init}$
     - 全ての画素でピントが合っている (AIF) 画像の初期値
-    - 画像サイズを $m \times n$ とすると、$C \times mn$ のチャネル優先行列
+    - 画像サイズを $m \times n$ とすると、$C \times m \times n$ のチャネル優先配列
 - 想定される深度範囲 $near, far$ 
 - グリッドサーチでのパラメータ
     - 深度サンプリング数 $n$

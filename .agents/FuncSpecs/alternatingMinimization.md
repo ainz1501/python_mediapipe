@@ -14,7 +14,7 @@
 ## 引数
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|initialAIFImage|np.ndarray|(C, HW)|float|`initAIFImage`により作成したAIF画像|
+|initialAIFImage|np.ndarray|(C, H, W)|float|`initAIFImage`により作成したAIF画像|
 |focalStack|dfd.FocalStack|-|-|焦点スタックに含まれる複数枚の画像と光学パラメータ|
 
 ## ハイパーパラメータ
@@ -28,7 +28,7 @@
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |depthMap|np.array|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
-|AIFImage|np.ndarray|(C, HW)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
+|AIFImage|np.ndarray|(C, H, W)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
 
 ## 処理フロー
 1. `AIFImage`に`initalAIFImage`を代入
