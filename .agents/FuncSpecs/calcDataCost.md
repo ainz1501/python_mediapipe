@@ -1,6 +1,6 @@
 # calcDataCost 関数
 
-焦点スタックの全画像へSobelフィルタを適用し、Gaussian重み付き局所パッチ内の鮮鋭度を集約して、全画像の全画素に対応するデータコストを作成する。
+焦点スタックの全画像を正規化して`calcPixelGradientStrength()`へ渡し、勾配強度Sを`exp(-S)`へ変換した値を取得する。`calcGaussianWeightedSharpness()`でGaussian重み付き集約を行った結果を、全画像の全画素に対応するデータコストとして格納する。
 
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
@@ -36,18 +36,17 @@
 2. shape `(K, H, W)`の`dataCost`を作成する。
 3. 各画像を格納順にfor文で取り出す。
 4. 取り出したshape `(C, H, W)`の画像を255で割り、同じshapeの`normalizedImage`を作成する。
-5. `calcPixelGradientStrength`へ`normalizedImage`を渡し、shape `(H, W)`の`pixelGradientStrength`を取得する。
-6. `calcGaussianWeightedSharpness`へ`pixelGradientStrength`を渡し、shape `(H, W)`の`sharpness`を取得する。
-7. `sharpness`を、エネルギー最小化で使用するデータコストへ変換する。
-8. 画像`k`のデータコストを`dataCost[k, :, :]`へ格納する。
-9. 次の画像について処理フロー3から8を繰り返す。
-10. 全画像の処理後、`dataCost`を返す。
+5. `calcPixelGradientStrength()`へ`normalizedImage`を渡し、勾配強度Sを`exp(-S)`へ変換したshape `(H, W)`の`pixelGradientStrength`を取得する。
+6. `calcGaussianWeightedSharpness()`へ`pixelGradientStrength`を渡し、shape `(H, W)`のGaussian重み付き集約結果`sharpness`を取得する。
+7. `sharpness`を追加変換せず、画像`k`のデータコストとして`dataCost[k, :, :]`へ格納する。
+8. 次の画像について処理フロー3から7を繰り返す。
+9. 全画像の処理後、`dataCost`を返す。
 
 ## 使用関数の呼び出し
 
 ### `calcPixelGradientStrength`
 
-正規化画像の全チャネルへSobelフィルタを適用し、チャネルごとの勾配強度をL2ノルムで統合して1画素の勾配強度を求める。詳細は`calcPixelGradientStrength.md`を参照する。
+正規化画像の全チャネルへSobelフィルタを適用し、チャネルごとの勾配強度をL2ノルムで統合したSから`exp(-S)`を求める。指数変換は本呼び出し先の内部で行う。詳細は`calcPixelGradientStrength.md`を参照する。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `calcPixelGradientStrength.md`
@@ -62,7 +61,7 @@
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|pixelGradientStrength|np.ndarray|(H, W)|float|全チャネルの勾配強度をL2ノルムで統合した画素ごとの勾配強度|
+|pixelGradientStrength|np.ndarray|(H, W)|float|勾配強度Sを`exp(-S)`へ変換した画素ごとの値|
 
 ```python
 pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
@@ -70,7 +69,7 @@ pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
 
 ### `calcGaussianWeightedSharpness`
 
-各画素を中心とするGaussian重み付き局所パッチ内の画素勾配強度を集約し、画素ごとの鮮鋭度を求める。詳細は`calcGaussianWeightedSharpness.md`を参照する。
+各画素を中心とするGaussian重み付き局所パッチ内の指数変換済み勾配値`exp(-S)`を集約し、画素ごとのデータコストを求める。詳細は`calcGaussianWeightedSharpness.md`を参照する。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `calcGaussianWeightedSharpness.md`
@@ -79,13 +78,13 @@ pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|pixelGradientStrength|np.ndarray|(H, W)|float|画素ごとの勾配強度|
+|pixelGradientStrength|np.ndarray|(H, W)|float|画素ごとの指数変換済み勾配値`exp(-S)`|
 
 #### 出力
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|sharpness|np.ndarray|(H, W)|float|Gaussian重み付き局所パッチで集約した画素ごとの鮮鋭度|
+|sharpness|np.ndarray|(H, W)|float|指数変換済み勾配値をGaussian重み付き集約した画素ごとのデータコスト|
 
 ```python
 sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
@@ -100,9 +99,25 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 - 全画像は同じ高さH、幅Wおよびチャネル数Cを持つ。
 - 入力画像の画素値は0以上255以下である。
 - `dataCost`の全要素は有限の数値である。
-- 入力型または各前提条件に違反した場合に送出する例外の型とメッセージ:
+- 入力条件違反は`raise`で送出し、日本語メッセージを設定する。
+
+|条件|例外|メッセージ|
+|---|---|---|
+|`focalStack`が`None`|`TypeError`|`focalStackにNoneは指定できません`|
+|`focalStack`が`FocalStack`以外|`TypeError`|`focalStackはFocalStack型である必要があります`|
+|`img`が4次元でない|`ValueError`|`focalStack.imgは(K, C, H, W)の形状である必要があります`|
+|Kが0|`ValueError`|`焦点スタックには1枚以上の画像が必要です`|
+|Kは1以上で、C、H、Wのいずれかが0|`ValueError`|`画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります`|
+|画素値が0未満または255超過|`ValueError`|`画像の画素値は0以上255以下である必要があります`|
 
 ## テスト方法
+
+### 配置・段階的実装
+
+- `src/other/test/calcDataCostTest.py`を作成し、`.venv/bin/python src/other/test/calcDataCostTest.py`で一括実行する。
+- 今回は`calcDataCost()`のみを実装し、呼び出し先2関数は入出力の型とshapeを合わせたゼロ配列を返す仮置きとする。テスト中にモックへ置き換えない。
+- 仮置き段階では呼び出し先の型・shapeと、1枚・複数枚・複数チャネル・長方形入力に対する既知のゼロ出力、入力保持、日本語例外を検証する。
+- 正規化値の数値的な伝達と指数変換・Gaussian集約の最終値は、呼び出し先の本実装後に検証する。仮置き段階ではソース上の呼び出し順と255による除算を目視確認する。
 
 ### 個別テスト
 
@@ -125,7 +140,7 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 - [ ] `calcPixelGradientStrength(normalizedImage)`の戻り値を`pixelGradientStrength`として受け取っている。
 - [ ] `calcPixelGradientStrength`の完了後に`calcGaussianWeightedSharpness(pixelGradientStrength)`を呼び出している。
 - [ ] `calcGaussianWeightedSharpness`の戻り値を`sharpness`として受け取っている。
-- [ ] 鮮鋭度をデータコストへ変換している。
+- [ ] `sharpness`へ追加の指数変換や符号反転を行わず、データコストとして格納している。
 - [ ] 画像`k`のデータコストを`dataCost[k, :, :]`へ格納している。
 - [ ] 全画像の全画素のデータコストを返している。
 
