@@ -11,6 +11,7 @@ GOLDEN_SECTION_TOLERANCE = 0.01
 POWER_ITERATION_TIMES = 100
 FISTA_INITIAL_ITERATION_TIMES = 200
 FISTA_ITERATION_MAGNIFICATION = 1.05
+SMOOTHNESS_WEIGHT = 0.04
 
 
 def _validateFocalStackValues(
@@ -124,9 +125,55 @@ class FocalStack:
         return flattenedImage
 
 
+def calcDataCost(focalStack: FocalStack) -> np.ndarray:
+    """仮置き: 全画像の全画素についてshape (K, H, W)のゼロ配列を返す。"""
+    imageCount, _, imageHeight, imageWidth = focalStack.img.shape
+    return np.zeros((imageCount, imageHeight, imageWidth), dtype=float)
+
+
+def determineLabelsByAlphaExpansion(
+    dataCost: np.ndarray,
+    smoothnessWeight: float,
+) -> np.ndarray:
+    """仮置き: shape (H, W)で全画素のラベルを0とする配列を返す。"""
+    return np.zeros(dataCost.shape[1:], dtype=int)
+
+
 def initAIFImage(focalStack: FocalStack) -> np.ndarray:
-    """Return a placeholder AIF image averaged across the focal stack."""
-    return np.mean(focalStack.img, axis=0)
+    """ラベルに対応する画像の同一座標から全チャネルを取得する。"""
+    # ===== 入力チェック開始 =====
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    if focalStack.img.ndim != 4:
+        raise ValueError("focalStack.imgは(K, C, H, W)の形状である必要があります")
+    if focalStack.img.shape[0] == 0:
+        raise ValueError("焦点スタックには1枚以上の画像が必要です")
+    if any(size < 1 for size in focalStack.img.shape):
+        raise ValueError("画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります")
+    if not np.all((focalStack.img >= 0.0) & (focalStack.img <= 255.0)):
+        raise ValueError("画像の画素値は0以上255以下である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: focalStack.imgから焦点スタック画像を取得する。
+    images = focalStack.img
+    # 処理フロー 2: 画像のshapeからK、C、H、Wを取得する。
+    imageCount, channelCount, imageHeight, imageWidth = images.shape
+    # 処理フロー 3: calcDataCost()へfocalStackを渡し、dataCostを取得する。
+    dataCost = calcDataCost(focalStack)
+    # 処理フロー 4: determineLabelsByAlphaExpansion()からlabelMapを取得する。
+    labelMap = determineLabelsByAlphaExpansion(dataCost, SMOOTHNESS_WEIGHT)
+    # 処理フロー 5: shape (C, H, W)のinitialAIFImageを作成する。
+    initialAIFImage = np.empty((channelCount, imageHeight, imageWidth), dtype=float)
+    # 処理フロー 6: 各画素座標(y, x)の画像インデックスを取得する。
+    for y in range(imageHeight):
+        for x in range(imageWidth):
+            imageIndex = labelMap[y, x]
+            # 処理フロー 7: 選択画像の同一座標から全チャネルを格納する。
+            initialAIFImage[:, y, x] = images[imageIndex, :, y, x]
+    # 処理フロー 8: initialAIFImageを返す。
+    return initialAIFImage
 
 
 def alternatingMinimization(

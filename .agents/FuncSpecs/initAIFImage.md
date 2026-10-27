@@ -43,8 +43,8 @@
 
 1. `focalStack.img`からshape `(K, C, H, W)`の焦点スタック画像を取得する。
 2. `focalStack.img.shape`から画像枚数K、チャネル数C、高さH、幅Wを取得する。
-3. `calcDataCost`へ`focalStack`を渡し、全画像の全画素について各ラベルのデータコストを格納した`dataCost`を取得する。
-4. `determineLabelsByAlphaExpansion`へ`dataCost`と平滑化項の重み`smoothnessWeight`を渡し、各画素へ割り当てる画像インデックスを格納した`labelMap`を取得する。
+3. `calcDataCost()`へ`focalStack`を渡し、全画像の全画素について各ラベルのデータコストを格納した`dataCost`を取得する。
+4. `determineLabelsByAlphaExpansion()`へ`dataCost`と平滑化項の重み`smoothnessWeight`を渡し、各画素へ割り当てる画像インデックスを格納した`labelMap`を取得する。
 5. shape `(C, H, W)`の`initialAIFImage`を作成する。
 6. 各画素座標`(y, x)`について、`labelMap[y, x]`が示す画像インデックスを取得する。
 7. `focalStack.img[labelMap[y, x], :, y, x]`から同じ画素座標にある全Cチャネルの画素値を取得し、`initialAIFImage[:, y, x]`へ格納する。
@@ -126,10 +126,21 @@ labelMap = determineLabelsByAlphaExpansion(
 |`focalStack`が`FocalStack`以外|`TypeError`|`focalStackはFocalStack型である必要があります`|
 |焦点スタックの画像枚数Kが0|`ValueError`|`焦点スタックには1枚以上の画像が必要です`|
 |`focalStack.img`が4次元でない|`ValueError`|`focalStack.imgは(K, C, H, W)の形状である必要があります`|
-|K、C、H、Wのいずれかが0|`ValueError`|`画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります`|
+|Kは1以上で、C、H、Wのいずれかが0|`ValueError`|`画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります`|
 |画素値が0未満または255を超える|`ValueError`|`画像の画素値は0以上255以下である必要があります`|
 
 ## テスト方法
+
+### 配置・段階的実装
+
+- テストを`src/other/test/initAIFImageTest.py`へ記述し、`.venv/bin/python src/other/test/initAIFImageTest.py`で一括実行する。
+- 今回の実装対象は`initAIFImage()`のみとし、呼び出し先2関数は入出力を合わせた最小実装とする。
+- `calcDataCost()`の仮置きはshape `(K, H, W)`の浮動小数点型ゼロ配列を返す。
+- `determineLabelsByAlphaExpansion()`の仮置きはshape `(H, W)`の整数型ゼロ配列を返す。
+- テスト中に呼び出し先をモックへ置き換えず、実際の仮置き関数を使用する。
+- 仮置き段階では、1枚の既知画像と、異なる値を持つ複数枚の画像を用い、ラベル0に対応する先頭画像を返すことを既知出力と比較する。
+- 複数チャネルの非正方形画像を用い、画素座標とチャネルの対応、出力の型・shape・値域、入力画像の保持を確認する。
+- 以下の鮮明領域選択の統合テストと呼び出し先のアルゴリズムテストは、呼び出し先の本実装後に実行する。仮置き段階の合格を、鮮明領域選択の精度検証とみなさない。
 
 ### 個別テスト
 
@@ -150,7 +161,7 @@ labelMap = determineLabelsByAlphaExpansion(
 - `FocalStack`以外の代表的な不適切な型を1種類入力し、`TypeError: focalStackはFocalStack型である必要があります`が発生することを確認する。
 - 焦点スタックが空の場合に、`ValueError: 焦点スタックには1枚以上の画像が必要です`が発生することを確認する。
 - `focalStack.img`が4次元でない場合に、`ValueError: focalStack.imgは(K, C, H, W)の形状である必要があります`が発生することを確認する。
-- K、C、H、Wのいずれかが0の場合に、`ValueError: 画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります`が発生することを確認する。
+- Kは1以上で、C、H、Wのいずれかが0の場合に、`ValueError: 画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります`が発生することを確認する。
 - 画素値が0未満または255を超える場合に、`ValueError: 画像の画素値は0以上255以下である必要があります`が発生することを確認する。
 
 ### 処理フロー目視チェックリスト

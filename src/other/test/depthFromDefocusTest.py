@@ -128,7 +128,7 @@ if __name__ == "__main__":
 
     # 個別テスト1: initAIFImageの出力契約
     def testInitAIFImage():
-        # 仮置き関数を実行し、仕様どおり画像を表す3次元配列が返ることを確認する。
+        # 実関数を実行し、画像を表す3次元配列が返ることを確認する。
         output = initAIFImage(validFocalStack)
         require(isinstance(output, np.ndarray), "出力はnp.ndarrayである必要があります")
         require(output.ndim == 3, "出力は3次元である必要があります")
@@ -142,7 +142,7 @@ if __name__ == "__main__":
         testCounts["個別テスト"],
         "initAIFImage",
         "initAIFImageの出力契約",
-        "仮置き関数が返す値の型と次元を確認します。",
+        "初期AIF画像の型と次元を確認します。",
         "FocalStackのインスタンス",
         "output = initAIFImage(validFocalStack)",
         "3次元のnp.ndarrayを返す",
@@ -199,13 +199,13 @@ if __name__ == "__main__":
     def testIntegratedFlow():
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
-        # 現在の仮置き実装が返す空でない深度・画像配列と一致することを確認する。
+        # 仮置きラベル0に対応する先頭画像と、仮置き深度マップを既知出力と比較する。
         expectedDepthMap = np.zeros((2, 2), dtype=float)
         expectedAIFImage = np.array(
             [
-                [[15.0, 45.0], [75.0, 105.0]],
-                [[25.0, 55.0], [85.0, 115.0]],
-                [[35.0, 65.0], [95.0, 125.0]],
+                [[10.0, 40.0], [70.0, 100.0]],
+                [[20.0, 50.0], [80.0, 110.0]],
+                [[30.0, 60.0], [90.0, 120.0]],
             ]
         )
         np.testing.assert_array_equal(actualDepthMap, expectedDepthMap)
@@ -242,9 +242,9 @@ if __name__ == "__main__":
             "AIFImageの型": "ndarray",
             "AIFImageのshape": (3, 2, 2),
             "AIFImage": [
-                [[15.0, 45.0], [75.0, 105.0]],
-                [[25.0, 55.0], [85.0, 115.0]],
-                [[35.0, 65.0], [95.0, 125.0]],
+                [[10.0, 40.0], [70.0, 100.0]],
+                [[20.0, 50.0], [80.0, 110.0]],
+                [[30.0, 60.0], [90.0, 120.0]],
             ],
         },
         testIntegratedFlow,
