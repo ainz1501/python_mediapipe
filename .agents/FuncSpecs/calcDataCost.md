@@ -26,20 +26,20 @@
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|dataCost|np.ndarray|(H, W, K)|float|各画素について、K枚の画像を選択した場合のデータコスト|
+|dataCost|np.ndarray|(K, H, W)|float|K枚の各画像について、全画素のデータコストを格納した配列|
 
-`dataCost[y, x, k]`は、画像座標`(x, y)`へ焦点スタック画像`k`のラベルを割り当てる場合のデータコストを表す。
+`dataCost[k, y, x]`は、画像座標`(x, y)`へ焦点スタック画像`k`のラベルを割り当てる場合のデータコストを表す。
 
 ## 処理フロー
 
 1. `focalStack.img`からshape `(K, C, H, W)`の焦点スタック画像を取得し、そのshapeからK、C、H、Wを取得する。
-2. shape `(H, W, K)`の`dataCost`を作成する。
+2. shape `(K, H, W)`の`dataCost`を作成する。
 3. 各画像を格納順にfor文で取り出す。
 4. 取り出したshape `(C, H, W)`の画像を255で割り、同じshapeの`normalizedImage`を作成する。
 5. `calcPixelGradientStrength`へ`normalizedImage`を渡し、shape `(H, W)`の`pixelGradientStrength`を取得する。
 6. `calcGaussianWeightedSharpness`へ`pixelGradientStrength`を渡し、shape `(H, W)`の`sharpness`を取得する。
 7. `sharpness`を、エネルギー最小化で使用するデータコストへ変換する。
-8. 画像`k`のデータコストを`dataCost[:, :, k]`へ格納する。
+8. 画像`k`のデータコストを`dataCost[k, :, :]`へ格納する。
 9. 次の画像について処理フロー3から8を繰り返す。
 10. 全画像の処理後、`dataCost`を返す。
 
@@ -119,14 +119,14 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 ### 処理フロー目視チェックリスト
 
 - [ ] `focalStack.img`のshapeからK、C、H、Wを取得している。
-- [ ] shape `(H, W, K)`の`dataCost`を作成している。
+- [ ] shape `(K, H, W)`の`dataCost`を作成している。
 - [ ] 焦点スタック画像を格納順にfor文で取り出している。
 - [ ] `calcPixelGradientStrength`の呼び出し前に、画像の全画素・全チャネルを255で割っている。
 - [ ] `calcPixelGradientStrength(normalizedImage)`の戻り値を`pixelGradientStrength`として受け取っている。
 - [ ] `calcPixelGradientStrength`の完了後に`calcGaussianWeightedSharpness(pixelGradientStrength)`を呼び出している。
 - [ ] `calcGaussianWeightedSharpness`の戻り値を`sharpness`として受け取っている。
 - [ ] 鮮鋭度をデータコストへ変換している。
-- [ ] 画像`k`のデータコストを`dataCost[:, :, k]`へ格納している。
+- [ ] 画像`k`のデータコストを`dataCost[k, :, :]`へ格納している。
 - [ ] 全画像の全画素のデータコストを返している。
 
 ## 参考資料

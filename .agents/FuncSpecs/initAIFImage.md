@@ -69,13 +69,13 @@
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|dataCost|np.ndarray|(H, W, K)|float|各画素について、K枚の画像を選択した場合のデータコスト|
+|dataCost|np.ndarray|(K, H, W)|float|K枚の各画像について、全画素のデータコストを格納した配列|
 
 ```python
 dataCost = calcDataCost(focalStack)
 ```
 
-`dataCost[y, x, k]`は、画像座標`(x, y)`へ焦点スタック画像`k`のラベルを割り当てる場合のデータコストを表す。
+`dataCost[k, y, x]`は、画像座標`(x, y)`へ焦点スタック画像`k`のラベルを割り当てる場合のデータコストを表す。
 
 ### `determineLabelsByAlphaExpansion`
 
@@ -88,7 +88,7 @@ dataCost = calcDataCost(focalStack)
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|dataCost|np.ndarray|(H, W, K)|float|各画素、各ラベルのデータコスト|
+|dataCost|np.ndarray|(K, H, W)|float|各ラベル、各画素のデータコスト|
 |smoothnessWeight|float|-|-|データ項に対する平滑化項の重み。数式上の`lambda`に対応し、0.04を渡す|
 
 #### 出力
