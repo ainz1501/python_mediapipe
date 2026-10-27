@@ -32,15 +32,15 @@
 
 ## 処理フロー
 
-1. `focalStack.img`からshape `(K, C, HW)`のK枚の画像を取得する。
-2. `focalStack.imageHeight`からH、`focalStack.imageWidth`からWを取得する。
-3. 焦点スタック画像をshape `(K, C, H, W)`へ変形する。
-4. 各画像を格納順にfor文で取り出す。
-5. 取り出したshape `(C, H, W)`の画像を255で割り、同じshapeの`normalizedImage`を作成する。
-6. `calcPixelGradientStrength`へ`normalizedImage`を渡し、shape `(H, W)`の`pixelGradientStrength`を取得する。
-7. `calcGaussianWeightedSharpness`へ`pixelGradientStrength`を渡し、shape `(H, W)`の`sharpness`を取得する。
-8. `sharpness`を、エネルギー最小化で使用するデータコストへ変換する。
-9. 画像ごとのデータコストをshape `(K, H, W)`の`dataCost`へ格納する。
+1. `focalStack.img`からshape `(K, C, H, W)`の焦点スタック画像を取得し、そのshapeからK、C、H、Wを取得する。
+2. shape `(H, W, K)`の`dataCost`を作成する。
+3. 各画像を格納順にfor文で取り出す。
+4. 取り出したshape `(C, H, W)`の画像を255で割り、同じshapeの`normalizedImage`を作成する。
+5. `calcPixelGradientStrength`へ`normalizedImage`を渡し、shape `(H, W)`の`pixelGradientStrength`を取得する。
+6. `calcGaussianWeightedSharpness`へ`pixelGradientStrength`を渡し、shape `(H, W)`の`sharpness`を取得する。
+7. `sharpness`を、エネルギー最小化で使用するデータコストへ変換する。
+8. 画像`k`のデータコストを`dataCost[:, :, k]`へ格納する。
+9. 次の画像について処理フロー3から8を繰り返す。
 10. 全画像の処理後、`dataCost`を返す。
 
 ## 使用関数の呼び出し
@@ -95,9 +95,9 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 
 - `focalStack`は`FocalStack`のインスタンスである。
 - 焦点スタックには1枚以上の画像が含まれる。
+- `focalStack.img`はshape `(K, C, H, W)`の4次元配列である。
+- K、C、H、Wはすべて1以上である。
 - 全画像は同じ高さH、幅Wおよびチャネル数Cを持つ。
-- `focalStack.imageHeight`と`focalStack.imageWidth`は0より大きい整数である。
-- `focalStack.imageHeight * focalStack.imageWidth`と`focalStack.img.shape[2]`は一致する。
 - 入力画像の画素値は0以上255以下である。
 - `dataCost`の全要素は有限の数値である。
 - 入力型または各前提条件に違反した場合に送出する例外の型とメッセージ:
@@ -107,7 +107,6 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 ### 個別テスト
 
 - 行数・列数がともに4以下の既知画像を使用する。
-- `(K, C, HW)`から`(K, C, H, W)`へ変形し、各値の画像番号・チャネル・座標の対応が維持されることを既知出力と比較する。
 - 画素値を255で割った正規化結果を既知出力と比較する。
 - 最終的な`dataCost`を既知出力と比較する。
 - `calcPixelGradientStrength`と`calcGaussianWeightedSharpness`の個別テストは、それぞれの仕様書に従って実行する。
@@ -119,13 +118,15 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 
 ### 処理フロー目視チェックリスト
 
-- [ ] `(K, C, HW)`を`(K, C, H, W)`へ変形している。
+- [ ] `focalStack.img`のshapeからK、C、H、Wを取得している。
+- [ ] shape `(H, W, K)`の`dataCost`を作成している。
 - [ ] 焦点スタック画像を格納順にfor文で取り出している。
 - [ ] `calcPixelGradientStrength`の呼び出し前に、画像の全画素・全チャネルを255で割っている。
 - [ ] `calcPixelGradientStrength(normalizedImage)`の戻り値を`pixelGradientStrength`として受け取っている。
 - [ ] `calcPixelGradientStrength`の完了後に`calcGaussianWeightedSharpness(pixelGradientStrength)`を呼び出している。
 - [ ] `calcGaussianWeightedSharpness`の戻り値を`sharpness`として受け取っている。
 - [ ] 鮮鋭度をデータコストへ変換している。
+- [ ] 画像`k`のデータコストを`dataCost[:, :, k]`へ格納している。
 - [ ] 全画像の全画素のデータコストを返している。
 
 ## 参考資料
