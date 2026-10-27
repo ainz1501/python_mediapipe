@@ -39,7 +39,7 @@
 ## 処理フロー
 
 1. `eightPointAlgorithm`関数に`landmark1`、`landmark2`、`intrinsicParameter`を渡し、`rotationMatrix`と大きさ1の並進ベクトルを取得する。
-2. `depthFromDefocus`関数に`focalStack`を渡し、AIF画像と深度マップを取得する。
+2. `depthFromDefocus`関数に`focalStack`を渡し、深度マップとAIF画像を取得する。
 3. `recoverRealScaleTranslation`関数に`landmark1`、`landmark2`、深度マップ、`intrinsicParameter`、`rotationMatrix`、大きさ1の並進ベクトルを渡し、`realScaleTranslation`を取得する。
 4. `rotationMatrix`と`realScaleTranslation`を、この順序で返す。
 
@@ -86,14 +86,14 @@ rotationMatrix, unitTranslation = epa.eightPointAlgorithm(
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|aifImage|np.ndarray|(H×W, C)|float|全画素に焦点が合ったAIF画像を画素ごとに並べた行列|
 |depthMap|np.ndarray|(H, W)|float|各画素に対応するカメラ中心からの深度|
+|aifImage|np.ndarray|(C, H×W)|float|全画素に焦点が合ったAIF画像をチャネル、画素の順に並べた行列|
 
 ```python
-aifImage, depthMap = dfd.depthFromDefocus(focalStack)
+depthMap, aifImage = dfd.depthFromDefocus(focalStack)
 ```
 
-戻り値は、AIF画像、深度マップの順とする。
+戻り値は、深度マップ、AIF画像の順とする。
 
 ### `recoverRealScaleTranslation`
 記述ファイル名: myCameraCalibration.py
@@ -133,3 +133,27 @@ realScaleTranslation = recoverRealScaleTranslation(
 - `landmark1`と`landmark2`のランドマーク数Nは等しく、同じ行に同一地点の対応点が格納されている。
 - 8点アルゴリズムを適用するため、ランドマーク数Nは8以上とする。
 - 焦点スタックに含まれる画像の枚数は2枚以上
+
+## テスト方法
+
+### 統合テスト
+
+- 8点以上の対応ランドマーク、shape `(K, C, HW)`の焦点スタック、内部パラメータ行列を実関数へ入力する。
+- 戻り値が回転行列、実スケール並進ベクトルの順であることを確認する。
+- 戻り値の型、shapeおよび既知出力を確認する。
+- 呼び出し先関数をモックへ置き換えない。
+
+### 異常系テスト
+
+- `None`を入力した場合に`TypeError`が発生することを確認する。
+- ランドマークへ代表的な不適切な型を入力した場合に`TypeError`が発生することを確認する。
+- ランドマーク数が8未満、対応点数が不一致、内部パラメータのshapeが不正な場合に`ValueError`が発生することを確認する。
+
+### 処理フロー目視チェックリスト
+
+- [ ] `eightPointAlgorithm`を最初に呼び出している。
+- [ ] `eightPointAlgorithm`の戻り値を`rotationMatrix`、`unitTranslation`の順に受け取っている。
+- [ ] `depthFromDefocus`を呼び出している。
+- [ ] `depthFromDefocus`の戻り値を`depthMap`、`aifImage`の順に受け取っている。
+- [ ] `recoverRealScaleTranslation`へ深度マップを渡している。
+- [ ] `rotationMatrix`、`realScaleTranslation`の順に返している。

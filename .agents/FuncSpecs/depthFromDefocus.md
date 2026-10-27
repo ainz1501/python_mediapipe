@@ -37,7 +37,7 @@
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |深度マップ|np.array|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
-|AIF画像|np.array|(HW,C)|float|シーンの点全てのピントが合っている状態の画像|
+|AIF画像|np.ndarray|(C, HW)|float|シーンの点全てのピントが合っている状態の画像|
 
 ## 処理フロー
 - `initAIFImage`を呼び出し、焦点スタックから初期AIF画像を作成する
@@ -59,7 +59,7 @@
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|initialAIFImage|np.array|(HW,C)|float|焦点スタックの画像から作成した初期AIF画像|
+|initialAIFImage|np.ndarray|(C, HW)|float|焦点スタックの画像から作成した初期AIF画像|
 
 ```python
 initialAIFImage = initAIFImage(focalStack)
@@ -74,7 +74,7 @@ initialAIFImage = initAIFImage(focalStack)
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|initialAIFImage|np.array|(HW,C)|float|`initAIFImage`により作成したAIF画像|
+|initialAIFImage|np.ndarray|(C, HW)|float|`initAIFImage`により作成したAIF画像|
 |focalStack|dfd.FocalStack|-|-|焦点スタックに含まれる複数枚の画像と光学パラメータ|
 
 #### 出力
@@ -82,7 +82,7 @@ initialAIFImage = initAIFImage(focalStack)
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |depthMap|np.array|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
-|AIFImage|np.array|(HW,C)|float|交互最小化により更新したAIF画像|
+|AIFImage|np.ndarray|(C, HW)|float|交互最小化により更新したAIF画像|
 
 ```python
 depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
@@ -117,7 +117,7 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### テストデータ
 
-- 初期AIF画像とAIF画像にはshapeが`(4, 3)`の行列を使用する。
+- 初期AIF画像とAIF画像には、3チャネル、4画素を表すshape `(3, 4)`の行列を使用する。
 - 深度マップにはshapeが`(1, 4)`の行列を使用する。
 - 行列の行数・列数はともに4以下とする。
 

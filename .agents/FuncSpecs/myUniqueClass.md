@@ -11,6 +11,11 @@
     - `H`は画像の高さ
     - `W`は画像の幅
     - `C`は画像のチャネル数（RGB画像なら3）
+- 画像配列はチャネル優先で表現する。
+    - 空間構造を持つ1画像: `(C, H, W)`
+    - 画素方向へ平坦化した1画像: `(C, HW)`
+    - K枚の焦点スタック: `(K, C, HW)`
+    - K枚を画素方向へ連結した焦点スタック行列: `(C, KHW)`
 - 入力される画像は全て同じサイズである。
 - 長さの単位はメートルとする。
 - 未決定の項目は推測せず空欄にする。
@@ -41,26 +46,42 @@ from depthFromDefocus import FocalStack
 ## プロパティ
 |プロパティ名|型|shape|要素の型|単位|説明|
 |---|---|---|---|---|---|
-|img|nd.array|(K, HW, C)|float|-|H×WのCチャネルを持つ画像を画素ごとに変換した行列|
-|allImg|nd.array|(KHW, C)|float|-|img内の各画像の画素値を一列に変換した行列
+|img|np.ndarray|(K, C, HW)|float|-|各画像をチャネル、画素の順に並べたK枚の焦点スタック画像|
+|allImg|np.ndarray|(C, KHW)|float|-|`img`内のK枚の画像をチャネルごとに画素方向へ連結した行列|
 |focalLength|float|-|-|m|焦点距離|
 |focusDistance|np.ndarray|(K,)|float|m|各画像の物体側合焦距離|
 |apertureDiameter|float|-|-|m|レンズ開口径|
 |pixelSize|float|-|-|m/pixel|1ピクセルの実寸幅|
+|imageHeight|int|-|-|pixel|焦点スタック画像の高さH|
+|imageWidth|int|-|-|pixel|焦点スタック画像の幅W|
+
+## 初期化引数
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|img|np.ndarray|(K, C, HW)|float|各画像をチャネル、画素の順に並べたK枚の焦点スタック画像|
+|focalLength|float|-|-|焦点距離|
+|focusDistance|np.ndarray|(K,)|float|各画像の物体側合焦距離|
+|apertureDiameter|float|-|-|レンズ開口径|
+|pixelSize|float|-|-|1ピクセルの実寸幅|
+|imageHeight|int|-|-|焦点スタック画像の高さH|
+|imageWidth|int|-|-|焦点スタック画像の幅W|
 
 ## 初期化処理
 1. 引数の型がプロパティと正しいかを検証する（ただし、shapeに含まれるアルファベットは考慮しない）
     - `img`と`focusDistance`の要素の型は浮動小数点型とする
 2. `img`の全画素値が0以上255以下であることを検証する
-3. `focalLength`、`focusDistance`の全要素、`apertureDiameter`、`pixelSize`が0より大きいことを検証する
-4. `img`の画像枚数と`focusDistance`の要素数が一致することを検証する
-5. 数値条件に違反した場合は`ValueError`を送出する
-6. `allImg`は`makeAllImage`メソッドの戻り値を代入
-7. 対応するインスタンスプロパティに保存
+3. `imageHeight`と`imageWidth`が`int`型であることを検証する
+4. `focalLength`、`focusDistance`の全要素、`apertureDiameter`、`pixelSize`、`imageHeight`、`imageWidth`が0より大きいことを検証する
+5. `img`の画像枚数と`focusDistance`の要素数が一致することを検証する
+6. `imageHeight * imageWidth`と`img.shape[2]`が一致することを検証する
+7. 数値条件に違反した場合は`ValueError`を送出する
+8. `allImg`は`makeAllImage`メソッドの戻り値を代入
+9. 対応するインスタンスプロパティに保存
 
 ## makeAllImage メソッド 
-`self.img`内のK枚の(HW, C)の画像を一列に直す。
-最終的に(KHW, C)の行列を返す。
+`self.img`内のK枚の`(C, HW)`画像を、チャネルごとに画素方向へ連結する。
+最終的に`(C, KHW)`の行列を返す。
 
 入力
 |引数名|型|shape|要素の型|説明|
@@ -70,13 +91,13 @@ from depthFromDefocus import FocalStack
 出力
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|allImage|np.ndarray|(KHW, C)|float|`self.img`内のK枚の画像を一列に変換した行列|
+|allImage|np.ndarray|(C, KHW)|float|`self.img`内のK枚の画像をチャネルごとに画素方向へ連結した行列|
 
 処理フロー
-1. 空の配列`J`を作成する
-2. 以下をK回ループ
-3. `self.img[i]`を取得する
-4. 列方向に`self.img[i]`を`J`に追加する
+1. shape `(C, 0)`の空配列`J`を作成する
+2. 以下をK回ループする
+3. shape `(C, HW)`の`self.img[i]`を取得する
+4. `self.img[i]`を`J`の画素方向（axis 1）へ追加する
 
 ## テスト方法
 
@@ -96,7 +117,7 @@ from depthFromDefocus import FocalStack
 ### 個別テスト
 
 - `makeAllImage`へ2枚の既知画像を持つ`FocalStack`を入力する。
-- 画像が入力順に結合され、shape `(8, 3)`の既知出力と一致することを確認する。
+- 画像が入力順に画素方向へ結合され、shape `(3, 8)`の既知出力と一致することを確認する。
 
 ### 統合テスト
 
@@ -110,6 +131,9 @@ from depthFromDefocus import FocalStack
 - 画素値が0未満または255を超える場合に`ValueError`が発生することを確認する。
 - 焦点距離、合焦距離、レンズ開口径、ピクセルサイズが0以下の場合に、それぞれ`ValueError`が発生することを確認する。
 - 画像枚数と合焦距離数が一致しない場合に`ValueError`が発生することを確認する。
+- `imageHeight`または`imageWidth`が`int`型でない場合に`TypeError`が発生することを確認する。
+- `imageHeight`または`imageWidth`が0以下の場合に`ValueError`が発生することを確認する。
+- `imageHeight * imageWidth`と`img.shape[2]`が一致しない場合に`ValueError`が発生することを確認する。
 
 ### 処理フロー目視チェックリスト
 

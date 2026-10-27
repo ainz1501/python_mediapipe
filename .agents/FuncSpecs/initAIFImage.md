@@ -1,8 +1,160 @@
-# 初期AIF画像の作成
-焦点スタックの画像から、マルコフランダムフィールド問題として、つぎはぎのAIF画像を作成する
+# initAIFImage 関数
 
-# 入力・出力
-- 焦点スタック
-    - 焦点スタックに付与されるラベルは変化させた焦点設定いずれかの値を照準に並べた焦点スタックに0から
-- 初期AIF画像*
+焦点スタックの各画素について最も鮮明な画像を選択し、選択結果が空間的に不連続になりすぎないようにマルチラベルマルコフランダムフィールド（MRF）問題として最適化する。最適化したラベルに対応する焦点スタック画像の画素をつなぎ合わせ、Depth from Defocusの交互最小化で使用する初期AIF（All-In-Focus）画像を作成する。
 
+配置ファイル名: `depthFromDefocus.py`
+使用言語: Python
+
+## 使用外部ライブラリ・モジュール
+
+- NumPy: 焦点スタック、鮮鋭度、ラベルおよび初期AIF画像の配列表現に使用する。
+  - 呼び出し方: `import numpy as np`
+
+## 使用独自クラス
+
+- クラス名: `FocalStack`
+- 仕様書: `myUniqueClass.md`
+- 用途: 焦点設定の異なるK枚の画像と撮影時の光学パラメータを保持する。
+
+## 引数
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|focalStack|FocalStack|-|-|焦点設定の異なるK枚の画像と撮影時の光学パラメータ|
+
+## ハイパーパラメータ
+
+記述箇所: `depthFromDefocus.py`
+
+|パラメータ名|型|デフォルト値|説明|
+|---|---|---|---|
+|平滑化項の重み `smoothnessWeight`|float|0.04|数式上の`lambda`に対応し、データ項と平滑化項の寄与を調整する非負の係数|
+|Gaussianパッチの標準偏差 `mu`|float|13|各画素周辺の鮮鋭度を集約するときに使用するGaussian重みの標準偏差|
+|Gaussianパッチ半径 `patchRadius`|int|26|`2 * mu`で求めるパッチ半径|
+|Gaussianパッチサイズ `patchSize`|int|53|中心画素を含む一辺の長さ。`2 * patchRadius + 1`で求める|
+
+## 戻り値
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|initialAIFImage|np.ndarray|(C, HW)|float|最適化した各画素のラベルに対応する焦点スタック画像から画素を取得して構成した初期AIF画像|
+
+## 処理フロー
+
+1. `focalStack.img`からK枚の焦点スタック画像を取得する。
+2. `focalStack.imageHeight`から画像の高さH、`focalStack.imageWidth`から幅Wを取得する。
+3. `calcDataCost`へ`focalStack`を渡し、全画像の全画素について各ラベルのデータコストを格納した`dataCost`を取得する。
+4. `determineLabelsByAlphaExpansion`へ`dataCost`と平滑化項の重み`smoothnessWeight`を渡し、各画素へ割り当てる画像インデックスを格納した`labelMap`を取得する。
+5. 各画素pについて、`labelMap`が示す画像`J[labelMap[p]]`の同じ位置にある全Cチャネルの画素値を取得する。
+6. 取得した画素をチャネル、画素の順に並べ、shape `(C, HW)`の`initialAIFImage`を作成する。
+7. `initialAIFImage`を返す。
+
+## 使用関数の呼び出し
+
+### `calcDataCost`
+
+焦点スタックから、全画像の全画素について各ラベルのデータコストを計算する。詳細は`calcDataCost.md`を参照する。
+
+記述ファイル名: `depthFromDefocus.py`
+仕様書: `calcDataCost.md`
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|focalStack|FocalStack|-|-|データコストを計算するK枚の焦点スタック画像|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|dataCost|np.ndarray|(H, W, K)|float|各画素について、K枚の画像を選択した場合のデータコスト|
+
+```python
+dataCost = calcDataCost(focalStack)
+```
+
+`dataCost[y, x, k]`は、画像座標`(x, y)`へ焦点スタック画像`k`のラベルを割り当てる場合のデータコストを表す。
+
+### `determineLabelsByAlphaExpansion`
+
+データコストを用いてα-expansionを行い、各画素へ割り当てる焦点スタック画像のラベルを決定する。詳細は`determineLabelsByAlphaExpansion.md`を参照する。
+
+記述ファイル名: `depthFromDefocus.py`
+仕様書: `determineLabelsByAlphaExpansion.md`
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|dataCost|np.ndarray|(H, W, K)|float|各画素、各ラベルのデータコスト|
+|smoothnessWeight|float|-|-|データ項に対する平滑化項の重み。数式上の`lambda`に対応し、0.04を渡す|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|labelMap|np.ndarray|(H, W)|int|各画素へ割り当てた焦点スタック画像のインデックス|
+
+```python
+labelMap = determineLabelsByAlphaExpansion(
+    dataCost,
+    smoothnessWeight,
+)
+```
+
+`labelMap[y, x]`は、初期AIF画像の座標`(x, y)`へ使用する焦点スタック画像のインデックスを表す。ラベルの範囲は`0`以上`K - 1`以下とする。
+
+## 前提条件・例外
+
+- `focalStack`は`FocalStack`のインスタンスである。
+- 焦点スタックには1枚以上の画像が含まれる。
+- 焦点スタックの全画像は、同じ高さ、幅およびチャネル数を持つ。
+- `focalStack.imageHeight`と`focalStack.imageWidth`は0より大きい整数である。
+- `focalStack.imageHeight * focalStack.imageWidth`と`focalStack.img.shape[2]`は一致する。
+- 焦点スタックは同一シーンを同一視点から撮影し、画素位置が画像間で対応している。
+- 焦点スタックの画像は、合焦距離が近い順または遠い順に並んでいる。
+- 入力画像の画素値は0以上255以下である。
+- 出力画像の画素値は0以上255以下である。
+- 入力型または各前提条件に違反した場合に送出する例外の型とメッセージ:
+
+## テスト方法
+
+### 個別テスト
+
+- 行数・列数がともに4以下の小さな焦点スタックを使用する。
+- 最適化後のラベルに対応する画像から、全チャネルの画素が正しく取得されることを確認する。
+- `calcDataCost`と`determineLabelsByAlphaExpansion`の個別テストは、それぞれの仕様書に従って実行する。
+
+### 統合テスト
+
+- 一部の領域だけが鮮明な位置の異なる複数画像を入力し、実際の`initAIFImage`を実行する。
+- 鮮明な領域を各画像から選択して構成した既知のAIF画像と戻り値を比較する。
+- 戻り値が`np.ndarray`、shape `(C, HW)`、浮動小数点型であることを確認する。
+- 戻り値が空でなく、全画素値が0以上255以下であることを確認する。
+
+### 異常系テスト
+
+- `None`を入力した場合に、仕様で定めた例外が発生することを確認する。
+- `FocalStack`以外の代表的な不適切な型を1種類入力し、仕様で定めた例外が発生することを確認する。
+- 焦点スタックが空の場合に、仕様で定めた例外が発生することを確認する。
+- 画像間でshapeが一致しない場合に、仕様で定めた例外が発生することを確認する。
+- 画素値が0未満の場合と255を超える場合に、それぞれ仕様で定めた例外が発生することを確認する。
+
+### 処理フロー目視チェックリスト
+
+型、shape、値域、具体的な出力値および例外は自動テストで検証し、このチェックリストには含めない。
+
+- [ ] `calcDataCost(focalStack)`の呼び出しが処理フローから欠けていない。
+- [ ] `calcDataCost`の戻り値を`dataCost`として受け取っている。
+- [ ] `calcDataCost`の完了後に`determineLabelsByAlphaExpansion(dataCost, smoothnessWeight)`を呼び出している。
+- [ ] `determineLabelsByAlphaExpansion`の戻り値を`labelMap`として受け取っている。
+- [ ] `labelMap`のラベルを焦点スタックの画像インデックスとして使用している。
+- [ ] 各画素について、選択した画像の同じ位置から全チャネルを取得している。
+- [ ] 初期AIF画像をshape `(C, HW)`へ並べて返している。
+
+## 参考資料
+
+- Holly Jackson, Caleb Adams, Ignacio Lopez-Francos, Benjamin Recht, “Depth from Defocus via Direct Optimization,” 3.2節 Initialization。
+- Supasorn Suwajanakorn, Carlos Hernandez, Steven M. Seitz, “Depth from Focus with Your Mobile Phone,” CVPR 2015, 5節 All-in-Focus Image Stitching。
+- `深度推定論文まとめ 37ad1d8c40ee801e9e7ec1ef8320a8d4.md`

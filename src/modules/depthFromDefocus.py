@@ -1,3 +1,4 @@
+import os
 from pprint import pformat
 
 import numpy as np
@@ -21,6 +22,8 @@ def _validateFocalStackValues(
     focusDistance: np.ndarray,
     apertureDiameter: float,
     pixelSize: float,
+    imageHeight: int,
+    imageWidth: int,
 ) -> None:
     if np.any(img < 0.0) or np.any(img > 255.0):
         raise ValueError("img values must be between 0 and 255")
@@ -34,6 +37,14 @@ def _validateFocalStackValues(
         raise ValueError("pixelSize must be greater than 0")
     if img.shape[0] != focusDistance.shape[0]:
         raise ValueError("img count must match focusDistance count")
+    if imageHeight <= 0:
+        raise ValueError("imageHeight must be greater than 0")
+    if imageWidth <= 0:
+        raise ValueError("imageWidth must be greater than 0")
+    if img.ndim != 3:
+        raise ValueError("img must have shape (K, C, HW)")
+    if imageHeight * imageWidth != img.shape[2]:
+        raise ValueError("imageHeight * imageWidth must match img.shape[2]")
 
 
 class FocalStack:
@@ -44,6 +55,8 @@ class FocalStack:
         focusDistance: np.ndarray,
         apertureDiameter: float,
         pixelSize: float,
+        imageHeight: int,
+        imageWidth: int,
     ):
         if not isinstance(img, np.ndarray):
             raise TypeError("img must be np.ndarray")
@@ -55,6 +68,10 @@ class FocalStack:
             raise TypeError("apertureDiameter must be float")
         if not isinstance(pixelSize, float):
             raise TypeError("pixelSize must be float")
+        if not isinstance(imageHeight, int):
+            raise TypeError("imageHeight must be int")
+        if not isinstance(imageWidth, int):
+            raise TypeError("imageWidth must be int")
         if not np.issubdtype(img.dtype, np.floating):
             raise TypeError("img elements must be float")
         if not np.issubdtype(focusDistance.dtype, np.floating):
@@ -65,6 +82,8 @@ class FocalStack:
             focusDistance,
             apertureDiameter,
             pixelSize,
+            imageHeight,
+            imageWidth,
         )
 
         self.img = img
@@ -72,14 +91,16 @@ class FocalStack:
         self.focusDistance = focusDistance
         self.apertureDiameter = apertureDiameter
         self.pixelSize = pixelSize
+        self.imageHeight = imageHeight
+        self.imageWidth = imageWidth
         self.allImg = self.makeAllImage()
 
     def makeAllImage(self) -> np.ndarray:
-        # チャネル数を列数とした2次元の0×C配列を作成
-        allImage = np.empty((0, self.img.shape[2]), dtype=self.img.dtype)
-        # 各画像を縦方向に結合して、全画像を1つの行列にまとめる
+        # チャネルを行、連結する画素を列とした空配列を作成する。
+        allImage = np.empty((self.img.shape[1], 0), dtype=self.img.dtype)
+        # 各画像を画素方向へ結合し、shape (C, KHW)へまとめる。
         for image in self.img:
-            allImage = np.concatenate((allImage, image), axis=0)
+            allImage = np.concatenate((allImage, image), axis=1)
         return allImage
 
 
@@ -93,7 +114,10 @@ def alternatingMinimization(
     focalStack: FocalStack,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return non-empty placeholder depth and AIF arrays."""
-    depthMap = np.zeros((1, initialAIFImage.shape[0]), dtype=float)
+    depthMap = np.zeros(
+        (focalStack.imageHeight, focalStack.imageWidth),
+        dtype=float,
+    )
     AIFImage = initialAIFImage.copy()
     return depthMap, AIFImage
 
@@ -110,6 +134,8 @@ def depthFromDefocus(
         focalStack.focusDistance,
         focalStack.apertureDiameter,
         focalStack.pixelSize,
+        focalStack.imageHeight,
+        focalStack.imageWidth,
     )
 
     initialAIFImage = initAIFImage(focalStack)
@@ -118,7 +144,7 @@ def depthFromDefocus(
 
 
 if __name__ == "__main__":
-    TEST_TARGET = "FocalStack"
+    TEST_TARGET = os.environ.get("TEST_TARGET", "Depth from Defocus")
     TEST_TARGETS = {"FocalStack", "Depth from Defocus"}
     if TEST_TARGET not in TEST_TARGETS:
         raise ValueError(f"TEST_TARGET must be one of {sorted(TEST_TARGETS)}")
@@ -177,16 +203,14 @@ if __name__ == "__main__":
         img=np.array(
             [
                 [
-                    [10.0, 20.0, 30.0],
-                    [40.0, 50.0, 60.0],
-                    [70.0, 80.0, 90.0],
-                    [100.0, 110.0, 120.0],
+                    [10.0, 40.0, 70.0, 100.0],
+                    [20.0, 50.0, 80.0, 110.0],
+                    [30.0, 60.0, 90.0, 120.0],
                 ],
                 [
-                    [20.0, 30.0, 40.0],
-                    [50.0, 60.0, 70.0],
-                    [80.0, 90.0, 100.0],
-                    [110.0, 120.0, 130.0],
+                    [20.0, 50.0, 80.0, 110.0],
+                    [30.0, 60.0, 90.0, 120.0],
+                    [40.0, 70.0, 100.0, 130.0],
                 ],
             ]
         ),
@@ -194,6 +218,8 @@ if __name__ == "__main__":
         focusDistance=np.array([1.0, 2.0]),
         apertureDiameter=0.01,
         pixelSize=0.000005,
+        imageHeight=2,
+        imageWidth=2,
     )
 
     # FocalStackへ実際に渡す全引数を生成し、各テストの入力と実行内容を一致させる。
@@ -204,6 +230,8 @@ if __name__ == "__main__":
             "focusDistance": validFocalStack.focusDistance.copy(),
             "apertureDiameter": validFocalStack.apertureDiameter,
             "pixelSize": validFocalStack.pixelSize,
+            "imageHeight": validFocalStack.imageHeight,
+            "imageWidth": validFocalStack.imageWidth,
         }
         if replacements is not None:
             arguments.update(replacements)
@@ -247,14 +275,9 @@ if __name__ == "__main__":
         actualAllImage = validFocalStack.makeAllImage()
         expectedAllImage = np.array(
             [
-                [10.0, 20.0, 30.0],
-                [40.0, 50.0, 60.0],
-                [70.0, 80.0, 90.0],
-                [100.0, 110.0, 120.0],
-                [20.0, 30.0, 40.0],
-                [50.0, 60.0, 70.0],
-                [80.0, 90.0, 100.0],
-                [110.0, 120.0, 130.0],
+                [10.0, 40.0, 70.0, 100.0, 20.0, 50.0, 80.0, 110.0],
+                [20.0, 50.0, 80.0, 110.0, 30.0, 60.0, 90.0, 120.0],
+                [30.0, 60.0, 90.0, 120.0, 40.0, 70.0, 100.0, 130.0],
             ]
         )
         # 画像が入力順に欠落なく結合され、期待するshapeと値になっていることを確認する。
@@ -274,19 +297,14 @@ if __name__ == "__main__":
         "2枚の画像が入力順に1つの行列へ結合されることを確認します。",
         formatInputValues({"img": validFocalStack.img}),
         "actualAllImage = validFocalStack.makeAllImage()",
-        "shape (8, 3)のnp.ndarrayを既知の順序で返す",
+        "shape (3, 8)のnp.ndarrayを既知の順序で返す",
         {
             "型": "ndarray",
-            "shape": (8, 3),
+            "shape": (3, 8),
             "値": [
-                [10.0, 20.0, 30.0],
-                [40.0, 50.0, 60.0],
-                [70.0, 80.0, 90.0],
-                [100.0, 110.0, 120.0],
-                [20.0, 30.0, 40.0],
-                [50.0, 60.0, 70.0],
-                [80.0, 90.0, 100.0],
-                [110.0, 120.0, 130.0],
+                [10.0, 40.0, 70.0, 100.0, 20.0, 50.0, 80.0, 110.0],
+                [20.0, 50.0, 80.0, 110.0, 30.0, 60.0, 90.0, 120.0],
+                [30.0, 60.0, 90.0, 120.0, 40.0, 70.0, 100.0, 130.0],
             ],
         },
         testMakeAllImage,
@@ -303,6 +321,8 @@ if __name__ == "__main__":
             "focusDistance": focalStack.focusDistance.tolist(),
             "apertureDiameter": focalStack.apertureDiameter,
             "pixelSize": focalStack.pixelSize,
+            "imageHeight": focalStack.imageHeight,
+            "imageWidth": focalStack.imageWidth,
         }
 
     testCounts["統合テスト"] += 1
@@ -322,6 +342,8 @@ if __name__ == "__main__":
             "focusDistance": [1.0, 2.0],
             "apertureDiameter": 0.01,
             "pixelSize": 0.000005,
+            "imageHeight": 2,
+            "imageWidth": 2,
         },
         testFocalStackInitialization,
     )
@@ -335,7 +357,7 @@ if __name__ == "__main__":
         ),
         (
             "imgの要素が不適切なint型",
-            {"img": np.zeros((2, 4, 3), dtype=int)},
+            {"img": np.zeros((2, 3, 4), dtype=int)},
             "TypeError: img elements must be float",
         ),
     ]
@@ -373,12 +395,12 @@ if __name__ == "__main__":
     invalidFocalStackValues = [
         (
             "画素値が0未満",
-            {"img": np.array([[[-1.0, 20.0, 30.0]], [[40.0, 50.0, 60.0]]])},
+            {"img": np.array([[[-1.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]])},
             "ValueError: img values must be between 0 and 255",
         ),
         (
             "画素値が255超過",
-            {"img": np.array([[[256.0, 20.0, 30.0]], [[40.0, 50.0, 60.0]]])},
+            {"img": np.array([[[256.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]])},
             "ValueError: img values must be between 0 and 255",
         ),
         (
@@ -405,6 +427,11 @@ if __name__ == "__main__":
             "画像枚数と合焦距離数が不一致",
             {"focusDistance": np.array([1.0])},
             "ValueError: img count must match focusDistance count",
+        ),
+        (
+            "画像高さと幅の積が画素数と不一致",
+            {"imageWidth": 3},
+            "ValueError: imageHeight * imageWidth must match img.shape[2]",
         ),
     ]
 
@@ -457,7 +484,7 @@ if __name__ == "__main__":
         "FocalStackのインスタンス",
         "output = initAIFImage(validFocalStack)",
         "2次元のnp.ndarrayを返す",
-        {"型": "ndarray", "shape": (4, 3)},
+        {"型": "ndarray", "shape": (3, 4)},
         testInitAIFImage,
     )
 
@@ -466,10 +493,9 @@ if __name__ == "__main__":
         # 初期AIF画像として、仕様上必要な最小の2次元配列を用意する。
         initialAIFImage = np.array(
             [
-                [15.0, 25.0, 35.0],
-                [45.0, 55.0, 65.0],
-                [75.0, 85.0, 95.0],
-                [105.0, 115.0, 125.0],
+                [15.0, 45.0, 75.0, 105.0],
+                [25.0, 55.0, 85.0, 115.0],
+                [35.0, 65.0, 95.0, 125.0],
             ]
         )
         # 仮置き関数を実行し、深度マップとAIF画像の2つの戻り値を取得する。
@@ -497,12 +523,12 @@ if __name__ == "__main__":
         "alternatingMinimization",
         "alternatingMinimizationの出力契約",
         "仮置き関数の戻り値数、型、次元を確認します。",
-        "initialAIFImageのshape=(4, 3)、FocalStackのインスタンス",
+        "initialAIFImageのshape=(3, 4)、FocalStackのインスタンス",
         "depthMap, AIFImage = alternatingMinimization(initialAIFImage, validFocalStack)",
         "2次元のnp.ndarrayを2つ返す",
         {
-            "depthMap": {"型": "ndarray", "shape": (1, 4)},
-            "AIFImage": {"型": "ndarray", "shape": (4, 3)},
+            "depthMap": {"型": "ndarray", "shape": (2, 2)},
+            "AIFImage": {"型": "ndarray", "shape": (3, 4)},
         },
         testAlternatingMinimization,
     )
@@ -512,13 +538,12 @@ if __name__ == "__main__":
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
         # 現在の仮置き実装が返す空でない2次元配列と一致することを確認する。
-        expectedDepthMap = np.zeros((1, 4), dtype=float)
+        expectedDepthMap = np.zeros((2, 2), dtype=float)
         expectedAIFImage = np.array(
             [
-                [15.0, 25.0, 35.0],
-                [45.0, 55.0, 65.0],
-                [75.0, 85.0, 95.0],
-                [105.0, 115.0, 125.0],
+                [15.0, 45.0, 75.0, 105.0],
+                [25.0, 55.0, 85.0, 115.0],
+                [35.0, 65.0, 95.0, 125.0],
             ]
         )
         np.testing.assert_array_equal(actualDepthMap, expectedDepthMap)
@@ -550,15 +575,14 @@ if __name__ == "__main__":
         "空でない2次元配列を2つ返し、深度>=0、0<=画像値<=255",
         {
             "depthMapの型": "ndarray",
-            "depthMapのshape": (1, 4),
-            "depthMap": [[0.0, 0.0, 0.0, 0.0]],
+            "depthMapのshape": (2, 2),
+            "depthMap": [[0.0, 0.0], [0.0, 0.0]],
             "AIFImageの型": "ndarray",
-            "AIFImageのshape": (4, 3),
+            "AIFImageのshape": (3, 4),
             "AIFImage": [
-                [15.0, 25.0, 35.0],
-                [45.0, 55.0, 65.0],
-                [75.0, 85.0, 95.0],
-                [105.0, 115.0, 125.0],
+                [15.0, 45.0, 75.0, 105.0],
+                [25.0, 55.0, 85.0, 115.0],
+                [35.0, 65.0, 95.0, 125.0],
             ],
         },
         testIntegratedFlow,
@@ -601,13 +625,13 @@ if __name__ == "__main__":
         (
             "画素値が0未満",
             "img",
-            np.array([[[-1.0, 20.0, 30.0]], [[40.0, 50.0, 60.0]]]),
+            np.array([[[-1.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]]),
             "img values must be between 0 and 255",
         ),
         (
             "画素値が255超過",
             "img",
-            np.array([[[256.0, 20.0, 30.0]], [[40.0, 50.0, 60.0]]]),
+            np.array([[[256.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]]),
             "img values must be between 0 and 255",
         ),
         (
@@ -640,6 +664,12 @@ if __name__ == "__main__":
             np.array([1.0]),
             "img count must match focusDistance count",
         ),
+        (
+            "画像高さと幅の積が画素数と不一致",
+            "imageWidth",
+            3,
+            "imageHeight * imageWidth must match img.shape[2]",
+        ),
     ]
 
     for conditionName, argumentName, invalidValue, expectedMessage in invalidNumericConditions:
@@ -656,6 +686,8 @@ if __name__ == "__main__":
                 focusDistance=validFocalStack.focusDistance.copy(),
                 apertureDiameter=validFocalStack.apertureDiameter,
                 pixelSize=validFocalStack.pixelSize,
+                imageHeight=validFocalStack.imageHeight,
+                imageWidth=validFocalStack.imageWidth,
             )
             setattr(invalidStack, name, value)
             try:

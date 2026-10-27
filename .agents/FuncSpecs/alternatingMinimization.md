@@ -14,7 +14,7 @@
 ## 引数
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|initialAIFImage|np.array|(HW,C)|float|`initAIFImage`により作成したAIF画像|
+|initialAIFImage|np.ndarray|(C, HW)|float|`initAIFImage`により作成したAIF画像|
 |focalStack|dfd.FocalStack|-|-|焦点スタックに含まれる複数枚の画像と光学パラメータ|
 
 ## ハイパーパラメータ
@@ -28,7 +28,7 @@
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |depthMap|np.array|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
-|AIFImage|np.array|(HW,C)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
+|AIFImage|np.ndarray|(C, HW)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
 
 ## 処理フロー
 1. `AIFImage`に`initalAIFImage`を代入
@@ -36,7 +36,7 @@
 2. 以下を`epoch`回繰り返す
 3. `optimizeDepthMap`関数に`AIFImage`と`focalStack`を入力し、`depthMap`を返す
 4. `optimizeAIFImage`関数に`depthMap`、`focalStack`、`AIFImage`を入力し、`gaussianFullKernel`と`AIFImage`を返す
-5. `blurStack`に`A @ I`
+5. `blurStack`に`I @ A.T`
 
 ## 使用関数の呼び出し
 ### `関数名`
@@ -168,7 +168,7 @@
 詳細は`optimizeDepthMap.md`を参照
 
 ## optimizeAIFImage関数
-各画素のぼかしカーネルをまとめた巨大な素行列 $A$ に対し、AIF画像 $I$ をかけることで焦点スタック $J$ になるという線形な関係式から、FISTAを用いて $AI=J$ よりAIF画像を最適化する
+各画素のぼかしカーネルをまとめた巨大な疎行列 $A$ とチャネル優先のAIF画像 $I$ の線形な関係式 $IA^T=J$ から、FISTAを用いてAIF画像を最適化する
 詳細は`optimizeAIFImage.md`を参照
 
 ## bFinishUpdate関数
@@ -188,7 +188,7 @@ AIF画像と深度マップの最適化はそれぞれ交互に反復しなが�
 
 ### 処理フロー
 - もし `nowEpoch > epoch` なら `flag = true` として返す
-- 各ぼけスタック `B = A @ I` を計算する
+- 各ぼけスタック `B = I @ A.T` を計算する
 - 各画素の誤差をまとめた `errorMat = J - B` を計算
 - 全画素、全チャネルの誤差を2乗した後合計し、 $1/KHWC$ で割った値を `MSE`（MSEを求める）
 - もし、`MSE <= MSEThreshold` であれば、`flag = true` として返す

@@ -21,11 +21,13 @@ class FocalStack:
         focusDistance: np.ndarray,
         apertureDiameter: float,
         pixelSize: float,
+        imageHeight: int,
+        imageWidth: int,
     ) -> None:
         if not isinstance(img, np.ndarray):
             raise TypeError("img must be np.ndarray")
         if img.ndim != 3:
-            raise ValueError("img must have shape (K, HW, C)")
+            raise ValueError("img must have shape (K, C, HW)")
         if not isinstance(focalLength, float):
             raise TypeError("focalLength must be float")
         if not isinstance(focusDistance, np.ndarray):
@@ -42,12 +44,14 @@ class FocalStack:
         self.focusDistance = focusDistance.astype(float, copy=False)
         self.apertureDiameter = apertureDiameter
         self.pixelSize = pixelSize
+        self.imageHeight = imageHeight
+        self.imageWidth = imageWidth
         self.allImg = self.makeAllImage()
 
     def makeAllImage(self) -> np.ndarray:
-        allImage = np.empty((0, self.img.shape[2]), dtype=float)
+        allImage = np.empty((self.img.shape[1], 0), dtype=float)
         for i in range(self.img.shape[0]):
-            allImage = np.vstack((allImage, self.img[i]))
+            allImage = np.concatenate((allImage, self.img[i]), axis=1)
         return allImage
 
 
@@ -68,7 +72,7 @@ def alternatingMinimization(
     if not isinstance(focalStack, FocalStack):
         raise TypeError("focalStack must be FocalStack")
 
-    depthMap = np.zeros(initialAIFImage.shape[0], dtype=float)
+    depthMap = np.zeros((focalStack.imageHeight, focalStack.imageWidth), dtype=float)
     AIFImage = np.array(initialAIFImage, dtype=float, copy=True)
     return depthMap, AIFImage
 
@@ -87,22 +91,24 @@ def depthFromDefocus(
 
 if __name__ == "__main__":
     validFocalStack = FocalStack(
-        img=np.zeros((2, 4, 3), dtype=float),
+        img=np.zeros((2, 3, 4), dtype=float),
         focalLength=0.05,
         focusDistance=np.array([1.0, 2.0], dtype=float),
         apertureDiameter=0.01,
         pixelSize=0.00001,
+        imageHeight=2,
+        imageWidth=2,
     )
 
     testDepthMap, testAIFImage = depthFromDefocus(validFocalStack)
     assert isinstance(testDepthMap, np.ndarray)
     assert isinstance(testAIFImage, np.ndarray)
-    assert testDepthMap.shape == (4,)
-    assert testAIFImage.shape == (4, 3)
+    assert testDepthMap.shape == (2, 2)
+    assert testAIFImage.shape == (3, 4)
 
     invalidFocalStacks = [
         None,
-        np.zeros((2, 4, 3), dtype=float),
+        np.zeros((2, 3, 4), dtype=float),
         "focalStack",
         1,
         1.0,

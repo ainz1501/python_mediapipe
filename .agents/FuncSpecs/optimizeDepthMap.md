@@ -120,9 +120,10 @@
         - $G_{i,j}(u,v)=\exp(-\frac{u^2+v^2}{2\sigma^2})$ となり、これを計算する関数が `GaussianPSF()`
 - ガウスぼかしカーネルを正規化する $\bar{G}_{i,j}(u,v)=\frac{G_{i,j}}{\sum_{u=-r}^r\sum_{v=-r}^r G_{i,j}(u,v)}$
 - 作成したガウスぼかしカーネルをAIF画像に畳み込んだぼけスタック `B[j]` を作成する
-    - RGBチャネルがあるため、 $ \R^{j\times 3}$ となる二次元配列
+    - 各ぼけ画像`B[j]`は、チャネル、画素の順に並べた $\R^{C\times HW}$ の二次元配列とする
+    - K枚をまとめたぼけスタックは $\R^{K\times C\times HW}$ とする
 - 以下の数式に従って、MSEを計算する
-    - $e(i,j)=\frac{1}{KC}\sum^K_{k=1} \sum^C_{c=1} \left(J_k(i,j,c)-\hat{J}_k(i,j,c)\right)^2$
+    - $e(i,j)=\frac{1}{KC}\sum^K_{k=1} \sum^C_{c=1} \left(J_k(c,i,j)-\hat{J}_k(c,i,j)\right)^2$
     - 計算結果は各深度サンプルに対応する `MSEResult[i]` に格納しておく
 - 最小のMSEを持つ深度を特定し、そのインデックスを `optMSEIdx` に代入
 - その前後の深度サンプルを出力する
