@@ -13,8 +13,9 @@
     - `C`は画像のチャネル数（RGB画像なら3）
 - 画像配列はチャネル優先で表現する。
     - 空間構造を持つ1画像: `(C, H, W)`
-    - 画素方向へ平坦化した1画像: `(C, HW)`
-    - K枚の焦点スタック: `(K, C, HW)`
+    - 関数やクラスへ入出力する1画像: `(C, H, W)`
+    - K枚の焦点スタック: `(K, C, H, W)`
+    - 処理中に画素方向へ平坦化した1画像: `(C, HW)`
     - K枚を画素方向へ連結した焦点スタック行列: `(C, KHW)`
 - 入力される画像は全て同じサイズである。
 - 長さの単位はメートルとする。
@@ -46,7 +47,7 @@ from depthFromDefocus import FocalStack
 ## プロパティ
 |プロパティ名|型|shape|要素の型|単位|説明|
 |---|---|---|---|---|---|
-|img|np.ndarray|(K, C, HW)|float|-|各画像をチャネル、画素の順に並べたK枚の焦点スタック画像|
+|img|np.ndarray|(K, C, H, W)|float|-|空間構造を保持し、画像、チャネル、高さ、幅の順に並べたK枚の焦点スタック画像|
 |allImg|np.ndarray|(C, KHW)|float|-|`img`内のK枚の画像をチャネルごとに画素方向へ連結した行列|
 |focalLength|float|-|-|m|焦点距離|
 |focusDistance|np.ndarray|(K,)|float|m|各画像の物体側合焦距離|
@@ -59,7 +60,7 @@ from depthFromDefocus import FocalStack
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|img|np.ndarray|(K, C, HW)|float|各画像をチャネル、画素の順に並べたK枚の焦点スタック画像|
+|img|np.ndarray|(K, C, H, W)|float|空間構造を保持し、画像、チャネル、高さ、幅の順に並べたK枚の焦点スタック画像|
 |focalLength|float|-|-|焦点距離|
 |focusDistance|np.ndarray|(K,)|float|各画像の物体側合焦距離|
 |apertureDiameter|float|-|-|レンズ開口径|
@@ -74,13 +75,13 @@ from depthFromDefocus import FocalStack
 3. `imageHeight`と`imageWidth`が`int`型であることを検証する
 4. `focalLength`、`focusDistance`の全要素、`apertureDiameter`、`pixelSize`、`imageHeight`、`imageWidth`が0より大きいことを検証する
 5. `img`の画像枚数と`focusDistance`の要素数が一致することを検証する
-6. `imageHeight * imageWidth`と`img.shape[2]`が一致することを検証する
+6. `imageHeight`と`img.shape[2]`、`imageWidth`と`img.shape[3]`がそれぞれ一致することを検証する
 7. 数値条件に違反した場合は`ValueError`を送出する
-8. `allImg`は`makeAllImage`メソッドの戻り値を代入
-9. 対応するインスタンスプロパティに保存
+8. 対応するインスタンスプロパティに入力値を保存
+9. `allImg`へ`makeAllImage`メソッドの戻り値を保存
 
 ## makeAllImage メソッド 
-`self.img`内のK枚の`(C, HW)`画像を、チャネルごとに画素方向へ連結する。
+`self.img`内のK枚の`(C, H, W)`画像を`getFlattenedImage`でそれぞれ`(C, HW)`へ変形し、チャネルごとに画素方向へ連結する。
 最終的に`(C, KHW)`の行列を返す。
 
 入力
@@ -96,8 +97,66 @@ from depthFromDefocus import FocalStack
 処理フロー
 1. shape `(C, 0)`の空配列`J`を作成する
 2. 以下をK回ループする
-3. shape `(C, HW)`の`self.img[i]`を取得する
-4. `self.img[i]`を`J`の画素方向（axis 1）へ追加する
+3. `getFlattenedImage(i)`を呼び出し、指定画像をshape `(C, HW)`へ変形した`flattenedImage`を取得する
+4. `flattenedImage`を`J`の画素方向（axis 1）へ追加する
+5. 全画像の処理後、shape `(C, KHW)`の`J`を返す
+
+## getFlattenedImage メソッド
+
+`self.img`から指定された1枚の画像を取得し、空間構造を保持したshape `(C, H, W)`から、チャネルごとに画素を並べたshape `(C, HW)`へ変形して返す。
+
+### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|self|FocalStack|-|-|`img`プロパティを持つ自身のインスタンス|
+|imageIndex|int|-|-|取得する焦点スタック画像のインデックス|
+
+### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|flattenedImage|np.ndarray|(C, HW)|float|指定画像の高さと幅の軸を画素軸へまとめたチャネル優先行列|
+
+### 処理フロー
+
+1. `self.img`の画像枚数Kを取得する。
+2. `imageIndex`が0以上K未満であることを確認する。
+3. `self.img[imageIndex]`からshape `(C, H, W)`の画像を取得する。
+4. 高さHと幅Wの軸を、行優先で1つの画素軸へ変形する。
+5. shape `(C, HW)`の`flattenedImage`を返す。
+
+画素座標`(y, x)`は、`flattenedImage`の画素インデックス`p = y * W + x`に対応する。
+
+### 前提条件・例外
+
+- `imageIndex`は`int`型である。
+- `imageIndex`は0以上K未満である。
+- `imageIndex`が`int`型でない場合は`TypeError`を送出する。
+- `imageIndex`が範囲外の場合は`IndexError`を送出する。
+- 本メソッドは`self.img`の値およびshapeを変更しない。
+
+### テスト方法
+
+#### 個別テスト
+
+- shape `(2, 2, 2)`の既知画像を焦点スタック内から指定する。
+- 戻り値がshape `(2, 4)`であり、各チャネルの画素が行優先で並んだ既知出力と一致することを確認する。
+- メソッド実行後も`self.img`の値とshapeが変化していないことを確認する。
+
+#### 異常系テスト
+
+- `None`を入力した場合に`TypeError`が発生することを確認する。
+- 代表的な不適切な型を1種類入力した場合に`TypeError`が発生することを確認する。
+- `imageIndex`が負の場合に`IndexError`が発生することを確認する。
+- `imageIndex`がK以上の場合に`IndexError`が発生することを確認する。
+
+### 処理フロー目視チェックリスト
+
+- [ ] `imageIndex`に対応する1枚だけを`self.img`から取得している。
+- [ ] チャネル軸を維持したまま、高さと幅の軸だけを画素軸へ変形している。
+- [ ] 画素を`p = y * W + x`の行優先で並べている。
+- [ ] `self.img`を変更せず、shape `(C, HW)`の新しい配列を返している。
 
 ## テスト方法
 
@@ -133,7 +192,7 @@ from depthFromDefocus import FocalStack
 - 画像枚数と合焦距離数が一致しない場合に`ValueError`が発生することを確認する。
 - `imageHeight`または`imageWidth`が`int`型でない場合に`TypeError`が発生することを確認する。
 - `imageHeight`または`imageWidth`が0以下の場合に`ValueError`が発生することを確認する。
-- `imageHeight * imageWidth`と`img.shape[2]`が一致しない場合に`ValueError`が発生することを確認する。
+- `imageHeight`と`img.shape[2]`、または`imageWidth`と`img.shape[3]`が一致しない場合に`ValueError`が発生することを確認する。
 
 ### 処理フロー目視チェックリスト
 
@@ -142,6 +201,8 @@ from depthFromDefocus import FocalStack
 - [ ] 初期化時に`img`を保存してから`makeAllImage`を呼び出している。
 - [ ] `makeAllImage`の戻り値を`allImg`へ保存している。
 - [ ] `makeAllImage`が`self.img`を先頭から順番に処理している。
-- [ ] 各画像を処理するループに、画像の取得と結合処理が欠けなく含まれている。
+- [ ] 各画像について`getFlattenedImage(i)`を呼び出している。
+- [ ] `getFlattenedImage(i)`の戻り値を`flattenedImage`として受け取っている。
+- [ ] `flattenedImage`を画素方向へ結合している。
 - [ ] 最後に結合済みの画像を返している。
 

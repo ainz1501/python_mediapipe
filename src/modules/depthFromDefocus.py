@@ -25,6 +25,9 @@ def _validateFocalStackValues(
     imageHeight: int,
     imageWidth: int,
 ) -> None:
+    # ===== 入力チェック開始 =====
+    if img.ndim != 4:
+        raise ValueError("img must have shape (K, C, H, W)")
     if np.any(img < 0.0) or np.any(img > 255.0):
         raise ValueError("img values must be between 0 and 255")
     if focalLength <= 0.0:
@@ -41,10 +44,11 @@ def _validateFocalStackValues(
         raise ValueError("imageHeight must be greater than 0")
     if imageWidth <= 0:
         raise ValueError("imageWidth must be greater than 0")
-    if img.ndim != 3:
-        raise ValueError("img must have shape (K, C, HW)")
-    if imageHeight * imageWidth != img.shape[2]:
-        raise ValueError("imageHeight * imageWidth must match img.shape[2]")
+    if imageHeight != img.shape[2]:
+        raise ValueError("imageHeight must match img.shape[2]")
+    if imageWidth != img.shape[3]:
+        raise ValueError("imageWidth must match img.shape[3]")
+    # ===== 入力チェック終了 =====
 
 
 class FocalStack:
@@ -58,6 +62,7 @@ class FocalStack:
         imageHeight: int,
         imageWidth: int,
     ):
+        # ===== 入力チェック開始 =====
         if not isinstance(img, np.ndarray):
             raise TypeError("img must be np.ndarray")
         if not isinstance(focalLength, float):
@@ -85,7 +90,9 @@ class FocalStack:
             imageHeight,
             imageWidth,
         )
+        # ===== 入力チェック終了 =====
 
+        # 処理フロー 8: 対応するインスタンスプロパティに入力値を保存する。
         self.img = img
         self.focalLength = focalLength
         self.focusDistance = focusDistance
@@ -93,15 +100,46 @@ class FocalStack:
         self.pixelSize = pixelSize
         self.imageHeight = imageHeight
         self.imageWidth = imageWidth
+
+        # 処理フロー 9: makeAllImageの戻り値をallImgへ保存する。
         self.allImg = self.makeAllImage()
 
     def makeAllImage(self) -> np.ndarray:
-        # チャネルを行、連結する画素を列とした空配列を作成する。
-        allImage = np.empty((self.img.shape[1], 0), dtype=self.img.dtype)
-        # 各画像を画素方向へ結合し、shape (C, KHW)へまとめる。
-        for image in self.img:
-            allImage = np.concatenate((allImage, image), axis=1)
-        return allImage
+        # 処理フロー 1: shape (C, 0)の空配列Jを作成する。
+        J = np.empty((self.img.shape[1], 0), dtype=self.img.dtype)
+
+        # 処理フロー 2: 焦点スタックのK枚を格納順に処理する。
+        for imageIndex in range(self.img.shape[0]):
+            # 処理フロー 3: 指定画像をshape (C, HW)へ変形する。
+            flattenedImage = self.getFlattenedImage(imageIndex)
+
+            # 処理フロー 4: 変形した画像を画素方向へ追加する。
+            J = np.concatenate((J, flattenedImage), axis=1)
+
+        # 処理フロー 5: shape (C, KHW)の連結済み行列を返す。
+        return J
+
+    def getFlattenedImage(self, imageIndex: int) -> np.ndarray:
+        # ===== 入力チェック開始 =====
+        if not isinstance(imageIndex, int):
+            raise TypeError("imageIndex must be int")
+
+        # 処理フロー 1: self.imgの画像枚数Kを取得する。
+        imageCount = self.img.shape[0]
+
+        # 処理フロー 2: imageIndexが0以上K未満であることを確認する。
+        if imageIndex < 0 or imageIndex >= imageCount:
+            raise IndexError("imageIndex must be between 0 and K - 1")
+        # ===== 入力チェック終了 =====
+
+        # 処理フロー 3: 指定されたshape (C, H, W)の画像を取得する。
+        image = self.img[imageIndex]
+
+        # 処理フロー 4: 高さと幅の軸を行優先で1つの画素軸へ変形する。
+        flattenedImage = image.reshape(image.shape[0], -1).copy()
+
+        # 処理フロー 5: shape (C, HW)の画像を返す。
+        return flattenedImage
 
 
 def initAIFImage(focalStack: FocalStack) -> np.ndarray:
@@ -203,14 +241,14 @@ if __name__ == "__main__":
         img=np.array(
             [
                 [
-                    [10.0, 40.0, 70.0, 100.0],
-                    [20.0, 50.0, 80.0, 110.0],
-                    [30.0, 60.0, 90.0, 120.0],
+                    [[10.0, 40.0], [70.0, 100.0]],
+                    [[20.0, 50.0], [80.0, 110.0]],
+                    [[30.0, 60.0], [90.0, 120.0]],
                 ],
                 [
-                    [20.0, 50.0, 80.0, 110.0],
-                    [30.0, 60.0, 90.0, 120.0],
-                    [40.0, 70.0, 100.0, 130.0],
+                    [[20.0, 50.0], [80.0, 110.0]],
+                    [[30.0, 60.0], [90.0, 120.0]],
+                    [[40.0, 70.0], [100.0, 130.0]],
                 ],
             ]
         ),
@@ -269,7 +307,58 @@ if __name__ == "__main__":
     print(f"{TEST_TARGET} テスト")
     print("=" * 40)
 
-    # 個別テスト1: FocalStack.makeAllImageの既知入出力
+    # 個別テスト1: FocalStack.getFlattenedImageの既知入出力
+    def testGetFlattenedImage():
+        # 指定画像を実メソッドへ渡し、チャネル軸を維持した行優先の変形結果を取得する。
+        originalImages = validFocalStack.img.copy()
+        actualFlattenedImage = validFocalStack.getFlattenedImage(0)
+        expectedFlattenedImage = np.array(
+            [
+                [10.0, 40.0, 70.0, 100.0],
+                [20.0, 50.0, 80.0, 110.0],
+                [30.0, 60.0, 90.0, 120.0],
+            ]
+        )
+        # 既知出力との一致と、元の焦点スタックが変更されていないことを確認する。
+        np.testing.assert_array_equal(actualFlattenedImage, expectedFlattenedImage)
+        returnedValues = actualFlattenedImage.copy()
+        actualFlattenedImage[0, 0] = -1.0
+        np.testing.assert_array_equal(validFocalStack.img, originalImages)
+        return {
+            "型": type(actualFlattenedImage).__name__,
+            "shape": actualFlattenedImage.shape,
+            "値": returnedValues.tolist(),
+            "元画像のshape": validFocalStack.img.shape,
+            "元画像変更なし": True,
+            "戻り値は独立した配列": True,
+        }
+
+    testCounts["個別テスト"] += 1
+    runTestCase(
+        "個別テスト",
+        testCounts["個別テスト"],
+        "FocalStack.getFlattenedImage",
+        "指定画像の行優先による平坦化",
+        "指定した1枚を(C, H, W)から(C, HW)へ変形し、元画像を保持することを確認します。",
+        "imageIndex=0、imgのshape=(2, 3, 2, 2)",
+        "actualFlattenedImage = validFocalStack.getFlattenedImage(0)",
+        "shape (3, 4)の既知出力を返し、元画像を変更しない",
+        {
+            "型": "ndarray",
+            "shape": (3, 4),
+            "値": [
+                [10.0, 40.0, 70.0, 100.0],
+                [20.0, 50.0, 80.0, 110.0],
+                [30.0, 60.0, 90.0, 120.0],
+            ],
+            "元画像のshape": (2, 3, 2, 2),
+            "元画像変更なし": True,
+            "戻り値は独立した配列": True,
+        },
+        testGetFlattenedImage,
+    )
+
+    # 個別テスト2: FocalStack.makeAllImageの既知入出力
     def testMakeAllImage():
         # 2枚の画像を保持する実際のFocalStackから、全画像を結合するメソッドを直接実行する。
         actualAllImage = validFocalStack.makeAllImage()
@@ -357,7 +446,7 @@ if __name__ == "__main__":
         ),
         (
             "imgの要素が不適切なint型",
-            {"img": np.zeros((2, 3, 4), dtype=int)},
+            {"img": np.zeros((2, 3, 2, 2), dtype=int)},
             "TypeError: img elements must be float",
         ),
     ]
@@ -391,16 +480,16 @@ if __name__ == "__main__":
             testInvalidFocalStackType,
         )
 
-    # 異常系テスト3〜9: FocalStack初期化時の数値条件に対する値エラー
+    # 異常系テスト3以降: FocalStack初期化時の数値条件に対する値エラー
     invalidFocalStackValues = [
         (
             "画素値が0未満",
-            {"img": np.array([[[-1.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]])},
+            {"img": np.array([[[[-1.0, 20.0], [30.0, 40.0]]], [[[40.0, 50.0], [60.0, 70.0]]]])},
             "ValueError: img values must be between 0 and 255",
         ),
         (
             "画素値が255超過",
-            {"img": np.array([[[256.0, 20.0, 30.0, 40.0]], [[40.0, 50.0, 60.0, 70.0]]])},
+            {"img": np.array([[[[256.0, 20.0], [30.0, 40.0]]], [[[40.0, 50.0], [60.0, 70.0]]]])},
             "ValueError: img values must be between 0 and 255",
         ),
         (
@@ -429,9 +518,19 @@ if __name__ == "__main__":
             "ValueError: img count must match focusDistance count",
         ),
         (
-            "画像高さと幅の積が画素数と不一致",
+            "画像幅がimg.shape[3]と不一致",
             {"imageWidth": 3},
-            "ValueError: imageHeight * imageWidth must match img.shape[2]",
+            "ValueError: imageWidth must match img.shape[3]",
+        ),
+        (
+            "画像高さがimg.shape[2]と不一致",
+            {"imageHeight": 3},
+            "ValueError: imageHeight must match img.shape[2]",
+        ),
+        (
+            "imgが4次元でない",
+            {"img": np.zeros((2, 3, 4), dtype=float)},
+            "ValueError: img must have shape (K, C, H, W)",
         ),
     ]
 
@@ -462,6 +561,41 @@ if __name__ == "__main__":
             "ValueErrorが発生する",
             expectedError,
             testInvalidFocalStackValue,
+        )
+
+    invalidImageIndexes = [
+        ("null（None）", None, "TypeError: imageIndex must be int"),
+        ("不適切なstr型", "0", "TypeError: imageIndex must be int"),
+        ("負のインデックス", -1, "IndexError: imageIndex must be between 0 and K - 1"),
+        ("画像枚数K以上", 2, "IndexError: imageIndex must be between 0 and K - 1"),
+    ]
+
+    for conditionName, invalidImageIndex, expectedError in invalidImageIndexes:
+        # getFlattenedImage異常系テスト: インデックスだけを不正にして例外を確認する。
+        def testInvalidImageIndex(
+            value=invalidImageIndex,
+            expected=expectedError,
+        ):
+            try:
+                validFocalStack.getFlattenedImage(value)
+            except (TypeError, IndexError) as error:
+                actualError = f"{type(error).__name__}: {error}"
+                require(actualError == expected, "例外の内容が期待値と異なります")
+                return actualError
+            raise AssertionError("期待した例外が発生しませんでした")
+
+        testCounts["異常系テスト"] += 1
+        runTestCase(
+            "異常系テスト",
+            testCounts["異常系テスト"],
+            "FocalStack.getFlattenedImage",
+            f"getFlattenedImageが{conditionName}を拒否すること",
+            "画像インデックスの型と範囲を確認します。",
+            repr(invalidImageIndex),
+            f"validFocalStack.getFlattenedImage({invalidImageIndex!r})",
+            "仕様で定めたTypeErrorまたはIndexErrorが発生する",
+            expectedError,
+            testInvalidImageIndex,
         )
 
     # 個別テスト2: initAIFImageの出力契約
