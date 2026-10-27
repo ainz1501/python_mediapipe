@@ -125,10 +125,51 @@ class FocalStack:
         return flattenedImage
 
 
+def calcPixelGradientStrength(normalizedImage: np.ndarray) -> np.ndarray:
+    """仮置き: shape (H, W)の浮動小数点型ゼロ配列を返す。"""
+    return np.zeros(normalizedImage.shape[1:], dtype=float)
+
+
+def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarray:
+    """仮置き: 入力と同じshape (H, W)のゼロ配列を返す。"""
+    return np.zeros(pixelGradientStrength.shape, dtype=float)
+
+
 def calcDataCost(focalStack: FocalStack) -> np.ndarray:
-    """仮置き: 全画像の全画素についてshape (K, H, W)のゼロ配列を返す。"""
-    imageCount, _, imageHeight, imageWidth = focalStack.img.shape
-    return np.zeros((imageCount, imageHeight, imageWidth), dtype=float)
+    """各画像を正規化し、呼び出し先の集約結果を(K, H, W)へ格納する。"""
+    # ===== 入力チェック開始 =====
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    if focalStack.img.ndim != 4:
+        raise ValueError("focalStack.imgは(K, C, H, W)の形状である必要があります")
+    if focalStack.img.shape[0] == 0:
+        raise ValueError("焦点スタックには1枚以上の画像が必要です")
+    if any(size < 1 for size in focalStack.img.shape):
+        raise ValueError("画像枚数、チャネル数、高さ、幅はすべて1以上である必要があります")
+    if not np.all((focalStack.img >= 0.0) & (focalStack.img <= 255.0)):
+        raise ValueError("画像の画素値は0以上255以下である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 焦点スタック画像と、そのshapeからK、C、H、Wを取得する。
+    images = focalStack.img
+    imageCount, channelCount, imageHeight, imageWidth = images.shape
+    # 処理フロー 2: shape (K, H, W)のdataCostを作成する。
+    dataCost = np.empty((imageCount, imageHeight, imageWidth), dtype=float)
+    # 処理フロー 3: 各画像を格納順に取り出す。
+    for k, image in enumerate(images):
+        # 処理フロー 4: 全画素・全チャネルを255で割り、正規化する。
+        normalizedImage = image / 255.0
+        # 処理フロー 5: calcPixelGradientStrength()から指数変換済みの値を取得する。
+        pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
+        # 処理フロー 6: calcGaussianWeightedSharpness()から集約結果を取得する。
+        sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
+        # 処理フロー 7: 追加変換せず、画像kのデータコストとして格納する。
+        dataCost[k, :, :] = sharpness
+        # 処理フロー 8: 次の画像について処理フロー3から7を繰り返す。
+    # 処理フロー 9: 全画像のdataCostを返す。
+    return dataCost
 
 
 def determineLabelsByAlphaExpansion(

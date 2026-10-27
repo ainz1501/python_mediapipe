@@ -68,10 +68,10 @@ if __name__ == "__main__":
     ])
     stack = makeStack(images)
 
-    # 個別テスト1: calcDataCost()の仮置きの型・shape・既知出力を確認する。
+    # 個別テスト1: calcDataCost()の段階的実装の型・shape・既知出力を確認する。
     runTestCase(
-        "個別テスト", "calcDataCost", "仮置きデータコストの出力",
-        "実際の仮置き関数へ焦点スタックを入力し、(K,H,W)のゼロ配列と比較します。",
+        "個別テスト", "calcDataCost", "現段階のデータコストの出力",
+        "実関数へ焦点スタックを入力し、仮置き集約結果による(K,H,W)のゼロ配列と比較します。",
         describe(stack), "calcDataCost(stack)",
         {"型": "ndarray", "shape": (2, 2, 3), "要素の型": "float64",
          "値": [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
