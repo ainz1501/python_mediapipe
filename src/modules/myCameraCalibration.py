@@ -126,13 +126,11 @@ if __name__ == "__main__":
         dtype=float,
     )
     focalStack = dfd.FocalStack(
-        img=np.zeros((2, 3, 4), dtype=float),
+        img=np.zeros((2, 3, 2, 2), dtype=float),
         focalLength=0.05,
         focusDistance=np.array([1.0, 2.0], dtype=float),
         apertureDiameter=0.01,
         pixelSize=0.00001,
-        imageHeight=2,
-        imageWidth=2,
     )
     intrinsicParameter = np.array(
         [

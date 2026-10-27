@@ -182,6 +182,7 @@ from depthFromDefocus import FocalStack
 - 既知の`img`、`focalLength`、`focusDistance`、`apertureDiameter`、`pixelSize`で`FocalStack`を初期化する。
 - 全入力が対応するプロパティへ保存されることを確認する。
 - `imageHeight`が`img.shape[2]`、`imageWidth`が`img.shape[3]`と一致することを確認する。
+- 高さ・幅を引数に渡さず、高さ2・幅3の既知画像で`imageHeight == 2`、`imageWidth == 3`となることを確認する。
 - `allImg`が既知出力と一致することを確認する。
 
 ### 異常系テスト

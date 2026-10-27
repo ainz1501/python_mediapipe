@@ -74,8 +74,6 @@ if __name__ == "__main__":
         focusDistance=np.array([1.0, 2.0]),
         apertureDiameter=0.01,
         pixelSize=0.000005,
-        imageHeight=2,
-        imageWidth=2,
     )
 
     # FocalStackへ実際に渡す全引数を生成し、各テストの入力と実行内容を一致させる。
@@ -86,8 +84,6 @@ if __name__ == "__main__":
             "focusDistance": validFocalStack.focusDistance.copy(),
             "apertureDiameter": validFocalStack.apertureDiameter,
             "pixelSize": validFocalStack.pixelSize,
-            "imageHeight": validFocalStack.imageHeight,
-            "imageWidth": validFocalStack.imageWidth,
         }
         if replacements is not None:
             arguments.update(replacements)
@@ -217,6 +213,36 @@ if __name__ == "__main__":
         testMakeAllImage,
     )
 
+    # 個別テスト3: FocalStackの高さと幅を長方形画像から取得する。
+    rectangularArguments = createFocalStackArguments({
+        "img": np.array([[[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]]]),
+        "focusDistance": np.array([1.0]),
+    })
+
+    def testRectangularImageInitialization():
+        # 高さと幅を渡さずに初期化し、生成されたプロパティを期待値と比較する。
+        focalStack = FocalStack(**rectangularArguments)
+        return {
+            "imageHeight": focalStack.imageHeight,
+            "imageWidth": focalStack.imageWidth,
+            "allImg": focalStack.allImg.tolist(),
+        }
+
+    testCounts["個別テスト"] += 1
+    runTestCase(
+        "個別テスト",
+        testCounts["個別テスト"],
+        "FocalStack.__init__",
+        "画像shapeから高さと幅を設定",
+        "高さと幅を省略して初期化し、非正方形画像の高さ2、幅3を確認します。",
+        formatInputValues(rectangularArguments),
+        "focalStack = FocalStack(**rectangularArguments)",
+        "imageHeightが2、imageWidthが3、allImgが既知出力と一致する",
+        {"imageHeight": 2, "imageWidth": 3,
+         "allImg": [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]},
+        testRectangularImageInitialization,
+    )
+
     # 統合テスト1: FocalStack初期化と全プロパティの設定
     def testFocalStackInitialization():
         # 既知入力から実際のFocalStackを生成し、全プロパティを取得する。
@@ -336,21 +362,24 @@ if __name__ == "__main__":
             "ValueError: img count must match focusDistance count",
         ),
         (
-            "画像幅がimg.shape[3]と不一致",
-            {"imageWidth": 3},
-            "ValueError: imageWidth must match img.shape[3]",
-        ),
-        (
-            "画像高さがimg.shape[2]と不一致",
-            {"imageHeight": 3},
-            "ValueError: imageHeight must match img.shape[2]",
-        ),
-        (
             "imgが4次元でない",
             {"img": np.zeros((2, 3, 4), dtype=float)},
             "ValueError: img must have shape (K, C, H, W)",
         ),
     ]
+
+    # 空の次元は、それぞれ独立した異常系ケースとして実際の初期化へ渡す。
+    for axis, dimensionName in enumerate(("K", "C", "H", "W")):
+        emptyShape = [2, 3, 2, 2]
+        emptyShape[axis] = 0
+        replacements = {"img": np.empty(tuple(emptyShape), dtype=float)}
+        if axis == 0:
+            replacements["focusDistance"] = np.empty((0,), dtype=float)
+        invalidFocalStackValues.append((
+            f"画像の次元{dimensionName}が0",
+            replacements,
+            "ValueError: img dimensions K, C, H, W must be greater than 0",
+        ))
 
     for conditionName, replacements, expectedError in invalidFocalStackValues:
         # 各ケースで1つの数値条件だけを不正にし、初期化時のValueErrorを確認する。

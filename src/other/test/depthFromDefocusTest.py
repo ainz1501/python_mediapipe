@@ -79,8 +79,6 @@ if __name__ == "__main__":
         focusDistance=np.array([1.0, 2.0]),
         apertureDiameter=0.01,
         pixelSize=0.000005,
-        imageHeight=2,
-        imageWidth=2,
     )
 
     # FocalStackへ実際に渡す全引数を生成し、各テストの入力と実行内容を一致させる。
@@ -91,8 +89,6 @@ if __name__ == "__main__":
             "focusDistance": validFocalStack.focusDistance.copy(),
             "apertureDiameter": validFocalStack.apertureDiameter,
             "pixelSize": validFocalStack.pixelSize,
-            "imageHeight": validFocalStack.imageHeight,
-            "imageWidth": validFocalStack.imageWidth,
         }
         if replacements is not None:
             arguments.update(replacements)
@@ -286,7 +282,7 @@ if __name__ == "__main__":
             testInvalidType,
         )
 
-    # 異常系テスト3〜10: depthFromDefocusの数値条件に対する値エラー
+    # 異常系テスト3〜9: depthFromDefocusの数値条件に対する値エラー
     invalidNumericConditions = [
         (
             "画素値が0未満",
@@ -330,12 +326,6 @@ if __name__ == "__main__":
             np.array([1.0]),
             "img count must match focusDistance count",
         ),
-        (
-            "画像幅とimg.shape[3]が不一致",
-            "imageWidth",
-            3,
-            "imageWidth must match img.shape[3]",
-        ),
     ]
 
     for conditionName, argumentName, invalidValue, expectedMessage in invalidNumericConditions:
@@ -352,8 +342,6 @@ if __name__ == "__main__":
                 focusDistance=validFocalStack.focusDistance.copy(),
                 apertureDiameter=validFocalStack.apertureDiameter,
                 pixelSize=validFocalStack.pixelSize,
-                imageHeight=validFocalStack.imageHeight,
-                imageWidth=validFocalStack.imageWidth,
             )
             setattr(invalidStack, name, value)
             try:

@@ -19,12 +19,12 @@ def _validateFocalStackValues(
     focusDistance: np.ndarray,
     apertureDiameter: float,
     pixelSize: float,
-    imageHeight: int,
-    imageWidth: int,
 ) -> None:
     # ===== 入力チェック開始 =====
     if img.ndim != 4:
         raise ValueError("img must have shape (K, C, H, W)")
+    if any(size < 1 for size in img.shape):
+        raise ValueError("img dimensions K, C, H, W must be greater than 0")
     if np.any(img < 0.0) or np.any(img > 255.0):
         raise ValueError("img values must be between 0 and 255")
     if focalLength <= 0.0:
@@ -37,14 +37,6 @@ def _validateFocalStackValues(
         raise ValueError("pixelSize must be greater than 0")
     if img.shape[0] != focusDistance.shape[0]:
         raise ValueError("img count must match focusDistance count")
-    if imageHeight <= 0:
-        raise ValueError("imageHeight must be greater than 0")
-    if imageWidth <= 0:
-        raise ValueError("imageWidth must be greater than 0")
-    if imageHeight != img.shape[2]:
-        raise ValueError("imageHeight must match img.shape[2]")
-    if imageWidth != img.shape[3]:
-        raise ValueError("imageWidth must match img.shape[3]")
     # ===== 入力チェック終了 =====
 
 
@@ -56,8 +48,6 @@ class FocalStack:
         focusDistance: np.ndarray,
         apertureDiameter: float,
         pixelSize: float,
-        imageHeight: int,
-        imageWidth: int,
     ):
         # ===== 入力チェック開始 =====
         if not isinstance(img, np.ndarray):
@@ -70,10 +60,6 @@ class FocalStack:
             raise TypeError("apertureDiameter must be float")
         if not isinstance(pixelSize, float):
             raise TypeError("pixelSize must be float")
-        if not isinstance(imageHeight, int):
-            raise TypeError("imageHeight must be int")
-        if not isinstance(imageWidth, int):
-            raise TypeError("imageWidth must be int")
         if not np.issubdtype(img.dtype, np.floating):
             raise TypeError("img elements must be float")
         if not np.issubdtype(focusDistance.dtype, np.floating):
@@ -84,19 +70,18 @@ class FocalStack:
             focusDistance,
             apertureDiameter,
             pixelSize,
-            imageHeight,
-            imageWidth,
         )
         # ===== 入力チェック終了 =====
 
-        # 処理フロー 8: 対応するインスタンスプロパティに入力値を保存する。
+        # 処理フロー 7: 対応するインスタンスプロパティに入力値を保存する。
         self.img = img
         self.focalLength = focalLength
         self.focusDistance = focusDistance
         self.apertureDiameter = apertureDiameter
         self.pixelSize = pixelSize
-        self.imageHeight = imageHeight
-        self.imageWidth = imageWidth
+        # 処理フロー 8: 検証済みのimg.shapeから高さと幅を保存する。
+        self.imageHeight = img.shape[2]
+        self.imageWidth = img.shape[3]
 
         # 処理フロー 9: makeAllImageの戻り値をallImgへ保存する。
         self.allImg = self.makeAllImage()
@@ -169,8 +154,6 @@ def depthFromDefocus(
         focalStack.focusDistance,
         focalStack.apertureDiameter,
         focalStack.pixelSize,
-        focalStack.imageHeight,
-        focalStack.imageWidth,
     )
 
     initialAIFImage = initAIFImage(focalStack)
