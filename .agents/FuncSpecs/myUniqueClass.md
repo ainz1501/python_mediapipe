@@ -53,8 +53,8 @@ from depthFromDefocus import FocalStack
 |focusDistance|np.ndarray|(K,)|float|m|各画像の物体側合焦距離|
 |apertureDiameter|float|-|-|m|レンズ開口径|
 |pixelSize|float|-|-|m/pixel|1ピクセルの実寸幅|
-|imageHeight|int|-|-|pixel|焦点スタック画像の高さH|
-|imageWidth|int|-|-|pixel|焦点スタック画像の幅W|
+|imageHeight|int|-|-|pixel|検証済みの`img.shape[2]`から取得した焦点スタック画像の高さH|
+|imageWidth|int|-|-|pixel|検証済みの`img.shape[3]`から取得した焦点スタック画像の幅W|
 
 ## 初期化引数
 
@@ -65,20 +65,18 @@ from depthFromDefocus import FocalStack
 |focusDistance|np.ndarray|(K,)|float|各画像の物体側合焦距離|
 |apertureDiameter|float|-|-|レンズ開口径|
 |pixelSize|float|-|-|1ピクセルの実寸幅|
-|imageHeight|int|-|-|焦点スタック画像の高さH|
-|imageWidth|int|-|-|焦点スタック画像の幅W|
 
 ## 初期化処理
-1. 引数の型がプロパティと正しいかを検証する（ただし、shapeに含まれるアルファベットは考慮しない）
+1. 引数の型がプロパティと正しいかを検証する
     - `img`と`focusDistance`の要素の型は浮動小数点型とする
-2. `img`の全画素値が0以上255以下であることを検証する
-3. `imageHeight`と`imageWidth`が`int`型であることを検証する
-4. `focalLength`、`focusDistance`の全要素、`apertureDiameter`、`pixelSize`、`imageHeight`、`imageWidth`が0より大きいことを検証する
+2. `img`がshape `(K, C, H, W)`の4次元配列であり、K、C、H、Wがすべて1以上であることを検証する
+3. `img`の全画素値が0以上255以下であることを検証する
+4. `focalLength`、`focusDistance`の全要素、`apertureDiameter`、`pixelSize`が0より大きいことを検証する
 5. `img`の画像枚数と`focusDistance`の要素数が一致することを検証する
-6. `imageHeight`と`img.shape[2]`、`imageWidth`と`img.shape[3]`がそれぞれ一致することを検証する
-7. 数値条件に違反した場合は`ValueError`を送出する
-8. 対応するインスタンスプロパティに入力値を保存
-9. `allImg`へ`makeAllImage`メソッドの戻り値を保存
+6. 型、shapeまたは数値条件に違反した場合は、仕様で定めた例外を送出する
+7. 対応するインスタンスプロパティに入力値を保存する
+8. 検証済みの`img.shape[2]`を`imageHeight`、`img.shape[3]`を`imageWidth`へ保存する
+9. `allImg`へ`makeAllImage`メソッドの戻り値を保存する
 
 ## makeAllImage メソッド 
 `self.img`内のK枚の`(C, H, W)`画像を`getFlattenedImage`でそれぞれ`(C, HW)`へ変形し、チャネルごとに画素方向へ連結する。
@@ -181,7 +179,9 @@ from depthFromDefocus import FocalStack
 ### 統合テスト
 
 - 既知の`img`、`focalLength`、`focusDistance`、`apertureDiameter`、`pixelSize`で`FocalStack`を初期化する。
-- 全入力が対応するプロパティへ保存され、`allImg`が既知出力と一致することを確認する。
+- 全入力が対応するプロパティへ保存されることを確認する。
+- `imageHeight`が`img.shape[2]`、`imageWidth`が`img.shape[3]`と一致することを確認する。
+- `allImg`が既知出力と一致することを確認する。
 
 ### 異常系テスト
 
@@ -190,14 +190,15 @@ from depthFromDefocus import FocalStack
 - 画素値が0未満または255を超える場合に`ValueError`が発生することを確認する。
 - 焦点距離、合焦距離、レンズ開口径、ピクセルサイズが0以下の場合に、それぞれ`ValueError`が発生することを確認する。
 - 画像枚数と合焦距離数が一致しない場合に`ValueError`が発生することを確認する。
-- `imageHeight`または`imageWidth`が`int`型でない場合に`TypeError`が発生することを確認する。
-- `imageHeight`または`imageWidth`が0以下の場合に`ValueError`が発生することを確認する。
-- `imageHeight`と`img.shape[2]`、または`imageWidth`と`img.shape[3]`が一致しない場合に`ValueError`が発生することを確認する。
+- `img`が4次元でない場合に`ValueError`が発生することを確認する。
+- K、C、H、Wのいずれかが0の場合に`ValueError`が発生することを確認する。
 
 ### 処理フロー目視チェックリスト
 
 型、shape、値域、要素数および具体的な出力値は自動テストで検証し、このチェックリストには含めない。
 
+- [ ] `img`の検証完了後に、`img.shape[2]`を`imageHeight`へ保存している。
+- [ ] `img`の検証完了後に、`img.shape[3]`を`imageWidth`へ保存している。
 - [ ] 初期化時に`img`を保存してから`makeAllImage`を呼び出している。
 - [ ] `makeAllImage`の戻り値を`allImg`へ保存している。
 - [ ] `makeAllImage`が`self.img`を先頭から順番に処理している。

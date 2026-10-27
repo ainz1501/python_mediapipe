@@ -37,17 +37,18 @@
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|initialAIFImage|np.ndarray|(C, HW)|float|最適化した各画素のラベルに対応する焦点スタック画像から画素を取得して構成した初期AIF画像|
+|initialAIFImage|np.ndarray|(C, H, W)|float|最適化した各画素のラベルに対応する焦点スタック画像から画素を取得して構成した初期AIF画像|
 
 ## 処理フロー
 
-1. `focalStack.img`からK枚の焦点スタック画像を取得する。
-2. `focalStack.imageHeight`から画像の高さH、`focalStack.imageWidth`から幅Wを取得する。
+1. `focalStack.img`からshape `(K, C, H, W)`の焦点スタック画像を取得する。
+2. `focalStack.img.shape`から画像枚数K、チャネル数C、高さH、幅Wを取得する。
 3. `calcDataCost`へ`focalStack`を渡し、全画像の全画素について各ラベルのデータコストを格納した`dataCost`を取得する。
 4. `determineLabelsByAlphaExpansion`へ`dataCost`と平滑化項の重み`smoothnessWeight`を渡し、各画素へ割り当てる画像インデックスを格納した`labelMap`を取得する。
-5. 各画素pについて、`labelMap`が示す画像`J[labelMap[p]]`の同じ位置にある全Cチャネルの画素値を取得する。
-6. 取得した画素をチャネル、画素の順に並べ、shape `(C, HW)`の`initialAIFImage`を作成する。
-7. `initialAIFImage`を返す。
+5. shape `(C, H, W)`の`initialAIFImage`を作成する。
+6. 各画素座標`(y, x)`について、`labelMap[y, x]`が示す画像インデックスを取得する。
+7. `focalStack.img[labelMap[y, x], :, y, x]`から同じ画素座標にある全Cチャネルの画素値を取得し、`initialAIFImage[:, y, x]`へ格納する。
+8. `initialAIFImage`を返す。
 
 ## 使用関数の呼び出し
 
@@ -110,8 +111,8 @@ labelMap = determineLabelsByAlphaExpansion(
 - `focalStack`は`FocalStack`のインスタンスである。
 - 焦点スタックには1枚以上の画像が含まれる。
 - 焦点スタックの全画像は、同じ高さ、幅およびチャネル数を持つ。
-- `focalStack.imageHeight`と`focalStack.imageWidth`は0より大きい整数である。
-- `focalStack.imageHeight * focalStack.imageWidth`と`focalStack.img.shape[2]`は一致する。
+- `focalStack.img`はshape `(K, C, H, W)`の4次元配列である。
+- K、C、H、Wはすべて1以上である。
 - 焦点スタックは同一シーンを同一視点から撮影し、画素位置が画像間で対応している。
 - 焦点スタックの画像は、合焦距離が近い順または遠い順に並んでいる。
 - 入力画像の画素値は0以上255以下である。
@@ -130,7 +131,7 @@ labelMap = determineLabelsByAlphaExpansion(
 
 - 一部の領域だけが鮮明な位置の異なる複数画像を入力し、実際の`initAIFImage`を実行する。
 - 鮮明な領域を各画像から選択して構成した既知のAIF画像と戻り値を比較する。
-- 戻り値が`np.ndarray`、shape `(C, HW)`、浮動小数点型であることを確認する。
+- 戻り値が`np.ndarray`、shape `(C, H, W)`、浮動小数点型であることを確認する。
 - 戻り値が空でなく、全画素値が0以上255以下であることを確認する。
 
 ### 異常系テスト
@@ -149,9 +150,11 @@ labelMap = determineLabelsByAlphaExpansion(
 - [ ] `calcDataCost`の戻り値を`dataCost`として受け取っている。
 - [ ] `calcDataCost`の完了後に`determineLabelsByAlphaExpansion(dataCost, smoothnessWeight)`を呼び出している。
 - [ ] `determineLabelsByAlphaExpansion`の戻り値を`labelMap`として受け取っている。
-- [ ] `labelMap`のラベルを焦点スタックの画像インデックスとして使用している。
-- [ ] 各画素について、選択した画像の同じ位置から全チャネルを取得している。
-- [ ] 初期AIF画像をshape `(C, HW)`へ並べて返している。
+- [ ] shape `(C, H, W)`の`initialAIFImage`を作成している。
+- [ ] `labelMap[y, x]`のラベルを焦点スタックの画像インデックスとして使用している。
+- [ ] 各画素座標`(y, x)`について、選択した画像の同じ座標から全チャネルを取得している。
+- [ ] 取得した全チャネルの画素値を`initialAIFImage[:, y, x]`へ格納している。
+- [ ] 初期AIF画像をshape `(C, H, W)`で返している。
 
 ## 参考資料
 
