@@ -12,6 +12,9 @@ POWER_ITERATION_TIMES = 100
 FISTA_INITIAL_ITERATION_TIMES = 200
 FISTA_ITERATION_MAGNIFICATION = 1.05
 SMOOTHNESS_WEIGHT = 0.04
+GAUSSIAN_MU = 13.0
+GAUSSIAN_PATCH_RADIUS = int(2 * GAUSSIAN_MU)
+GAUSSIAN_PATCH_SIZE = 2 * GAUSSIAN_PATCH_RADIUS + 1
 
 
 def _validateFocalStackValues(
@@ -188,9 +191,57 @@ def calcPixelGradientStrength(
     return pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY
 
 
+def makeGaussianWeight(mu: float, patchRadius: int) -> np.ndarray:
+    """仮置き: 指定半径に対応するshapeの浮動小数点型ゼロ配列を返す。"""
+    patchSize = 2 * patchRadius + 1
+    return np.zeros((patchSize, patchSize), dtype=float)
+
+
 def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarray:
-    """仮置き: 入力と同じshape (H, W)のゼロ配列を返す。"""
-    return np.zeros(pixelGradientStrength.shape, dtype=float)
+    """範囲外の寄与を0として、各画素のGaussian重み付き局所集約を行う。"""
+    # ===== 入力チェック開始 =====
+    if pixelGradientStrength is None:
+        raise TypeError("pixelGradientStrengthにNoneは指定できません")
+    if not isinstance(pixelGradientStrength, np.ndarray):
+        raise TypeError("pixelGradientStrengthはnp.ndarray型である必要があります")
+    if not np.issubdtype(pixelGradientStrength.dtype, np.floating):
+        raise TypeError("pixelGradientStrengthの要素は浮動小数点型である必要があります")
+    if pixelGradientStrength.ndim != 2:
+        raise ValueError("pixelGradientStrengthは(H, W)の形状である必要があります")
+    if any(size < 1 for size in pixelGradientStrength.shape):
+        raise ValueError("高さと幅はともに1以上である必要があります")
+    if not np.all(np.isfinite(pixelGradientStrength)) or not np.all(
+        (pixelGradientStrength >= 0.0) & (pixelGradientStrength <= 1.0)
+    ):
+        raise ValueError("pixelGradientStrengthの値は0以上1以下の有限値である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: makeGaussianWeight()からGaussian重みを取得する。
+    gaussianWeight = makeGaussianWeight(GAUSSIAN_MU, GAUSSIAN_PATCH_RADIUS)
+    imageHeight, imageWidth = pixelGradientStrength.shape
+    sharpness = np.empty((imageHeight, imageWidth), dtype=float)
+    # 処理フロー 2: 全画素を取り出す。
+    for y in range(imageHeight):
+        for x in range(imageWidth):
+            total = 0.0
+            # 処理フロー 3: Gaussian重みの各相対座標を取り出す。
+            for v in range(-GAUSSIAN_PATCH_RADIUS, GAUSSIAN_PATCH_RADIUS + 1):
+                for u in range(-GAUSSIAN_PATCH_RADIUS, GAUSSIAN_PATCH_RADIUS + 1):
+                    referenceY = y + v
+                    referenceX = x + u
+                    # 処理フロー 4: 参照座標が画像範囲内か判定する。
+                    inside = (
+                        0 <= referenceY < imageHeight
+                        and 0 <= referenceX < imageWidth
+                    )
+                    # 処理フロー 5: 範囲内は入力値、範囲外は0へ重みを掛ける。
+                    value = float(pixelGradientStrength[referenceY, referenceX]) if inside else 0.0
+                    weight = gaussianWeight[v + GAUSSIAN_PATCH_RADIUS, u + GAUSSIAN_PATCH_RADIUS]
+                    total += value * weight
+            # 処理フロー 6: 積の総和を同じ画素位置へ格納する。
+            sharpness[y, x] = total
+    # 処理フロー 7: 全画素のデータコストを返す。
+    return sharpness
 
 
 def calcDataCost(focalStack: FocalStack) -> np.ndarray:

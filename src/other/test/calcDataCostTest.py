@@ -96,11 +96,11 @@ if __name__ == "__main__":
         testGradientOutputs,
     )
 
-    # 個別テスト2: calcGaussianWeightedSharpness()の仮置きへ指数変換済み値を渡す。
+    # 個別テスト2: calcGaussianWeightedSharpness()へ指数変換済み値を渡す。
     pixelGradientStrength = np.array([[1.0, 0.5, 0.25], [0.75, 0.5, 1.0]])
     runTestCase(
-        "個別テスト", "calcGaussianWeightedSharpness", "Gaussian集約関数の仮置き出力",
-        "指数変換済みの値を実際の仮置き関数へ渡し、既知のゼロ出力を比較します。",
+        "個別テスト", "calcGaussianWeightedSharpness", "重み仮置き段階のGaussian集約出力",
+        "指数変換済みの値を実際の集約関数へ渡し、既知のゼロ出力を比較します。",
         describe(pixelGradientStrength), "calcGaussianWeightedSharpness(pixelGradientStrength)",
         expectedMatrix, lambda: describe(calcGaussianWeightedSharpness(pixelGradientStrength)),
     )
@@ -116,7 +116,7 @@ if __name__ == "__main__":
         lambda: describe(calcDataCost(singleStack)),
     )
 
-    # 統合テスト1: calcDataCost()から勾配計算と仮置きGaussian集約へ処理を渡す。
+    # 統合テスト1: calcDataCost()から勾配計算と重み生成仮置きのGaussian集約へ処理を渡す。
     def testIntegratedFlow():
         # 配列を返す実関数へ入力し、入力保持、有限性、既知出力を確認する。
         original = stack.img.copy()

@@ -133,7 +133,7 @@ if __name__ == "__main__":
 
     # 統合テスト1: 呼び出し元が正規化と5要素の受け取りを行い、Gaussian仮置きへ渡す。
     startCase("統合テスト", "calcDataCost", "呼び出し元との接続",
-              "実際のFocalStackから勾配関数を通し、仮置きGaussian集約のゼロ出力を確認します。",
+              "実際のFocalStackから勾配関数を通し、重み生成仮置きのGaussian集約のゼロ出力を確認します。",
               "actualCost = calcDataCost(stack)")
     stack = FocalStack(image[np.newaxis].astype(float), 0.05, np.array([1.0]), 0.01, 0.000005)
     for key, value in vars(stack).items():
