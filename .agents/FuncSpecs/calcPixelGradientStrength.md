@@ -234,7 +234,7 @@ np.testing.assert_allclose(actualS, expectedS, rtol=0.0, atol=1e-4)
 ### 呼び出し元との統合テスト
 
 - 実際の`calcDataCost()`へ既知画像の`FocalStack`を渡し、正規化後の画像を本関数が受け取る呼び出しフローを確認する。
-- Gaussian集約が仮置きの間は、コストの既知のゼロ出力と型・shape・有限性を確認する。Gaussian集約の数値精度の合格として扱わない。
+- Gaussian重み生成が仮置きの間は、コストの既知のゼロ出力と型・shape・有限性を確認する。Gaussian集約の数値精度の合格として扱わない。
 
 ### 処理フロー目視チェックリスト
 

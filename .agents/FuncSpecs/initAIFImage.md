@@ -134,8 +134,8 @@ labelMap = determineLabelsByAlphaExpansion(
 ### 配置・段階的実装
 
 - テストを`src/other/test/initAIFImageTest.py`へ記述し、`.venv/bin/python src/other/test/initAIFImageTest.py`で一括実行する。
-- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`は実装済みとし、Gaussian集約・ラベル決定は仮置きとする。
-- `calcDataCost()`は実際の勾配計算とGaussian集約の仮置きを通してshape `(K, H, W)`の浮動小数点型ゼロ配列を返す。
+- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`は実装済みとし、Gaussian重み生成・ラベル決定は仮置きとする。
+- `calcDataCost()`は実際の勾配計算・集約とGaussian重み生成の仮置きを通してshape `(K, H, W)`の浮動小数点型ゼロ配列を返す。
 - `determineLabelsByAlphaExpansion()`の仮置きはshape `(H, W)`の整数型ゼロ配列を返す。
 - テスト中に呼び出し先をモックへ置き換えず、実際の仮置き関数を使用する。
 - 仮置き段階では、1枚の既知画像と、異なる値を持つ複数枚の画像を用い、ラベル0に対応する先頭画像を返すことを既知出力と比較する。

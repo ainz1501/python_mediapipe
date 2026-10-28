@@ -121,11 +121,11 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 ### 配置・段階的実装
 
 - `src/other/test/calcDataCostTest.py`を作成し、`.venv/bin/python src/other/test/calcDataCostTest.py`で一括実行する。
-- `calcDataCost()`と`calcPixelGradientStrength()`は本実装を使用し、`calcGaussianWeightedSharpness()`は型とshapeを合わせたゼロ配列を返す仮置きとする。テスト中にモックへ置き換えない。
-- Gaussian集約の仮置き段階では、1枚・複数枚・複数チャネル・長方形入力に対する既知のゼロコスト、入力保持、日本語例外を検証する。
+- `calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`は本実装を使用し、`makeGaussianWeight()`は型とshapeを合わせたゼロ配列を返す仮置きとする。テスト中にモックへ置き換えない。
+- Gaussian重み生成の仮置き段階では、1枚・複数枚・複数チャネル・長方形入力に対する既知のゼロコスト、入力保持、日本語例外を検証する。
 - `calcPixelGradientStrength()`の戻り値を5要素のtupleとして受け取る仕様に合わせ、先頭の(H,W)配列2つと、後続の(C,H,W)配列3つを個別に確認する。ゼロ画像ではSと中間値4種類が0となることを確認し、指数変換値は型・shape・有限性・値域を検証する。
 - 中間値の数値比較は`calcPixelGradientStrengthTest.py`で行う。`calcDataCost()`では5要素の先頭だけをGaussian集約へ渡す流れを確認する。
-- 正規化とSobel・統合勾配の数値は勾配関数の専用テストで検証する。本関数からの数値的な伝達とGaussian集約の最終値は集約関数の本実装後に検証し、この段階では呼び出し順と255による除算を目視確認する。
+- 正規化とSobel・統合勾配の数値は勾配関数の専用テストで検証する。本関数からの数値的な伝達とGaussian集約の最終値は重み生成関数の本実装後に検証し、この段階では呼び出し順と255による除算を目視確認する。
 
 ### 個別テスト
 
