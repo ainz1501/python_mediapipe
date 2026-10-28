@@ -67,17 +67,33 @@ if __name__ == "__main__":
     ])
     stack = makeStack(images)
 
-    # 個別テスト1: calcPixelGradientStrength()の仮置きへ正常な画像を渡す。
-    normalizedImage = np.array([[[0.0, 0.2, 1.0], [0.4, 0.6, 0.8]]])
+    # 個別テスト1: calcPixelGradientStrength()の5要素の戻り値を検証する。
+    normalizedImage = np.zeros((1, 2, 3), dtype=float)
     expectedMatrix = {
         "型": "ndarray", "shape": (2, 3), "要素の型": "float64",
         "値": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
     }
+    def testGradientOutputs():
+        # ゼロ画像を直接渡し、指数変換前の中間値と出力の制限を確認する。
+        outputs = calcPixelGradientStrength(normalizedImage)
+        assert isinstance(outputs, tuple) and len(outputs) == 5
+        for value in outputs:
+            assert isinstance(value, np.ndarray)
+            assert np.issubdtype(value.dtype, np.floating)
+            assert np.all(np.isfinite(value))
+        assert np.all((outputs[0] > 0.0) & (outputs[0] <= 1.0))
+        for intermediate in outputs[1:]:
+            np.testing.assert_allclose(intermediate, 0.0, rtol=0.0, atol=1e-4)
+        return {"戻り値数": len(outputs), "shape": [value.shape for value in outputs],
+                "S": outputs[1].tolist(), "型・有限性・指数変換値域": True}
+
     runTestCase(
-        "個別テスト", "calcPixelGradientStrength", "勾配関数の仮置き出力",
-        "正規化済み画像を実際の仮置き関数へ渡し、出力の型・shape・値を比較します。",
+        "個別テスト", "calcPixelGradientStrength", "勾配関数の5要素の戻り値",
+        "ゼロ画像を実関数へ渡し、戻り値数・shapeとSを確認します。",
         describe(normalizedImage), "calcPixelGradientStrength(normalizedImage)",
-        expectedMatrix, lambda: describe(calcPixelGradientStrength(normalizedImage)),
+        {"戻り値数": 5, "shape": [(2, 3), (2, 3), (1, 2, 3), (1, 2, 3), (1, 2, 3)],
+         "S": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], "型・有限性・指数変換値域": True},
+        testGradientOutputs,
     )
 
     # 個別テスト2: calcGaussianWeightedSharpness()の仮置きへ指数変換済み値を渡す。
@@ -100,7 +116,7 @@ if __name__ == "__main__":
         lambda: describe(calcDataCost(singleStack)),
     )
 
-    # 統合テスト1: calcDataCost()から実際の仮置き2関数へ順番に処理を渡す。
+    # 統合テスト1: calcDataCost()から勾配計算と仮置きGaussian集約へ処理を渡す。
     def testIntegratedFlow():
         # 配列を返す実関数へ入力し、入力保持、有限性、既知出力を確認する。
         original = stack.img.copy()

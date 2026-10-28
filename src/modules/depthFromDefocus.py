@@ -125,9 +125,67 @@ class FocalStack:
         return flattenedImage
 
 
-def calcPixelGradientStrength(normalizedImage: np.ndarray) -> np.ndarray:
-    """仮置き: shape (H, W)の浮動小数点型ゼロ配列を返す。"""
-    return np.zeros(normalizedImage.shape[1:], dtype=float)
+def calcPixelGradientStrength(
+    normalizedImage: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """正規化済み画像のSobel勾配を統合し、指数変換値と各中間値を返す。"""
+    # ===== 入力チェック開始 =====
+    if normalizedImage is None:
+        raise TypeError("normalizedImageにNoneは指定できません")
+    if not isinstance(normalizedImage, np.ndarray):
+        raise TypeError("normalizedImageはnp.ndarray型である必要があります")
+    if not np.issubdtype(normalizedImage.dtype, np.floating):
+        raise TypeError("normalizedImageの要素は浮動小数点型である必要があります")
+    if normalizedImage.ndim != 3:
+        raise ValueError("normalizedImageは(C, H, W)の形状である必要があります")
+    if any(size < 1 for size in normalizedImage.shape):
+        raise ValueError("チャネル数、高さ、幅はすべて1以上である必要があります")
+    if not np.all(np.isfinite(normalizedImage)) or not np.all(
+        (normalizedImage >= 0.0) & (normalizedImage <= 1.0)
+    ):
+        raise ValueError("normalizedImageの画素値は0以上1以下の有限値である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 水平勾配用の3×3 SobelカーネルK_xを作成する。
+    kernelX = np.array([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]])
+    # 処理フロー 2: 垂直勾配用の3×3 SobelカーネルK_yを作成する。
+    kernelY = np.array([[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]])
+    channelCount, imageHeight, imageWidth = normalizedImage.shape
+    gradientX = np.zeros((channelCount, imageHeight, imageWidth), dtype=float)
+    gradientY = np.zeros_like(gradientX)
+
+    # 処理フロー 3: 正規化済み画像から各チャネルを取り出す。
+    for c, channel in enumerate(normalizedImage):
+        # 処理フロー 4: 各画素と3×3カーネルの相対座標を取り出す。
+        for y in range(imageHeight):
+            for x in range(imageWidth):
+                horizontal = 0.0
+                vertical = 0.0
+                for v in range(-1, 2):
+                    for u in range(-1, 2):
+                        referenceY = y + v
+                        referenceX = x + u
+                        # 処理フロー 5: 参照座標が画像範囲内か判定する。
+                        inside = (
+                            0 <= referenceY < imageHeight
+                            and 0 <= referenceX < imageWidth
+                        )
+                        # 処理フロー 6: 範囲内は正規化画素値、範囲外は0へ係数を掛ける。
+                        value = float(channel[referenceY, referenceX]) if inside else 0.0
+                        horizontal += kernelX[v + 1, u + 1] * value
+                        vertical += kernelY[v + 1, u + 1] * value
+                # 処理フロー 7: 各積の総和を水平・垂直勾配へ格納する。
+                gradientX[c, y, x] = horizontal
+                gradientY[c, y, x] = vertical
+
+    # 処理フロー 8: 水平・垂直勾配からチャネルごとの勾配強度を計算する。
+    channelGradientStrength = np.sqrt(gradientX**2 + gradientY**2)
+    # 処理フロー 9: チャネル方向のL2ノルムを計算する。
+    S = np.sqrt(np.sum(channelGradientStrength**2, axis=0))
+    # 処理フロー 10: 統合した勾配強度からexp(-S)を計算する。
+    pixelGradientStrength = np.exp(-S)
+    # 処理フロー 11: 指数変換値、S、チャネル別強度、水平勾配、垂直勾配を返す。
+    return pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY
 
 
 def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarray:
@@ -162,7 +220,7 @@ def calcDataCost(focalStack: FocalStack) -> np.ndarray:
         # 処理フロー 4: 全画素・全チャネルを255で割り、正規化する。
         normalizedImage = image / 255.0
         # 処理フロー 5: calcPixelGradientStrength()から指数変換済みの値を取得する。
-        pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
+        pixelGradientStrength, _, _, _, _ = calcPixelGradientStrength(normalizedImage)
         # 処理フロー 6: calcGaussianWeightedSharpness()から集約結果を取得する。
         sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
         # 処理フロー 7: 追加変換せず、画像kのデータコストとして格納する。
