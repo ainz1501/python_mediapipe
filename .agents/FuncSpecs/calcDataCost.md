@@ -123,6 +123,8 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 - `src/other/test/calcDataCostTest.py`を作成し、`.venv/bin/python src/other/test/calcDataCostTest.py`で一括実行する。
 - 今回は`calcDataCost()`のみを実装し、呼び出し先2関数は入出力の型とshapeを合わせたゼロ配列を返す仮置きとする。テスト中にモックへ置き換えない。
 - 仮置き段階では呼び出し先の型・shapeと、1枚・複数枚・複数チャネル・長方形入力に対する既知のゼロ出力、入力保持、日本語例外を検証する。
+- `calcPixelGradientStrength()`の戻り値を5要素のtupleとして受け取る仕様に合わせ、仮置きの入出力テストも先頭の(H,W)配列2つと、後続の(C,H,W)配列3つを個別に確認する。
+- 中間値の数値比較は`calcPixelGradientStrengthTest.py`で行う。`calcDataCost()`では5要素の先頭だけをGaussian集約へ渡す流れを確認する。
 - 正規化値の数値的な伝達と指数変換・Gaussian集約の最終値は、呼び出し先の本実装後に検証する。仮置き段階ではソース上の呼び出し順と255による除算を目視確認する。
 
 ### 個別テスト

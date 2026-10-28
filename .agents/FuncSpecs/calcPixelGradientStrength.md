@@ -30,6 +30,8 @@ Sobelフィルタのカーネル生成、画像への適用および勾配強度
 
 テストで中間値を直接検証するため、上表の順に5要素のtupleを返す。通常の呼び出しでも同じ戻り値を使用する。
 
+戻り値と数式中の変数の対応は、`S`が統合勾配S、`channelGradientStrength`がg、`gradientX`がG_x、`gradientY`がG_yである。中間値は指数変換前の値を保持し、`pixelGradientStrength`だけに`exp(-S)`を格納する。
+
 ```python
 pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY = (
     calcPixelGradientStrength(normalizedImage)
@@ -65,6 +67,8 @@ $$
 カーネル係数を正規化する除算および追加のスケーリングは行わない。
 
 ### 水平・垂直勾配
+
+入力は呼び出し元で`image.astype(float) / 255.0`として正規化済みである。本関数はその値へSobelフィルタを適用し、入力を再度255で割らない。
 
 チャネル`c`の画素`(y, x)`を中心とする3×3領域と各カーネルの要素積の総和を求める。実装上はカーネルを反転しない相関演算として計算する。
 
@@ -143,7 +147,8 @@ $$
 ### 配置・比較・表示
 
 - テストコードは`src/other/test/calcPixelGradientStrengthTest.py`に記述し、全ケースを1回で実行する。
-- 実関数へ入力を直接渡し、返された5要素の順序、型、shape、浮動小数点要素、有限性を確認する。
+- 実関数へ正規化済みの入力を直接渡し、戻り値が5要素のtupleであることと、各要素の順序、型、shape、浮動小数点要素、有限性を確認する。
+- 呼び出しの前に正規化を完了させる。テスト対象の戻り値へ後から255による除算などを施して期待値に合わせない。
 - 数値の正しさは指数変換前のSと、水平・垂直勾配およびチャネルごとの勾配強度を既知出力と比較して判定する。
 - 比較は`np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)`とし、全要素の絶対誤差が`1e-4`以下なら合格とする。当面この許容誤差を使い、問題が生じた場合に見直す。
 - `exp(-S)`の既知数値との比較や、float32へ丸めた値の完全一致を合格条件にはしない。`pixelGradientStrength`は型・shape・有限性・値域を検証し、指数変換の適用は処理フロー目視確認で確認する。
@@ -161,6 +166,7 @@ $$
 - 各チャネルの勾配強度を既知出力と比較する。
 - チャネル方向のL2ノルムを既知出力と比較する。
 - ゼロ画像、画像端、複数チャネルを含む既知入力に対し、Sと各中間値を上記の絶対誤差で比較する。
+- 5つの戻り値をそれぞれ表示し、中間値4種類については期待出力、実際の出力、要素ごとの絶対誤差、最大絶対誤差、許容誤差、合否を表示する。指数変換値は実際の出力と型・shape・値域などの期待条件および判定を表示する。
 
 ### 3チャネル・3行・3列の既知入力
 
@@ -172,6 +178,10 @@ image = np.array([
     [[24, 134, 249], [188, 194, 183], [201, 131, 32]],
     [[214, 115, 128], [94, 46, 237], [200, 164, 103]],
 ])
+normalizedImage = image.astype(float) / 255.0
+pixelGradientStrength, actualS, actualChannelGradientStrength, actualGradientX, actualGradientY = (
+    calcPixelGradientStrength(normalizedImage)
+)
 ```
 
 水平・垂直勾配の期待値は、以下の既知整数配列をそれぞれ255で割って求める。
@@ -199,7 +209,19 @@ expectedS = np.sqrt(np.array([
 ], dtype=float)) / 255.0
 ```
 
-上記は丸めた小数を転記せず、既知の整数分子から期待値の末尾まで計算するための定義である。中央画素の期待値は`S[1, 1] = sqrt(193202) / 255`となる。
+`expectedXNumerator`と`expectedYNumerator`は、正規化前の固定画像へ各Sobelカーネルを適用したときの既知の整数結果であり、期待値の分子を表す。Sobelの線形性により、これらを255で割った値は正規化後の画像にSobelを適用した期待値となる。この期待値の算出方法は、本関数の「正規化済み入力へSobelを適用する」という処理順序を変更するものではない。
+
+上記は丸めた小数を転記せず、既知の整数分子から期待値の末尾まで計算するための定義である。中央画素の期待値は`S[1, 1] = sqrt(193202) / 255`となる。チャネル0の中央画素では水平勾配の分子は`(-22 + 167) + (-224 + 438) + (-22 + 51) = 388`、垂直勾配の分子は`(-22 - 396 - 167) + (22 + 356 + 51) = -156`となる。
+
+```python
+np.testing.assert_allclose(actualGradientX, expectedGradientX, rtol=0.0, atol=1e-4)
+np.testing.assert_allclose(actualGradientY, expectedGradientY, rtol=0.0, atol=1e-4)
+np.testing.assert_allclose(
+    actualChannelGradientStrength, expectedChannelGradientStrength,
+    rtol=0.0, atol=1e-4,
+)
+np.testing.assert_allclose(actualS, expectedS, rtol=0.0, atol=1e-4)
+```
 
 ### 異常系テスト
 
@@ -211,6 +233,7 @@ expectedS = np.sqrt(np.array([
 ### 処理フロー目視チェックリスト
 
 - [ ] `normalizedImage`の先頭の軸から全チャネルをfor文で取り出している。
+- [ ] 呼び出し元が正規化を完了させた入力へSobelを適用し、本関数内では再正規化していない。
 - [ ] 仕様どおりの3×3 Sobelカーネル`K_x`と`K_y`を作成している。
 - [ ] 各チャネルの各画素について3×3カーネルの相対座標を取り出している。
 - [ ] 各参照座標が画像範囲内か判定している。
