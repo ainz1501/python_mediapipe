@@ -36,7 +36,7 @@
 2. shape `(K, H, W)`の`dataCost`を作成する。
 3. 各画像を格納順にfor文で取り出す。
 4. 取り出したshape `(C, H, W)`の画像を255で割り、同じshapeの`normalizedImage`を作成する。
-5. `calcPixelGradientStrength()`へ`normalizedImage`を渡し、勾配強度Sを`exp(-S)`へ変換したshape `(H, W)`の`pixelGradientStrength`を取得する。
+5. `calcPixelGradientStrength()`へ`normalizedImage`を渡し、5要素の戻り値の先頭から、勾配強度Sを`exp(-S)`へ変換したshape `(H, W)`の`pixelGradientStrength`を取得する。残りの中間値は本関数では使用しない。
 6. `calcGaussianWeightedSharpness()`へ`pixelGradientStrength`を渡し、shape `(H, W)`のGaussian重み付き集約結果`sharpness`を取得する。
 7. `sharpness`を追加変換せず、画像`k`のデータコストとして`dataCost[k, :, :]`へ格納する。
 8. 次の画像について処理フロー3から7を繰り返す。
@@ -62,10 +62,16 @@
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |pixelGradientStrength|np.ndarray|(H, W)|float|勾配強度Sを`exp(-S)`へ変換した画素ごとの値|
+|S|np.ndarray|(H, W)|float|指数変換前の統合勾配強度。テスト確認用|
+|channelGradientStrength|np.ndarray|(C, H, W)|float|チャネル別勾配強度。テスト確認用|
+|gradientX|np.ndarray|(C, H, W)|float|水平勾配。テスト確認用|
+|gradientY|np.ndarray|(C, H, W)|float|垂直勾配。テスト確認用|
 
 ```python
-pixelGradientStrength = calcPixelGradientStrength(normalizedImage)
+pixelGradientStrength, _, _, _, _ = calcPixelGradientStrength(normalizedImage)
 ```
+
+5要素の戻り値のうち、後続のGaussian集約には先頭の`pixelGradientStrength`だけを使用する。中間値の詳細は`calcPixelGradientStrength.md`を参照する。
 
 ### `calcGaussianWeightedSharpness`
 
@@ -137,7 +143,7 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 - [ ] shape `(K, H, W)`の`dataCost`を作成している。
 - [ ] 焦点スタック画像を格納順にfor文で取り出している。
 - [ ] `calcPixelGradientStrength`の呼び出し前に、画像の全画素・全チャネルを255で割っている。
-- [ ] `calcPixelGradientStrength(normalizedImage)`の戻り値を`pixelGradientStrength`として受け取っている。
+- [ ] `calcPixelGradientStrength(normalizedImage)`の5要素の戻り値から先頭だけを`pixelGradientStrength`として受け取っている。
 - [ ] `calcPixelGradientStrength`の完了後に`calcGaussianWeightedSharpness(pixelGradientStrength)`を呼び出している。
 - [ ] `calcGaussianWeightedSharpness`の戻り値を`sharpness`として受け取っている。
 - [ ] `sharpness`へ追加の指数変換や符号反転を行わず、データコストとして格納している。
