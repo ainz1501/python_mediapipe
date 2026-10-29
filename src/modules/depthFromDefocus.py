@@ -192,9 +192,41 @@ def calcPixelGradientStrength(
 
 
 def makeGaussianWeight(mu: float, patchRadius: int) -> np.ndarray:
-    """仮置き: 指定半径に対応するshapeの浮動小数点型ゼロ配列を返す。"""
+    """正規化係数を省いたGaussian関数から、総和が1の2次元重みを作成する。"""
+    # ===== 入力チェック開始 =====
+    if mu is None:
+        raise TypeError("muにNoneは指定できません")
+    if not isinstance(mu, float):
+        raise TypeError("muはfloat型である必要があります")
+    if patchRadius is None:
+        raise TypeError("patchRadiusにNoneは指定できません")
+    if not isinstance(patchRadius, int) or isinstance(patchRadius, bool):
+        raise TypeError("patchRadiusはint型である必要があります")
+    if not np.isfinite(mu) or mu <= 0.0:
+        raise ValueError("muは0より大きい有限値である必要があります")
+    if patchRadius < 0:
+        raise ValueError("patchRadiusは0以上である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: patchSizeを計算する。
     patchSize = 2 * patchRadius + 1
-    return np.zeros((patchSize, patchSize), dtype=float)
+    # 処理フロー 2: パッチ中心を0とする整数座標を作成する。
+    coordinates = np.arange(patchSize) - patchRadius
+    # 処理フロー 3: 水平・垂直の座標行列を作成する。
+    coordinateX, coordinateY = np.meshgrid(coordinates, coordinates, indexing="xy")
+    # 処理フロー 4: 正規化係数を省いたGaussian関数を計算する。
+    # 先にmuで割り、極小muの二乗による0除算を避ける。遠方の重み0は許容する。
+    with np.errstate(over="ignore", under="ignore"):
+        scaledX = coordinateX / mu
+        scaledY = coordinateY / mu
+        weights = np.exp(-0.5 * (scaledX**2 + scaledY**2))
+    # 処理フロー 5: 正規化前の重みの総和を求める。
+    totalWeight = np.sum(weights)
+    # 処理フロー 6: 各要素を総和で割って正規化する。
+    with np.errstate(under="ignore"):
+        gaussianWeight = weights / totalWeight
+    # 処理フロー 7: shape (patchSize, patchSize)のGaussian重みを返す。
+    return gaussianWeight
 
 
 def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarray:

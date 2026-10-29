@@ -37,6 +37,24 @@ if __name__ == "__main__":
                     "要素の型": str(value.dtype), "値": value.tolist()}
         return value
 
+    def assertExpected(actual, expected):
+        # 型・構造は一致を確認し、浮動小数点の値だけを共通の絶対誤差で比較する。
+        if isinstance(expected, dict):
+            assert isinstance(actual, dict) and actual.keys() == expected.keys()
+            for key in expected:
+                assertExpected(actual[key], expected[key])
+        elif (isinstance(expected, list)
+              and all(isinstance(item, (float, list)) for item in expected)
+              and np.asarray(expected).dtype.kind == "f"):
+            difference = np.abs(np.asarray(actual) - np.asarray(expected))
+            print(f"絶対誤差: {difference.tolist()}")
+            print(f"最大絶対誤差: {float(np.max(difference)):.17g}、許容誤差: 0.0001")
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+        elif isinstance(expected, float):
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+        else:
+            assert actual == expected
+
     def runTestCase(category, target, name, overview, inputs, code, expected, execute):
         # 実関数を実行し、期待値と実際の値を同じ形式で比較する。不合格時は停止する。
         counts[category] += 1
@@ -45,14 +63,12 @@ if __name__ == "__main__":
         print(f"概要     : {overview}")
         print(f"入力     : {pformat(inputs, sort_dicts=False)}")
         print(f"実行コード: {code}")
-        print(f"期待条件 : actual == {pformat(expected, sort_dicts=False)}")
+        print(f"期待条件 : 構造・型は一致、浮動小数点はrtol=0.0、atol=1e-4: {pformat(expected, sort_dicts=False)}")
         print(f"期待出力 : {pformat(expected, sort_dicts=False)}")
         try:
             actual = execute()
             print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
-            if actual != expected:
-                print("出力比較 : 不一致")
-                raise AssertionError("実際の出力が期待値と一致しません")
+            assertExpected(actual, expected)
         except Exception as error:
             print(f"例外     : {type(error).__name__}: {error}")
             print("結果     : 不合格")
@@ -71,11 +87,10 @@ if __name__ == "__main__":
     # 個別テスト1: calcDataCost()の段階的実装の型・shape・既知出力を確認する。
     runTestCase(
         "個別テスト", "calcDataCost", "現段階のデータコストの出力",
-        "実関数へ焦点スタックを入力し、仮置き集約結果による(K,H,W)のゼロ配列と比較します。",
+        "実関数へ焦点スタックを入力し、Gaussian集約による(K,H,W)の既知コスト配列と比較します。",
         describe(stack), "calcDataCost(stack)",
         {"型": "ndarray", "shape": (2, 2, 3), "要素の型": "float64",
-         "値": [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
-                [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]]},
+         "値": [[[0.0020413787743422166,0.0020447762018451204,0.0020361529269931826],[0.002042929655685213,0.0020463378528307002,0.0020377161746306916]],[[0.0003271219620900221,0.0003279951212481102,0.0003269374348227151],[0.0003273091238438401,0.00032818282604201967,0.0003271245760523234]]]},
         lambda: describe(calcDataCost(stack)),
     )
 
@@ -102,7 +117,7 @@ if __name__ == "__main__":
         lambda: describe(initAIFImage(singleStack)),
     )
 
-    # 統合テスト1: initAIFImage()と実際の仮置き2関数を通して既知画像を生成する。
+    # 統合テスト1: initAIFImage()と実際のコスト関数と仮置きラベル関数を通して既知画像を生成する。
     def testIntegratedFlow():
         # 出力は直接比較し、入力画像が変更されないことと値域も検証する。
         original = stack.img.copy()

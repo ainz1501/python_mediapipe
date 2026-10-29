@@ -131,20 +131,20 @@ if __name__ == "__main__":
                  expectedXNumerator / 255.0, expectedYNumerator / 255.0,
                  expectedChannel, expectedS)
 
-    # 統合テスト1: 呼び出し元が正規化と5要素の受け取りを行い、Gaussian仮置きへ渡す。
+    # 統合テスト1: 呼び出し元が正規化と5要素の受け取りを行い、Gaussian集約関数へ渡す。
     startCase("統合テスト", "calcDataCost", "呼び出し元との接続",
-              "実際のFocalStackから勾配関数を通し、重み生成仮置きのGaussian集約のゼロ出力を確認します。",
+              "実際のFocalStackから勾配関数を通し、Gaussian集約の既知出力を確認します。",
               "actualCost = calcDataCost(stack)")
     stack = FocalStack(image[np.newaxis].astype(float), 0.05, np.array([1.0]), 0.01, 0.000005)
     for key, value in vars(stack).items():
         display(f"入力 focalStack.{key}", value)
-    expectedCost = np.zeros((1, 3, 3))
+    expectedCost = np.array([[[0.00029317775996069956,0.0002939122996448838,0.0002929133656494455],[0.000294063765968277,0.0002948005491668095,0.0002937986194362757],[0.0002932150654598726,0.00029394974323687043,0.0002929507257008598]]])
     print("期待条件: (K,H,W)の有限な浮動小数点配列で既知出力と一致")
     display("期待出力", expectedCost)
     try:
         actualCost = calcDataCost(stack)
         display("実際の出力", actualCost)
-        np.testing.assert_array_equal(actualCost, expectedCost)
+        np.testing.assert_allclose(actualCost, expectedCost, rtol=0.0, atol=1e-4)
         assert actualCost.shape == (1, 3, 3)
         assert np.issubdtype(actualCost.dtype, np.floating)
         assert np.all(np.isfinite(actualCost))

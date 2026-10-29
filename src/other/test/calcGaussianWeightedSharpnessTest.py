@@ -38,19 +38,21 @@ if __name__ == "__main__":
         assert actual.shape == expected.shape
         assert np.issubdtype(actual.dtype, np.floating)
         assert np.all(np.isfinite(actual)) and np.all(actual >= 0.0)
+        if np.any(expected > 0.0):
+            assert np.all(actual > 0.0)
         display("実際の出力", actual)
         difference = np.abs(actual - expected)
         display("絶対誤差", difference)
         print(f"最大絶対誤差: {float(np.max(difference)):.17g}、許容誤差: {ATOL}")
         np.testing.assert_allclose(actual, expected, rtol=0.0, atol=ATOL)
 
-    # 個別テスト1: makeGaussianWeight()の仮置きへmuと半径を直接渡す。
-    startCase("個別テスト", "makeGaussianWeight", "重み生成関数の仮置き",
-              "3×3の重み配列について型・shapeと仮置きのゼロ出力を確認します。",
+    # 個別テスト1: makeGaussianWeight()へmuと半径を直接渡す。
+    startCase("個別テスト", "makeGaussianWeight", "正規化Gaussian重み",
+              "3×3の正規化重みを、独立した高精度計算の既知出力と比較します。",
               "actual = makeGaussianWeight(1.0, 1)")
     display("入力", {"mu": 1.0, "patchRadius": 1})
-    print("期待条件: 有限な浮動小数点配列、shape=(3,3)、仮置きのゼロ出力")
-    expected = np.zeros((3, 3))
+    print("期待条件: 有限な浮動小数点配列、shape=(3,3)、既知の正規化重み")
+    expected = np.array([[0.0751136079541115,0.12384140315297397,0.0751136079541115],[0.12384140315297397,0.2041799555716581,0.12384140315297397],[0.0751136079541115,0.12384140315297397,0.0751136079541115]])
     display("期待出力", expected)
     try:
         compareResult(makeGaussianWeight(1.0, 1), expected)
@@ -66,13 +68,13 @@ if __name__ == "__main__":
     # 個別テスト4: float32の非正方形入力で境界値0と1を含めて確認する。
     normalCases = [
         ("ゼロ入力", np.zeros((2, 2)), np.zeros((2, 2))),
-        ("1画素・上限値1", np.array([[1.0]]), np.zeros((1, 1))),
+        ("1画素・上限値1", np.array([[1.0]]), np.array([[0.0010249605261629328]])),
         ("長方形・単精度・0と1", np.array([[0.0, 0.5, 1.0], [0.25, 0.75, 0.125]],
-                                       dtype=np.float32), np.zeros((2, 3))),
+                                       dtype=np.float32), np.array([[0.0026697756740803953,0.0026829548701877955,0.002680331068716032],[0.002668669127642546,0.0026818249811113386,0.0026791844469849714]])),
     ]
     for name, values, expected in normalCases:
         startCase("個別テスト", "calcGaussianWeightedSharpness", name,
-                  "実際の集約関数とゼロ重みの仮置きを通した既知出力を確認します。",
+                  "実際のGaussian重みと集約を通した既知出力を確認します。",
                   "actual = calcGaussianWeightedSharpness(values)")
         display("入力", values)
         print("期待条件: 入力と同じshape、浮動小数点、有限かつ非負、入力変更なし")
@@ -91,13 +93,13 @@ if __name__ == "__main__":
 
     # 統合テスト1: 呼び出し元から実際の勾配計算と重み付き集約を順に実行する。
     startCase("統合テスト", "calcDataCost", "焦点スタックからの接続",
-              "勾配と集約の本体を実行し、仮置き重みによるゼロコストを確認します。",
+              "勾配と集約の本体を実行し、正規化重みによる既知コストを確認します。",
               "actual = calcDataCost(stack)")
     stack = FocalStack(np.array([[[[0.0, 255.0], [51.0, 204.0]]]]),
                        0.05, np.array([1.0]), 0.01, 0.000005)
     for key, value in vars(stack).items():
         display(f"入力 focalStack.{key}", value)
-    expected = np.zeros((1, 2, 2))
+    expected = np.array([[[0.0004113642012207173,0.00041192175007212744],[0.00041130622709030984,0.0004118633505850186]]])
     print("期待条件: shape=(1,2,2)、浮動小数点配列、有限かつ非負、既知出力と一致")
     display("期待出力", expected)
     try:

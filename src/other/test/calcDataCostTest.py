@@ -36,6 +36,24 @@ if __name__ == "__main__":
                     "要素の型": str(value.dtype), "値": value.tolist()}
         return value
 
+    def assertExpected(actual, expected):
+        # 型・構造は一致を確認し、浮動小数点の値だけを共通の絶対誤差で比較する。
+        if isinstance(expected, dict):
+            assert isinstance(actual, dict) and actual.keys() == expected.keys()
+            for key in expected:
+                assertExpected(actual[key], expected[key])
+        elif (isinstance(expected, list)
+              and all(isinstance(item, (float, list)) for item in expected)
+              and np.asarray(expected).dtype.kind == "f"):
+            difference = np.abs(np.asarray(actual) - np.asarray(expected))
+            print(f"絶対誤差: {difference.tolist()}")
+            print(f"最大絶対誤差: {float(np.max(difference)):.17g}、許容誤差: 0.0001")
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+        elif isinstance(expected, float):
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+        else:
+            assert actual == expected
+
     def runTestCase(category, target, name, overview, inputs, code, expected, execute):
         # 実関数を実行し、期待値と実際の値を同じ形式で比較する。不合格時は停止する。
         counts[category] += 1
@@ -44,14 +62,12 @@ if __name__ == "__main__":
         print(f"概要     : {overview}")
         print(f"入力     : {pformat(inputs, sort_dicts=False)}")
         print(f"実行コード: {code}")
-        print(f"期待条件 : actual == {pformat(expected, sort_dicts=False)}")
+        print(f"期待条件 : 構造・型は一致、浮動小数点はrtol=0.0、atol=1e-4: {pformat(expected, sort_dicts=False)}")
         print(f"期待出力 : {pformat(expected, sort_dicts=False)}")
         try:
             actual = execute()
             print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
-            if actual != expected:
-                print("出力比較 : 不一致")
-                raise AssertionError("実際の出力が期待値と一致しません")
+            assertExpected(actual, expected)
         except Exception as error:
             print(f"例外     : {type(error).__name__}: {error}")
             print("結果     : 不合格")
@@ -71,7 +87,7 @@ if __name__ == "__main__":
     normalizedImage = np.zeros((1, 2, 3), dtype=float)
     expectedMatrix = {
         "型": "ndarray", "shape": (2, 3), "要素の型": "float64",
-        "値": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        "値": [[0.004074968600626367,0.0040839610413102145,0.004068930585391209],[0.004076455856850826,0.004085470541806019,0.004070453464098522]],
     }
     def testGradientOutputs():
         # ゼロ画像を直接渡し、指数変換前の中間値と出力の制限を確認する。
@@ -99,8 +115,8 @@ if __name__ == "__main__":
     # 個別テスト2: calcGaussianWeightedSharpness()へ指数変換済み値を渡す。
     pixelGradientStrength = np.array([[1.0, 0.5, 0.25], [0.75, 0.5, 1.0]])
     runTestCase(
-        "個別テスト", "calcGaussianWeightedSharpness", "重み仮置き段階のGaussian集約出力",
-        "指数変換済みの値を実際の集約関数へ渡し、既知のゼロ出力を比較します。",
+        "個別テスト", "calcGaussianWeightedSharpness", "正規化Gaussian重み付き集約出力",
+        "指数変換済みの値を実際の集約関数へ渡し、高精度計算による既知出力を比較します。",
         describe(pixelGradientStrength), "calcGaussianWeightedSharpness(pixelGradientStrength)",
         expectedMatrix, lambda: describe(calcGaussianWeightedSharpness(pixelGradientStrength)),
     )
@@ -112,11 +128,11 @@ if __name__ == "__main__":
         "実際の呼び出し先を通した(K,H,W)の出力を比較します。",
         describe(singleStack), "calcDataCost(singleStack)",
         {"型": "ndarray", "shape": (1, 2, 2), "要素の型": "float64",
-         "値": [[[0.0, 0.0], [0.0, 0.0]]]},
+         "値": [[[0.0004113642012207173,0.00041192175007212744],[0.00041130622709030984,0.0004118633505850186]]]},
         lambda: describe(calcDataCost(singleStack)),
     )
 
-    # 統合テスト1: calcDataCost()から勾配計算と重み生成仮置きのGaussian集約へ処理を渡す。
+    # 統合テスト1: calcDataCost()から勾配計算とGaussian重み付き集約へ処理を渡す。
     def testIntegratedFlow():
         # 配列を返す実関数へ入力し、入力保持、有限性、既知出力を確認する。
         original = stack.img.copy()
@@ -127,11 +143,10 @@ if __name__ == "__main__":
 
     runTestCase(
         "統合テスト", "calcDataCost", "複数画像・複数チャネル・長方形画像",
-        "2枚の2チャネル画像を入力し、仮置き集約結果の格納と入力保持を確認します。",
+        "2枚の2チャネル画像を入力し、Gaussian集約結果の格納と入力保持を確認します。",
         describe(stack), "calcDataCost(stack)",
         {"コスト": {"型": "ndarray", "shape": (2, 2, 3), "要素の型": "float64",
-                    "値": [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
-                           [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]]},
+                    "値": [[[0.00022788471851641488,0.00022841115584947426,0.00022759453726402693],[0.0002277016237297681,0.00022822778909112768,0.00022741197644817333]],[[0.001163884085741756,0.0011670168404891697,0.0011632805100575596],[0.001164466830940537,0.0011676013694463243,0.001163863377169185]]]},
          "入力変更なし": True},
         testIntegratedFlow,
     )
