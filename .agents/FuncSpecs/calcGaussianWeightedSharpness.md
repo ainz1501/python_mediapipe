@@ -23,7 +23,7 @@
 |パラメータ名|型|デフォルト値|説明|
 |---|---|---|---|
 |Gaussianパッチの標準偏差 `mu`|float|13|Gaussian重みの標準偏差|
-|Gaussianパッチ半径 `patchRadius`|int|26|`2 * mu`を四捨五入して求める派生値。重み生成関数へは渡さない|
+|Gaussianパッチ半径 `patchRadius`|int|26|`2 * mu`を切り上げて求める派生値。重み生成関数へは渡さない|
 |Gaussianパッチサイズ `patchSize`|int|53|`2 * patchRadius + 1`で求める一辺の長さ|
 
 ## 戻り値
@@ -46,7 +46,7 @@
 
 ### `makeGaussianWeight`
 
-標準偏差`mu`から、局所的な鮮鋭度の集約に使用する2次元Gaussian重みを作成する。半径は重み生成関数内で`2 * mu`を四捨五入して求める。詳細は`makeGaussianWeight.md`を参照する。
+標準偏差`mu`から、局所的な鮮鋭度の集約に使用する2次元Gaussian重みを作成する。半径は重み生成関数内で`2 * mu`を切り上げて求める。詳細は`makeGaussianWeight.md`を参照する。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `makeGaussianWeight.md`
@@ -67,7 +67,7 @@
 gaussianWeight = makeGaussianWeight(mu)
 ```
 
-`patchRadius`は`2 * mu`を四捨五入した整数、`patchSize`は`2 * patchRadius + 1`であり、デフォルト値では53となる。半径とサイズは独立に変更するハイパーパラメータではない。
+`patchRadius`は`2 * mu`を切り上げた整数、`patchSize`は`2 * patchRadius + 1`であり、デフォルト値では53となる。`2 * mu`が整数の場合は半径を増やさない。半径とサイズは独立に変更するハイパーパラメータではない。
 
 ## 前提条件・例外
 
