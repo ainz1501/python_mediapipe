@@ -312,8 +312,127 @@ def determineLabelsByAlphaExpansion(
     dataCost: np.ndarray,
     smoothnessWeight: float,
 ) -> np.ndarray:
-    """仮置き: shape (H, W)で全画素のラベルを0とする配列を返す。"""
-    return np.zeros(dataCost.shape[1:], dtype=int)
+    """ラベル0から候補を順に仮置きし、総コストが減少する更新だけを採用する。"""
+    # ===== 入力チェック開始 =====
+    if dataCost is None:
+        raise TypeError("dataCostにNoneは指定できません")
+    if not isinstance(dataCost, np.ndarray):
+        raise TypeError("dataCostはnp.ndarray型である必要があります")
+    if not np.issubdtype(dataCost.dtype, np.floating):
+        raise TypeError("dataCostの要素は浮動小数点型である必要があります")
+    if dataCost.ndim != 3:
+        raise ValueError("dataCostは(K, H, W)の形状である必要があります")
+    if any(size < 1 for size in dataCost.shape):
+        raise ValueError("K、H、Wは全て1以上である必要があります")
+    if not np.all(np.isfinite(dataCost)):
+        raise ValueError("dataCostの要素は有限値である必要があります")
+    if smoothnessWeight is None:
+        raise TypeError("smoothnessWeightにNoneは指定できません")
+    if not isinstance(smoothnessWeight, float):
+        raise TypeError("smoothnessWeightはfloat型である必要があります")
+    if not np.isfinite(smoothnessWeight):
+        raise ValueError("smoothnessWeightは有限値である必要があります")
+    if smoothnessWeight < 0.0:
+        raise ValueError("smoothnessWeightは0以上である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: dataCostのshapeからK、H、Wを取得する。
+    labelCount, imageHeight, imageWidth = dataCost.shape
+    # 処理フロー 2: 入力チェック済みのdataCostを全ラベル・全画素の参照に使用する。
+    # 処理フロー 3: 全画素をラベル0で初期化し、現在のラベル番号nを0とする。
+    labelMap = np.zeros((imageHeight, imageWidth), dtype=int)
+    n = 0
+    # 処理フロー 4: 初期ラベルの総コストをcurrentCostとして取得する。
+    currentCost = calcTotalCost(dataCost, labelMap, smoothnessWeight)
+    while n + 1 < labelCount:
+        # 処理フロー 5: 候補が存在する場合、現在のラベルマップを複製する。
+        temporaryLabelMap = labelMap.copy()
+        for y in range(imageHeight):
+            for x in range(imageWidth):
+                # 処理フロー 6: 現在のラベルと候補n + 1のデータコストを比較する。
+                currentDataCost = dataCost[labelMap[y, x], y, x]
+                candidateDataCost = dataCost[n + 1, y, x]
+                # 処理フロー 7: 候補のデータコストが小さい画素だけを仮置きする。
+                if candidateDataCost < currentDataCost:
+                    temporaryLabelMap[y, x] = n + 1
+        # 処理フロー 8: 仮置きラベルの総コストをtemporaryCostとして取得する。
+        temporaryCost = calcTotalCost(dataCost, temporaryLabelMap, smoothnessWeight)
+        # 処理フロー 9: 総コストが厳密に減少する場合だけ採用する。
+        if temporaryCost < currentCost:
+            labelMap = temporaryLabelMap
+            currentCost = temporaryCost
+        # 処理フロー 10: nを増やし、残りの候補について処理フロー5から9を繰り返す。
+        n += 1
+    # 処理フロー 11: 全候補の処理後にlabelMapを返す。
+    return labelMap
+
+
+def calcTotalCost(
+    dataCost: np.ndarray,
+    labelMap: np.ndarray,
+    smoothnessWeight: float,
+) -> float:
+    """指定ラベルのデータ項と、右・下の隣接ラベル差の重み付き総和を返す。"""
+    # ===== 入力チェック開始 =====
+    if dataCost is None:
+        raise TypeError("dataCostにNoneは指定できません")
+    if not isinstance(dataCost, np.ndarray):
+        raise TypeError("dataCostはnp.ndarray型である必要があります")
+    if not np.issubdtype(dataCost.dtype, np.floating):
+        raise TypeError("dataCostの要素は浮動小数点型である必要があります")
+    if dataCost.ndim != 3:
+        raise ValueError("dataCostは(K, H, W)の形状である必要があります")
+    if any(size < 1 for size in dataCost.shape):
+        raise ValueError("K、H、Wは全て1以上である必要があります")
+    if not np.all(np.isfinite(dataCost)):
+        raise ValueError("dataCostの要素は有限値である必要があります")
+    if labelMap is None:
+        raise TypeError("labelMapにNoneは指定できません")
+    if not isinstance(labelMap, np.ndarray):
+        raise TypeError("labelMapはnp.ndarray型である必要があります")
+    if not np.issubdtype(labelMap.dtype, np.integer):
+        raise TypeError("labelMapの要素は整数型である必要があります")
+    if labelMap.ndim != 2:
+        raise ValueError("labelMapは(H, W)の形状である必要があります")
+    if labelMap.shape != dataCost.shape[1:]:
+        raise ValueError("labelMapのshapeはdataCostの(H, W)と一致する必要があります")
+    if not np.all((labelMap >= 0) & (labelMap < dataCost.shape[0])):
+        raise ValueError("ラベルは0以上K - 1以下である必要があります")
+    if smoothnessWeight is None:
+        raise TypeError("smoothnessWeightにNoneは指定できません")
+    if not isinstance(smoothnessWeight, float):
+        raise TypeError("smoothnessWeightはfloat型である必要があります")
+    if not np.isfinite(smoothnessWeight):
+        raise ValueError("smoothnessWeightは有限値である必要があります")
+    if smoothnessWeight < 0.0:
+        raise ValueError("smoothnessWeightは0以上である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: dataCostのshapeからK、H、Wを取得する。
+    labelCount, imageHeight, imageWidth = dataCost.shape
+    # 処理フロー 2: 画像内の右隣と下隣だけから隣接画素組リストを作成する。
+    neighbors = []
+    for y in range(imageHeight):
+        for x in range(imageWidth):
+            if x + 1 < imageWidth:
+                neighbors.append(((y, x), (y, x + 1)))
+            if y + 1 < imageHeight:
+                neighbors.append(((y, x), (y + 1, x)))
+    # 処理フロー 3: データ項と平滑化項を0で初期化する。
+    dataTerm = 0.0
+    smoothnessTerm = 0
+    # 処理フロー 4: 各画素座標をfor文で取り出す。
+    for y in range(imageHeight):
+        for x in range(imageWidth):
+            # 処理フロー 5: 指定ラベルのデータコストを加算する。
+            dataTerm += float(dataCost[int(labelMap[y, x]), y, x])
+    # 処理フロー 6: 隣接画素組のラベル差の絶対値を加算する。
+    for first, second in neighbors:
+        smoothnessTerm += abs(int(labelMap[first]) - int(labelMap[second]))
+    # 処理フロー 7: データ項と重み付き平滑化項を合計する。
+    totalCost = dataTerm + smoothnessWeight * smoothnessTerm
+    # 処理フロー 8: 総コストをPythonのfloat型で返す。
+    return float(totalCost)
 
 
 def initAIFImage(focalStack: FocalStack) -> np.ndarray:

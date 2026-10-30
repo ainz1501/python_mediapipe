@@ -94,11 +94,11 @@ if __name__ == "__main__":
         lambda: describe(calcDataCost(stack)),
     )
 
-    # 個別テスト2: determineLabelsByAlphaExpansion()の仮置きの型・shapeを確認する。
+    # 個別テスト2: 同一コストでは初期ラベルを維持する実関数の型・shapeを確認する。
     dataCost = np.zeros((2, 2, 3), dtype=float)
     runTestCase(
-        "個別テスト", "determineLabelsByAlphaExpansion", "仮置きラベルの出力",
-        "実際の仮置き関数へコストと重み0.04を渡し、整数ラベル0の配列と比較します。",
+        "個別テスト", "determineLabelsByAlphaExpansion", "同一コストで初期ラベルを維持",
+        "実関数へ全ラベル同値のコストと重み0.04を渡し、初期ラベル0の配列と比較します。",
         {"dataCost": describe(dataCost), "smoothnessWeight": SMOOTHNESS_WEIGHT},
         "determineLabelsByAlphaExpansion(dataCost, SMOOTHNESS_WEIGHT)",
         {"型": "ndarray", "shape": (2, 3), "要素の型": str(np.dtype(int)),
@@ -117,7 +117,7 @@ if __name__ == "__main__":
         lambda: describe(initAIFImage(singleStack)),
     )
 
-    # 統合テスト1: initAIFImage()と実際のコスト関数と仮置きラベル関数を通して既知画像を生成する。
+    # 統合テスト1: コスト計算・ラベル決定の本実装を通して既知画像を生成する。
     def testIntegratedFlow():
         # 出力は直接比較し、入力画像が変更されないことと値域も検証する。
         original = stack.img.copy()
@@ -128,11 +128,11 @@ if __name__ == "__main__":
 
     runTestCase(
         "統合テスト", "initAIFImage", "全チャネル・長方形画像の画素選択",
-        "仮置きラベル0に対応する先頭画像を、全チャネル・同一座標から取得します。",
+        "全画素でコストが小さいラベル1に対応する2枚目の画像を、全チャネル・同一座標から取得します。",
         describe(stack), "initAIFImage(stack)",
         {"画像": {"型": "ndarray", "shape": (2, 2, 3), "要素の型": "float64",
-                  "値": [[[0.0, 10.0, 20.0], [30.0, 40.0, 255.0]],
-                         [[5.0, 15.0, 25.0], [35.0, 45.0, 55.0]]]},
+                  "値": [[[100.0, 110.0, 120.0], [130.0, 140.0, 150.0]],
+                         [[105.0, 115.0, 125.0], [135.0, 145.0, 155.0]]]},
          "入力変更なし": True},
         testIntegratedFlow,
     )

@@ -199,13 +199,13 @@ if __name__ == "__main__":
     def testIntegratedFlow():
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
-        # 仮置きラベル0に対応する先頭画像と、仮置き深度マップを既知出力と比較する。
+        # 全画素でコストの小さいラベル1の画像と、仮置き深度マップを既知出力と比較する。
         expectedDepthMap = np.zeros((2, 2), dtype=float)
         expectedAIFImage = np.array(
             [
-                [[10.0, 40.0], [70.0, 100.0]],
                 [[20.0, 50.0], [80.0, 110.0]],
                 [[30.0, 60.0], [90.0, 120.0]],
+                [[40.0, 70.0], [100.0, 130.0]],
             ]
         )
         np.testing.assert_array_equal(actualDepthMap, expectedDepthMap)
@@ -242,9 +242,9 @@ if __name__ == "__main__":
             "AIFImageの型": "ndarray",
             "AIFImageのshape": (3, 2, 2),
             "AIFImage": [
-                [[10.0, 40.0], [70.0, 100.0]],
                 [[20.0, 50.0], [80.0, 110.0]],
                 [[30.0, 60.0], [90.0, 120.0]],
+                [[40.0, 70.0], [100.0, 130.0]],
             ],
         },
         testIntegratedFlow,
