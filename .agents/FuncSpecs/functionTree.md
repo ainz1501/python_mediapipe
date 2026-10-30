@@ -28,6 +28,7 @@ myExtrinsicParameterCalibration() [本体あり]
 │   │   │   └── calcGaussianWeightedSharpness() [本体あり]
 │   │   │       └── makeGaussianWeight() [本体あり]
 │   │   └── determineLabelsByAlphaExpansion() [仮置き]
+│   │       └── calcTotalCost() [未作成・初期と仮置きの評価に共用]
 │   └── alternatingMinimization() [仮置き]
 │       ├── optimizeDepthMap() [未作成]
 │       │   ├── gridSearch() [未作成]
@@ -73,6 +74,7 @@ FocalStack [クラス]
 |calcGaussianWeightedSharpness()|depthFromDefocus.py|[calcGaussianWeightedSharpness.md](calcGaussianWeightedSharpness.md)|
 |makeGaussianWeight()|depthFromDefocus.py|[makeGaussianWeight.md](makeGaussianWeight.md)|
 |determineLabelsByAlphaExpansion()|depthFromDefocus.py|[determineLabelsByAlphaExpansion.md](determineLabelsByAlphaExpansion.md)|
+|calcTotalCost()|depthFromDefocus.py|[calcTotalCost.md](calcTotalCost.md)|
 |alternatingMinimization()、bFinishUpdate()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
 |optimizeDepthMap()、gridSearch()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
