@@ -134,13 +134,13 @@ labelMap = determineLabelsByAlphaExpansion(
 ### 配置・段階的実装
 
 - テストを`src/other/test/initAIFImageTest.py`へ記述し、`.venv/bin/python src/other/test/initAIFImageTest.py`で一括実行する。
-- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`makeGaussianWeight()`は実装済みとし、ラベル決定のみ仮置きとする。
+- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`makeGaussianWeight()`、`determineLabelsByAlphaExpansion()`、`calcTotalCost()`は実装済みとする。
 - `calcDataCost()`は実際の勾配計算・Gaussian重み生成・集約を通してshape `(K, H, W)`のコストを返す。独立した高精度計算の既知出力と`rtol=0.0`、`atol=1e-4`で比較する。
-- `determineLabelsByAlphaExpansion()`の仮置きはshape `(H, W)`の整数型ゼロ配列を返す。
-- テスト中に呼び出し先をモックへ置き換えず、実際の仮置き関数を使用する。
-- 仮置き段階では、1枚の既知画像と、異なる値を持つ複数枚の画像を用い、ラベル0に対応する先頭画像を返すことを既知出力と比較する。
+- `determineLabelsByAlphaExpansion()`は実際の総コスト比較でshape `(H, W)`のラベルマップを返す。全ラベルのコストが同じ場合は初期ラベル0を維持する。
+- テスト中に呼び出し先をモックへ置き換えず、実関数を使用する。
+- 1枚の既知画像では同じ画像を返すことを確認する。既存の2枚・2チャネル・2×3画素のテスト入力では、全画素でコストの小さいラベル1の2枚目の画像と出力を比較する。
 - 複数チャネルの非正方形画像を用い、画素座標とチャネルの対応、出力の型・shape・値域、入力画像の保持を確認する。
-- 以下の鮮明領域選択の統合テストと呼び出し先のアルゴリズムテストは、呼び出し先の本実装後に実行する。仮置き段階の合格を、鮮明領域選択の精度検証とみなさない。
+- 呼び出し先のアルゴリズムテストは各関数の専用テストで行う。下記の領域ごとに異なる画像を選ぶ鮮明領域選択の精度検証は別途必要であり、小規模な接続テストや単一ラベルの既知出力の合格で代替しない。
 
 ### 個別テスト
 

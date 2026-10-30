@@ -103,7 +103,7 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### 個別テスト
 
-- `initAIFImage()`の仮置きが3次元の`np.ndarray`を返すことを確認する。
+- `initAIFImage()`の実関数が3次元の`np.ndarray`を返すことを確認する。
 - `alternatingMinimization()`の仮置きが、2次元の深度マップと3次元のAIF画像を`np.ndarray`として返すことを確認する。
 - 各関数が返す配列が空でないことを確認する。
 
