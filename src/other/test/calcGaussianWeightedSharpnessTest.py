@@ -46,16 +46,20 @@ if __name__ == "__main__":
         print(f"最大絶対誤差: {float(np.max(difference)):.17g}、許容誤差: {ATOL}")
         np.testing.assert_allclose(actual, expected, rtol=0.0, atol=ATOL)
 
-    # 個別テスト1: makeGaussianWeight()へmuと半径を直接渡す。
+    # 個別テスト1: makeGaussianWeight()へmuのみを直接渡す。
     startCase("個別テスト", "makeGaussianWeight", "正規化Gaussian重み",
               "3×3の正規化重みを、独立した高精度計算の既知出力と比較します。",
-              "actual = makeGaussianWeight(1.0, 1)")
-    display("入力", {"mu": 1.0, "patchRadius": 1})
+              "actual = makeGaussianWeight(0.5)")
+    display("入力", {"mu": 0.5})
     print("期待条件: 有限な浮動小数点配列、shape=(3,3)、既知の正規化重み")
-    expected = np.array([[0.0751136079541115,0.12384140315297397,0.0751136079541115],[0.12384140315297397,0.2041799555716581,0.12384140315297397],[0.0751136079541115,0.12384140315297397,0.0751136079541115]])
+    expected = np.array([
+        [0.011343736558495073, 0.0838195058022106, 0.011343736558495073],
+        [0.0838195058022106, 0.6193470305571773, 0.0838195058022106],
+        [0.011343736558495073, 0.0838195058022106, 0.011343736558495073],
+    ])
     display("期待出力", expected)
     try:
-        compareResult(makeGaussianWeight(1.0, 1), expected)
+        compareResult(makeGaussianWeight(0.5), expected)
     except Exception as error:
         print(f"例外: {type(error).__name__}: {error}")
         print("結果: 不合格")

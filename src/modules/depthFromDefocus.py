@@ -13,7 +13,7 @@ FISTA_INITIAL_ITERATION_TIMES = 200
 FISTA_ITERATION_MAGNIFICATION = 1.05
 SMOOTHNESS_WEIGHT = 0.04
 GAUSSIAN_MU = 13.0
-GAUSSIAN_PATCH_RADIUS = int(2 * GAUSSIAN_MU)
+GAUSSIAN_PATCH_RADIUS = int(np.ceil(2 * GAUSSIAN_MU))
 GAUSSIAN_PATCH_SIZE = 2 * GAUSSIAN_PATCH_RADIUS + 1
 
 
@@ -191,24 +191,19 @@ def calcPixelGradientStrength(
     return pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY
 
 
-def makeGaussianWeight(mu: float, patchRadius: int) -> np.ndarray:
+def makeGaussianWeight(mu: float) -> np.ndarray:
     """正規化係数を省いたGaussian関数から、総和が1の2次元重みを作成する。"""
     # ===== 入力チェック開始 =====
     if mu is None:
         raise TypeError("muにNoneは指定できません")
     if not isinstance(mu, float):
         raise TypeError("muはfloat型である必要があります")
-    if patchRadius is None:
-        raise TypeError("patchRadiusにNoneは指定できません")
-    if not isinstance(patchRadius, int) or isinstance(patchRadius, bool):
-        raise TypeError("patchRadiusはint型である必要があります")
     if not np.isfinite(mu) or mu <= 0.0:
         raise ValueError("muは0より大きい有限値である必要があります")
-    if patchRadius < 0:
-        raise ValueError("patchRadiusは0以上である必要があります")
     # ===== 入力チェック終了 =====
 
-    # 処理フロー 1: patchSizeを計算する。
+    # 処理フロー 1: np.ceil(2 * mu)を整数へ変換してpatchRadiusを求め、patchSizeを計算する。
+    patchRadius = int(np.ceil(2 * mu))
     patchSize = 2 * patchRadius + 1
     # 処理フロー 2: パッチ中心を0とする整数座標を作成する。
     coordinates = np.arange(patchSize) - patchRadius
@@ -248,8 +243,8 @@ def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarr
         raise ValueError("pixelGradientStrengthの値は0以上1以下の有限値である必要があります")
     # ===== 入力チェック終了 =====
 
-    # 処理フロー 1: makeGaussianWeight()からGaussian重みを取得する。
-    gaussianWeight = makeGaussianWeight(GAUSSIAN_MU, GAUSSIAN_PATCH_RADIUS)
+    # 処理フロー 1: makeGaussianWeight(mu)へmuのみを渡し、Gaussian重みを取得する。
+    gaussianWeight = makeGaussianWeight(GAUSSIAN_MU)
     imageHeight, imageWidth = pixelGradientStrength.shape
     sharpness = np.empty((imageHeight, imageWidth), dtype=float)
     # 処理フロー 2: 全画素を取り出す。

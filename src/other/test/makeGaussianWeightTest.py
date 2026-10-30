@@ -30,39 +30,56 @@ if __name__ == "__main__":
         assert actual.shape == expected.shape
         assert np.all(np.isfinite(actual)) and np.all(actual >= 0.0)
         print(f"絶対誤差: {np.abs(actual - expected)!r}")
+        print(f"最大絶対誤差: {float(np.max(np.abs(actual - expected))):.17g}")
         np.testing.assert_allclose(actual, expected, rtol=0.0, atol=ATOL)
 
-    # 個別テスト1: mu=1の3×3重みを、独立した高精度計算の既知値と比較する。
-    # 個別テスト2: 半径0では中心1要素だけとなることを確認する。
-    # 個別テスト3: 指数計算結果の0を許容することを確認する。
-    # 個別テスト4: muの二乗が0へ丸まる極小値でも正しく計算できるか確認する。
-    # 個別テスト5: 大きな有限muでは重みが均一へ近づくことを確認する。
+    # 個別テスト1: 2*muが整数の場合は半径を増やさず、3×3既知出力と比較する。
+    # 個別テスト2: mu=0.15では四捨五入と異なり半径1となることを確認する。
+    # 個別テスト3: mu=0.24でも半径1となり、中心以外も正となることを確認する。
+    # 個別テスト4: 整数境界の直前mu=0.49を半径1へ切り上げることを確認する。
+    # 個別テスト5: 指数計算結果が0になることを許容する。
+    # 個別テスト6: muの二乗が0へ丸まる極小値でも中心重み1となるか確認する。
     delta = np.array([[0., 0., 0.], [0., 1., 0.], [0., 0., 0.]])
     normalCases = [
-        ("3×3の既知重み", 1.0, 1, np.array([
-            [0.0751136079541115, 0.12384140315297397, 0.0751136079541115],
-            [0.12384140315297397, 0.2041799555716581, 0.12384140315297397],
-            [0.0751136079541115, 0.12384140315297397, 0.0751136079541115],
+        ("整数半径・3×3の既知重み", 0.5, np.array([
+            [0.011343736558495073, 0.0838195058022106, 0.011343736558495073],
+            [0.0838195058022106, 0.6193470305571773, 0.0838195058022106],
+            [0.011343736558495073, 0.0838195058022106, 0.011343736558495073],
         ])),
-        ("半径0", 1.0, 0, np.array([[1.0]])),
-        ("指数計算のアンダーフロー", 0.01, 1, delta),
-        ("極小の有限mu", 1e-200, 1, delta),
-        ("大きな有限mu", 1e308, 1, np.full((3, 3), 1.0 / 9.0)),
+        ("mu=0.15の切り上げ", 0.15, np.array([
+            [4.989109388337478e-20, 2.2336314342075206e-10, 4.989109388337478e-20],
+            [2.2336314342075206e-10, 0.9999999991065475, 2.2336314342075206e-10],
+            [4.989109388337478e-20, 2.2336314342075206e-10, 4.989109388337478e-20],
+        ])),
+        ("mu=0.24の切り上げ", 0.24, np.array([
+            [2.883169821940418e-08, 0.00016974133017950727, 2.883169821940418e-08],
+            [0.00016974133017950727, 0.9993209193524891, 0.00016974133017950727],
+            [2.883169821940418e-08, 0.00016974133017950727, 2.883169821940418e-08],
+        ])),
+        ("整数境界の直前", 0.49, np.array([
+            [0.009951716754547264, 0.07985485814902914, 0.009951716754547264],
+            [0.07985485814902914, 0.6407737003856944, 0.07985485814902914],
+            [0.009951716754547264, 0.07985485814902914, 0.009951716754547264],
+        ])),
+        ("指数計算のアンダーフロー", 0.01, delta),
+        ("極小の有限mu", 1e-200, delta),
     ]
-    for name, mu, radius, expected in normalCases:
+    for name, mu, expected in normalCases:
         start("個別テスト", "makeGaussianWeight", name,
-              {"mu": mu, "patchRadius": radius}, expected,
-              f"actual = makeGaussianWeight({mu!r}, {radius})")
+              {"mu": mu}, expected,
+              f"actual = makeGaussianWeight({mu!r})")
         print(f"期待条件: 浮動小数点配列、有限かつ非負、総和1、対称、中心最大、rtol=0、atol={ATOL}")
         try:
-            actual = makeGaussianWeight(mu, radius)
+            actual = makeGaussianWeight(mu)
             compare(actual, expected)
+            if mu in (0.15, 0.24):
+                assert np.all(actual > 0.0)
             # 総和、上下左右の対称性、等距離点、中心最大を数値で検証する。
             np.testing.assert_allclose(actual.sum(), 1.0, rtol=0.0, atol=ATOL)
             np.testing.assert_allclose(actual, actual[::-1, :], rtol=0.0, atol=ATOL)
             np.testing.assert_allclose(actual, actual[:, ::-1], rtol=0.0, atol=ATOL)
             np.testing.assert_allclose(actual, actual.T, rtol=0.0, atol=ATOL)
-            assert actual[radius, radius] == actual.max()
+            assert actual[1, 1] == actual.max()
         except Exception:
             print("結果: 不合格")
             raise
@@ -83,27 +100,23 @@ if __name__ == "__main__":
     print("出力比較: 許容誤差内")
     print("結果: 合格")
 
-    # 異常系テスト1〜4: 各引数のNoneと代表的な不適切型1種を確認する。
-    # 異常系テスト5〜9: muの正数・有限値条件だけを1ケースずつ不正にする。
-    # 異常系テスト10: 負の半径を直接入力する。
+    # 異常系テスト1〜2: muのNoneと代表的な不適切型1種を確認する。
+    # 異常系テスト3〜7: muの正数・有限値条件だけを1ケースずつ不正にする。
     invalidCases = [
-        ("muがNone", None, 1, TypeError, "muにNoneは指定できません"),
-        ("半径がNone", 1.0, None, TypeError, "patchRadiusにNoneは指定できません"),
-        ("muがstr", "1", 1, TypeError, "muはfloat型である必要があります"),
-        ("半径がstr", 1.0, "1", TypeError, "patchRadiusはint型である必要があります"),
+        ("muがNone", None, TypeError, "muにNoneは指定できません"),
+        ("muがstr", "1", TypeError, "muはfloat型である必要があります"),
     ]
     for name, mu in [("muが0", 0.0), ("muが負", -1.0), ("muがNaN", float("nan")),
                      ("muが正の無限大", float("inf")), ("muが負の無限大", -float("inf"))]:
-        invalidCases.append((name, mu, 1, ValueError, "muは0より大きい有限値である必要があります"))
-    invalidCases.append(("半径が負", 1.0, -1, ValueError, "patchRadiusは0以上である必要があります"))
-    for name, mu, radius, exception, message in invalidCases:
+        invalidCases.append((name, mu, ValueError, "muは0より大きい有限値である必要があります"))
+    for name, mu, exception, message in invalidCases:
         expected = f"{exception.__name__}: {message}"
         start("異常系テスト", "makeGaussianWeight", name,
-              {"mu": mu, "patchRadius": radius}, expected,
-              f"makeGaussianWeight({mu!r}, {radius!r})")
+              {"mu": mu}, expected,
+              f"makeGaussianWeight({mu!r})")
         print("期待条件: 例外型と日本語メッセージの完全一致")
         try:
-            makeGaussianWeight(mu, radius)
+            makeGaussianWeight(mu)
         except Exception as error:
             actual = f"{type(error).__name__}: {error}"
             print(f"実際の出力: {actual!r}")
