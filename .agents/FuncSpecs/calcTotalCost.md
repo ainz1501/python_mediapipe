@@ -16,7 +16,7 @@
 |---|---|---|---|---|
 |dataCost|np.ndarray|(K, H, W)|float|各ラベル、各画素のデータコスト|
 |labelMap|np.ndarray|(H, W)|int|評価するラベルマップ。各要素は0以上K - 1以下|
-|smoothnessWeight|float|-|-|0以上の平滑化項の重み。呼び出し元から受け取り、0.04に固定しない|
+|smoothnessWeight|float|-|-|0以上の有限値である平滑化項の重み。呼び出し元から受け取り、0.04に固定しない|
 
 ## 戻り値
 
@@ -55,7 +55,7 @@ totalCost = dataTerm + smoothnessWeight * smoothnessTerm
 - `labelMap`の要素は整数型とし、shapeは`dataCost.shape[1:]`と一致する。
 - ラベル差は符号付き整数として計算し、符号なし整数配列でも減算による桁あふれを起こさないようにする。
 - `labelMap`の全要素は0以上K - 1以下である。
-- `smoothnessWeight`は`float`型で0以上とする。非有限値の扱いは「未確定事項」を参照する。
+- `smoothnessWeight`は`float`型で0以上の有限値とする。0は許容し、NaN・正の無限大・負の無限大は`ValueError`として拒否する。
 - 入力配列は変更しない。ラベル採否や最適化は呼び出し元で行う。
 - 型違反・None入力は`TypeError`、shape・値の条件違反は`ValueError`とし、`raise`で日本語メッセージを送出する。
 
@@ -76,6 +76,9 @@ totalCost = dataTerm + smoothnessWeight * smoothnessTerm
 |smoothnessWeightがNone|TypeError|smoothnessWeightにNoneは指定できません|
 |smoothnessWeightの型がfloat以外|TypeError|smoothnessWeightはfloat型である必要があります|
 |smoothnessWeightが負|ValueError|smoothnessWeightは0以上である必要があります|
+|smoothnessWeightがNaN・正負の無限大|ValueError|smoothnessWeightは有限値である必要があります|
+
+重みの値を検証するときは、有限性を先に確認し、その後に負の値を確認する。負の無限大も有限値違反のメッセージを使用する。
 
 ## テスト方法
 
@@ -120,7 +123,7 @@ dataCost = np.array([
 - dataCostの整数型要素、不正次元、K・H・Wがそれぞれ0のケース、NaN・正負の無限大を個別に確認する。
 - labelMapの浮動小数点型要素、不正次元、H・Wの不一致、負のラベル、K以上のラベルを個別に確認する。
 - 負の重みを確認する。各ケースで不正にする条件は1つだけとし、上表の例外型とメッセージを比較する。
-- 未確定事項に対する期待動作は、確認前にテストへ追加しない。
+- 重みがNaN・正の無限大・負の無限大のケースを個別に作成し、全て`ValueError: smoothnessWeightは有限値である必要があります`となることを確認する。
 
 ### 処理フロー目視チェックリスト
 
@@ -130,7 +133,3 @@ dataCost = np.array([
 - [ ] 各画素のラベルに対応するデータ項を参照している。
 - [ ] 隣接画素組リストを走査し、ラベル差の絶対値を加算している。
 - [ ] 渡された重みを平滑化項へ掛け、データ項と合計して返している。
-
-## 未確定事項
-
-- `smoothnessWeight`のNaN・正の無限大を明示的に拒否するかは、既存の親仕様に記載されていない。実装前に確認する。

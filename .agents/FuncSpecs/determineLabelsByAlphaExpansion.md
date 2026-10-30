@@ -15,7 +15,7 @@
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |dataCost|np.ndarray|(K, H, W)|float|各ラベル、各画素のデータコスト|
-|smoothnessWeight|float|-|-|データ項に対する平滑化項の重み。数式上の`lambda`に対応し、呼び出し元から0.04を渡す|
+|smoothnessWeight|float|-|-|0以上の有限値である平滑化項の重み。数式上の`lambda`に対応し、呼び出し元から0.04を渡す|
 
 ## 戻り値
 
@@ -58,7 +58,7 @@
 |---|---|---|---|---|
 |dataCost|np.ndarray|(K, H, W)|float|親関数へ入力されたデータコスト|
 |labelMap|np.ndarray|(H, W)|int|初期または仮置きしたラベルマップ|
-|smoothnessWeight|float|-|-|親関数へ入力された平滑化項の重み|
+|smoothnessWeight|float|-|-|親関数へ入力された0以上の有限値である平滑化項の重み|
 
 #### 出力
 
@@ -78,7 +78,7 @@ temporaryCost = calcTotalCost(dataCost, temporaryLabelMap, smoothnessWeight)
 - `dataCost`は3次元の`np.ndarray`である。
 - H、W、Kはすべて1以上である。
 - `dataCost`の全要素は有限の数値である。
-- `smoothnessWeight`は0以上である。
+- `smoothnessWeight`は`float`型で0以上の有限値である。NaN・正負の無限大は`ValueError`として拒否し、メッセージは`smoothnessWeightは有限値である必要があります`とする。有限性を負の値より先に検証する。
 - 平滑化コストでは各画素の右隣と下隣だけを参照し、同じ隣接画素組を重複して加算しない。
 - 出力ラベルは0以上`K - 1`以下である。
 - 入力型または各前提条件に違反した場合に送出する例外の型とメッセージ:
@@ -99,6 +99,7 @@ temporaryCost = calcTotalCost(dataCost, temporaryLabelMap, smoothnessWeight)
 
 - `None`と代表的な不適切な型を入力し、仕様で定めた例外を確認する。
 - 不正な次元、空の次元、非有限値、負の`smoothnessWeight`について、仕様で定めた例外を確認する。
+- `smoothnessWeight`がNaN・正の無限大・負の無限大の場合はそれぞれ個別に入力し、`ValueError: smoothnessWeightは有限値である必要があります`と完全一致することを確認する。
 
 ### 統合テスト
 
