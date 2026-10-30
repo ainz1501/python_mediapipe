@@ -23,7 +23,7 @@
 |パラメータ名|型|デフォルト値|説明|
 |---|---|---|---|
 |Gaussianパッチの標準偏差 `mu`|float|13|Gaussian重みの標準偏差|
-|Gaussianパッチ半径 `patchRadius`|int|26|`2 * mu`で求めるパッチ半径|
+|Gaussianパッチ半径 `patchRadius`|int|26|`2 * mu`を四捨五入して求める派生値。重み生成関数へは渡さない|
 |Gaussianパッチサイズ `patchSize`|int|53|`2 * patchRadius + 1`で求める一辺の長さ|
 
 ## 戻り値
@@ -34,7 +34,7 @@
 
 ## 処理フロー
 
-1. `makeGaussianWeight()`へ`mu`と`patchRadius`を渡し、shape `(patchSize, patchSize)`の`gaussianWeight`を取得する。
+1. `makeGaussianWeight(mu)`へ`mu`のみを渡し、shape `(patchSize, patchSize)`の`gaussianWeight`を取得する。
 2. `pixelGradientStrength`の各画素をfor文で取り出す。
 3. 画素を中心とする局所パッチについて、Gaussian重みの各相対座標をfor文で取り出す。
 4. 参照座標が`pixelGradientStrength`の範囲内か判定する。
@@ -46,7 +46,7 @@
 
 ### `makeGaussianWeight`
 
-標準偏差とパッチ半径から、局所的な鮮鋭度の集約に使用する2次元Gaussian重みを作成する。詳細は`makeGaussianWeight.md`を参照する。
+標準偏差`mu`から、局所的な鮮鋭度の集約に使用する2次元Gaussian重みを作成する。半径は重み生成関数内で`2 * mu`を四捨五入して求める。詳細は`makeGaussianWeight.md`を参照する。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `makeGaussianWeight.md`
@@ -55,8 +55,7 @@
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|mu|float|-|-|Gaussian分布の標準偏差。13を渡す|
-|patchRadius|int|-|-|Gaussianパッチの半径。26を渡す|
+|mu|float|-|-|Gaussian分布の標準偏差。13.0を渡す|
 
 #### 出力
 
@@ -65,10 +64,10 @@
 |gaussianWeight|np.ndarray|(patchSize, patchSize)|float|パッチ中心ほど大きく、全要素の総和が1となる2次元Gaussian重み|
 
 ```python
-gaussianWeight = makeGaussianWeight(mu, patchRadius)
+gaussianWeight = makeGaussianWeight(mu)
 ```
 
-`patchSize`は`2 * patchRadius + 1`であり、デフォルト値では53となる。
+`patchRadius`は`2 * mu`を四捨五入した整数、`patchSize`は`2 * patchRadius + 1`であり、デフォルト値では53となる。半径とサイズは独立に変更するハイパーパラメータではない。
 
 ## 前提条件・例外
 
@@ -103,7 +102,7 @@ gaussianWeight = makeGaussianWeight(mu, patchRadius)
 - `makeGaussianWeight()`を含む実関数を使用し、モックへの置き換えは行わない。
 - ゼロ入力、1画素の上限値1、0と1を含む非正方形のfloat32入力について、正規化Gaussian重みによる既知出力、型・shape・有限性・非負性・入力保持を検証する。
 - 1画素入力`[[1.0]]`の期待値は`[[0.0010249605261629328]]`とする。画像外の寄与は0であり、画像内だけで重みを再正規化しない。
-- `mu=1.0`、`patchRadius=1`の重みは3×3の既知出力と比較する。本関数では既定の`mu=13.0`、`patchRadius=26`を使用する。
+- `makeGaussianWeight(0.5)`の重みは3×3の既知出力と比較する。本関数では既定の`mu=13.0`のみを渡し、重み生成関数内で半径26を導出する。
 - `calcDataCost()`へ実際の焦点スタックを入力する統合テストを行い、勾配計算・重み生成・集約を通した既知出力を確認する。
 - 期待値は実装とは独立したDecimalの70桁精度計算から固定値としてテストコードへ記述する。
 
@@ -126,7 +125,7 @@ gaussianWeight = makeGaussianWeight(mu, patchRadius)
 
 ### 処理フロー目視チェックリスト
 
-- [ ] `makeGaussianWeight(mu, patchRadius)`を呼び出している。
+- [ ] `makeGaussianWeight(mu)`を呼び出し、半径を渡していない。
 - [ ] `makeGaussianWeight`の戻り値を`gaussianWeight`として受け取っている。
 - [ ] 全画素をfor文で取り出している。
 - [ ] Gaussian重みの各相対座標について、参照座標が画像範囲内か判定している。
