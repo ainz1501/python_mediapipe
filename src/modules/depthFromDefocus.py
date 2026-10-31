@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.sparse import csr_matrix
 
 
 GOAL_MSE = 0.01
@@ -472,16 +473,98 @@ def initAIFImage(focalStack: FocalStack) -> np.ndarray:
     return initialAIFImage
 
 
+def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray:
+    """仮置き: 焦点スタックと同じ画像サイズのゼロ深度マップを返す。"""
+    return np.zeros(focalStack.img.shape[2:], dtype=float)
+
+
+def optimizeAIFImage(
+    depthMap: np.ndarray,
+    focalStack: FocalStack,
+    AIFImage: np.ndarray,
+) -> tuple[csr_matrix, np.ndarray]:
+    """仮置き: ゼロCSRカーネルと更新前AIF画像のコピーを返す。"""
+    imageCount, _, imageHeight, imageWidth = focalStack.img.shape
+    pixelCount = imageHeight * imageWidth
+    return csr_matrix((imageCount * pixelCount, pixelCount), dtype=float), AIFImage.copy()
+
+
+def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
+    """仮置き: 計算や入力検証をせず、float型の0.0を返す。"""
+    return 0.0
+
+
 def alternatingMinimization(
     initialAIFImage: np.ndarray,
     focalStack: FocalStack,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return non-empty placeholder depth and AIF arrays."""
-    depthMap = np.zeros(
-        (focalStack.imageHeight, focalStack.imageWidth),
-        dtype=float,
-    )
-    AIFImage = initialAIFImage.copy()
+    """深度・AIF更新とボケ生成を反復し、MSE閾値または反復上限で終了する。"""
+    # ===== 入力チェック開始 =====
+    if initialAIFImage is None:
+        raise TypeError("initialAIFImageにNoneは指定できません")
+    if not isinstance(initialAIFImage, np.ndarray):
+        raise TypeError("initialAIFImageはnp.ndarray型である必要があります")
+    if not np.issubdtype(initialAIFImage.dtype, np.floating):
+        raise TypeError("initialAIFImageの要素は浮動小数点型である必要があります")
+    if initialAIFImage.ndim != 3:
+        raise ValueError("initialAIFImageは(C, H, W)の形状である必要があります")
+    if any(size < 1 for size in initialAIFImage.shape):
+        raise ValueError("initialAIFImageの各軸は1以上である必要があります")
+    if not np.all(np.isfinite(initialAIFImage)):
+        raise ValueError("initialAIFImageの要素は有限値である必要があります")
+    if not np.all((initialAIFImage >= 0.0) & (initialAIFImage <= 255.0)):
+        raise ValueError("initialAIFImageの値は0以上255以下である必要があります")
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    if not isinstance(focalStack.img, np.ndarray):
+        raise TypeError("focalStack.imgはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.img.dtype, np.floating):
+        raise TypeError("focalStack.imgの要素は浮動小数点型である必要があります")
+    if focalStack.img.ndim != 4:
+        raise ValueError("focalStack.imgは(K, C, H, W)の形状である必要があります")
+    if any(size < 1 for size in focalStack.img.shape):
+        raise ValueError("focalStack.imgの各軸は1以上である必要があります")
+    if not np.all(np.isfinite(focalStack.img)):
+        raise ValueError("focalStack.imgの要素は有限値である必要があります")
+    if not np.all((focalStack.img >= 0.0) & (focalStack.img <= 255.0)):
+        raise ValueError("focalStack.imgの値は0以上255以下である必要があります")
+    if initialAIFImage.shape != focalStack.img.shape[1:]:
+        raise ValueError("initialAIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります")
+    if not isinstance(focalStack.allImg, np.ndarray):
+        raise TypeError("focalStack.allImgはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.allImg.dtype, np.floating):
+        raise TypeError("focalStack.allImgの要素は浮動小数点型である必要があります")
+    k, c, h, w = focalStack.img.shape
+    if focalStack.allImg.shape != (c, k * h * w):
+        raise ValueError("focalStack.allImgは(C, KHW)の形状である必要があります")
+    if not np.all(np.isfinite(focalStack.allImg)):
+        raise ValueError("focalStack.allImgの要素は有限値である必要があります")
+    if not np.all((focalStack.allImg >= 0.0) & (focalStack.allImg <= 255.0)):
+        raise ValueError("focalStack.allImgの値は0以上255以下である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 初期AIF画像を代入し、焦点スタックからK、C、H、Wを取得する。
+    AIFImage = initialAIFImage
+    imageCount, channelCount, imageHeight, imageWidth = focalStack.img.shape
+    # 処理フロー 2: Jにshape (C, KHW)の焦点スタック連結行列を代入する。
+    J = focalStack.allImg
+    # 処理フロー 3: 処理フロー4から7を最大EPOCH回繰り返す。
+    for _ in range(EPOCH):
+        # 処理フロー 4: optimizeDepthMap()から更新した深度マップを取得する。
+        depthMap = optimizeDepthMap(AIFImage, focalStack)
+        # 処理フロー 5: カーネル行列、更新後AIF画像の順に受け取る。
+        gaussianFullKernel, AIFImage = optimizeAIFImage(depthMap, focalStack, AIFImage)
+        # 処理フロー 6: AIF画像を平坦化し、疎行列の転置との積でボケ画像を生成する。
+        I = AIFImage.reshape(channelCount, imageHeight * imageWidth)
+        A = gaussianFullKernel
+        blurStack = I @ A.T
+        # 処理フロー 7: calcMSE()の戻り値がGOAL_MSE以下なら反復を終了する。
+        MSE = calcMSE(blurStack, J)
+        if MSE <= GOAL_MSE:
+            break
+    # 処理フロー 8: 最後に取得した深度マップとAIF画像をこの順で返す。
     return depthMap, AIFImage
 
 

@@ -1,0 +1,181 @@
+import sys
+from pathlib import Path
+from pprint import pformat
+
+import numpy as np
+from scipy.sparse import issparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from src.modules.depthFromDefocus import (
+    FocalStack, alternatingMinimization, calcMSE, depthFromDefocus,
+    optimizeAIFImage, optimizeDepthMap,
+)
+
+
+if __name__ == "__main__":
+    counts = {"個別テスト": 0, "統合テスト": 0, "異常系テスト": 0}
+
+    def makeStack(images=None):
+        # 全て実際のクラスを使用し、正常な画像・光学パラメータを直接渡す。
+        if images is None:
+            images = np.array([[[[1., 2.]], [[3., 4.]]], [[[5., 6.]], [[7., 8.]]]])
+        return FocalStack(images, 0.05, np.arange(1, images.shape[0] + 1, dtype=float),
+                          0.01, 0.000005)
+
+    def describe(value):
+        # 表示用に型・shape・値を記録するだけで、実際の入出力は加工しない。
+        if isinstance(value, FocalStack):
+            return {key: describe(item) for key, item in vars(value).items()}
+        if issparse(value):
+            return {"型": type(value).__name__, "shape": value.shape,
+                    "要素型": str(value.dtype), "非ゼロ数": value.nnz,
+                    "保存値": value.data.tolist()}
+        if isinstance(value, np.ndarray):
+            return {"型": "ndarray", "shape": value.shape,
+                    "要素型": str(value.dtype), "値": value.tolist()}
+        if isinstance(value, tuple):
+            return tuple(describe(item) for item in value)
+        return value
+
+    def run(category, name, function, inputs, expected):
+        counts[category] += 1
+        print(f"\n[{category} {counts[category]}] {name}")
+        print(f"対象関数: {function.__name__}")
+        print(f"概要: {name}の実出力を固定期待値と比較する（呼び出し先は仮置き）")
+        print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
+        print(f"実行コード: {function.__name__}(**inputs)")
+        print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
+        print(f"期待出力: {pformat(expected, sort_dicts=False)}")
+        original = {key: describe(value) for key, value in inputs.items()}
+        try:
+            if isinstance(expected, str):
+                try:
+                    actual = function(**inputs)
+                except (TypeError, ValueError) as error:
+                    actual = f"{type(error).__name__}: {error}"
+            else:
+                actual = function(**inputs)
+                # 本実装の数値精度ではなく、実際の仮置きとの型・値の契約を確認する。
+                if function is calcMSE:
+                    assert type(actual) is float
+                actual = describe(actual)
+            print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
+            assert actual == expected
+            np.testing.assert_equal({key: describe(value) for key, value in inputs.items()}, original)
+        except Exception:
+            print("出力比較: 不一致\n結果: 不合格")
+            raise
+        print("出力比較: 一致\n結果: 合格")
+
+    stack = makeStack()
+    initial = np.array([[[9., 10.]], [[11., 12.]]])
+    depth = np.zeros((1, 2))
+
+    # 個別テスト1: 深度更新の仮置きへ実際に入力し、ゼロ深度と型・shapeを確認する。
+    run("個別テスト", "深度更新の仮置き契約", optimizeDepthMap,
+        {"AIFImage": initial, "focalStack": stack}, describe(depth))
+
+    # 個別テスト2: AIF更新の仮置きが疎行列と元のAIF値をこの順で返すことを確認する。
+    run("個別テスト", "CSRカーネルとAIFの戻り値順序", optimizeAIFImage,
+        {"depthMap": depth, "focalStack": stack, "AIFImage": initial},
+        ({"型": "csr_matrix", "shape": (4, 2), "要素型": "float64", "非ゼロ数": 0, "保存値": []},
+         describe(initial)))
+
+    # 個別テスト3: calcMSEは未実装であり、入力が違っても仮置きのfloat値だけを検証する。
+    run("個別テスト", "MSEの仮置き契約（計算精度の検証ではない）", calcMSE,
+        {"blurStack": np.zeros((2, 4)), "allImg": stack.allImg}, 0.0)
+
+    # 個別テスト4: 反復本体へ初期画像を直接渡し、深度とAIFの既知出力を比較する。
+    run("個別テスト", "反復本体の接続と戻り値", alternatingMinimization,
+        {"initialAIFImage": initial, "focalStack": stack}, (describe(depth), describe(initial)))
+
+    # 個別テスト5: 値域の境界0と255を含む1画像・1チャネルで形状と値を確認する。
+    border = np.array([[[0., 255.]]])
+    borderStack = makeStack(border[np.newaxis])
+    run("個別テスト", "画像値の両端と単一チャネル", alternatingMinimization,
+        {"initialAIFImage": border, "focalStack": borderStack}, (describe(depth), describe(border)))
+
+    # 個別テスト6: float32のAIF画像を本体へ入力して保持される値と型を確認する。
+    single = initial.astype(np.float32)
+    run("個別テスト", "単精度のAIF入力", alternatingMinimization,
+        {"initialAIFImage": single, "focalStack": stack}, (describe(depth), describe(single)))
+
+    # 統合テスト1: ラベル決定・交互反復の実関数を通し、2枚目の画像を選ぶ既知結果を確認する。
+    images = np.array([[[[0., 0.]]], [[[255., 255.]]]])
+    run("統合テスト", "Depth from Defocusからの接続", depthFromDefocus,
+        {"focalStack": makeStack(images)},
+        (describe(depth), describe(np.array([[[255., 255.]]]))))
+
+    # 異常系テスト1〜4: 各引数のNoneと代表的な不適切型1種を直接入力する。
+    invalid = [
+        ("初期AIFがNone", "initialAIFImage", None, "TypeError: initialAIFImageにNoneは指定できません"),
+        ("初期AIFがstr", "initialAIFImage", "image", "TypeError: initialAIFImageはnp.ndarray型である必要があります"),
+        ("焦点スタックがNone", "focalStack", None, "TypeError: focalStackにNoneは指定できません"),
+        ("焦点スタックがstr", "focalStack", "stack", "TypeError: focalStackはFocalStack型である必要があります"),
+    ]
+    # 異常系テスト5〜17: 初期画像の要素型・次元・各空軸・値域・shapeの不一致を確認する。
+    invalid.extend([
+        ("初期AIFの整数要素", "initialAIFImage", np.ones((2, 1, 2), dtype=int),
+         "TypeError: initialAIFImageの要素は浮動小数点型である必要があります"),
+        ("初期AIFの不正次元", "initialAIFImage", np.ones((2, 2)),
+         "ValueError: initialAIFImageは(C, H, W)の形状である必要があります"),
+    ])
+    for axis, shape in [("C", (0, 1, 2)), ("H", (2, 0, 2)), ("W", (2, 1, 0))]:
+        invalid.append(("初期AIFの" + axis + "が0", "initialAIFImage", np.empty(shape),
+                        "ValueError: initialAIFImageの各軸は1以上である必要があります"))
+    for name, value in [("NaN", np.nan), ("正の無限大", np.inf), ("負の無限大", -np.inf),
+                        ("負値", -0.1), ("255超過", 255.1)]:
+        values = initial.copy()
+        values[0, 0, 0] = value
+        message = ("initialAIFImageの要素は有限値である必要があります" if not np.isfinite(value)
+                   else "initialAIFImageの値は0以上255以下である必要があります")
+        invalid.append(("初期AIFの" + name, "initialAIFImage", values, "ValueError: " + message))
+    for axis, shape in [("C", (1, 1, 2)), ("H", (2, 2, 2)), ("W", (2, 1, 1))]:
+        invalid.append(("初期AIFの" + axis + "不一致", "initialAIFImage", np.ones(shape),
+                        "ValueError: initialAIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります"))
+
+    # 異常系テスト18〜39: 内部画像・連結行列の属性1箇所だけを不正にして実関数へ渡す。
+    attributeCases = [
+        ("img", "内部画像のstr", "image", "TypeError: focalStack.imgはnp.ndarray型である必要があります"),
+        ("img", "内部画像の整数要素", np.ones((2, 2, 1, 2), dtype=int),
+         "TypeError: focalStack.imgの要素は浮動小数点型である必要があります"),
+        ("img", "内部画像の不正次元", np.ones((2, 1, 2)),
+         "ValueError: focalStack.imgは(K, C, H, W)の形状である必要があります"),
+        ("allImg", "連結行列のstr", "matrix", "TypeError: focalStack.allImgはnp.ndarray型である必要があります"),
+        ("allImg", "連結行列の整数要素", np.ones((2, 4), dtype=int),
+         "TypeError: focalStack.allImgの要素は浮動小数点型である必要があります"),
+        ("allImg", "連結行列の不正次元", np.ones((2, 1, 4)),
+         "ValueError: focalStack.allImgは(C, KHW)の形状である必要があります"),
+        ("allImg", "連結行列の行数不一致", np.ones((1, 4)),
+         "ValueError: focalStack.allImgは(C, KHW)の形状である必要があります"),
+        ("allImg", "連結行列の列数不一致", np.ones((2, 3)),
+         "ValueError: focalStack.allImgは(C, KHW)の形状である必要があります"),
+    ]
+    for axis, shape in [("K", (0, 2, 1, 2)), ("C", (2, 0, 1, 2)),
+                        ("H", (2, 2, 0, 2)), ("W", (2, 2, 1, 0))]:
+        attributeCases.append(("img", "内部画像の" + axis + "が0", np.empty(shape),
+                               "ValueError: focalStack.imgの各軸は1以上である必要があります"))
+    for attribute in ("img", "allImg"):
+        for name, value in [("NaN", np.nan), ("正の無限大", np.inf), ("負の無限大", -np.inf),
+                            ("負値", -0.1), ("255超過", 255.1)]:
+            values = getattr(stack, attribute).copy()
+            values.flat[0] = value
+            message = (f"focalStack.{attribute}の要素は有限値である必要があります" if not np.isfinite(value)
+                       else f"focalStack.{attribute}の値は0以上255以下である必要があります")
+            attributeCases.append((attribute, attribute + "の" + name, values, "ValueError: " + message))
+    for attribute, name, value, expected in attributeCases:
+        invalidStack = makeStack()
+        setattr(invalidStack, attribute, value)
+        invalid.append((name, "focalStack", invalidStack, expected))
+
+    for name, argument, value, expected in invalid:
+        # 各ケースの他方の引数には、常に正常値を使用する。
+        inputs = {"initialAIFImage": initial, "focalStack": stack}
+        inputs[argument] = value
+        run("異常系テスト", name, alternatingMinimization, inputs, expected)
+
+    print("\n集計")
+    for category, count in counts.items():
+        print(f"{category}: {count}/{count}件合格")
+    total = sum(counts.values())
+    print(f"全テスト合格: {total}/{total}")
