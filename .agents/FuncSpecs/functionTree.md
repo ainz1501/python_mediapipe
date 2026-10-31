@@ -40,7 +40,7 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │   │   └── GaussianPSF() [未作成・再掲]
 │       │   ├── calcLipschitz() [未作成]
 │       │   └── FISTA() [未作成]
-│       └── bFinishUpdate() [未作成・参考内容に記載]
+│       └── calcMSE() [未作成]
 └── recoverRealScaleTranslation() [仮置き]
 ```
 
@@ -75,7 +75,8 @@ FocalStack [クラス]
 |makeGaussianWeight()|depthFromDefocus.py|[makeGaussianWeight.md](makeGaussianWeight.md)|
 |determineLabelsByAlphaExpansion()|depthFromDefocus.py|[determineLabelsByAlphaExpansion.md](determineLabelsByAlphaExpansion.md)|
 |calcTotalCost()|depthFromDefocus.py|[calcTotalCost.md](calcTotalCost.md)|
-|alternatingMinimization()、bFinishUpdate()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
+|alternatingMinimization()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
+|calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()、gridSearch()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
@@ -85,7 +86,7 @@ FocalStack [クラス]
 
 - `estimateCandidateExrinsicParameter()`と`chackCheirality()`は`eightPointAlgorithm.md`の綴りをそのまま使用した。ここでは公開名を独自に修正しない。
 - `optimizeDepthMap.md`には`goldenSectionSearch`と`goldSectionSearch`の両表記がある。本ツリーでは同仕様書の構造図と処理フローにある`goldenSectionSearch()`を採用したが、実装前に正式名を統一する必要がある。
-- `bFinishUpdate()`は`alternatingMinimization.md`の参考内容に記載されている。現時点の主処理フローでは呼び出しが明確化されていないため、参考段階の予定として表示した。
+- `bFinishUpdate()`は`alternatingMinimization.md`の旧参考内容に残る終了判定案である。現在の主処理フローは`calcMSE()`の戻り値で親関数が終了を判定するため、旧案を現在のツリーへ含めない。
 - 古い参考ツリーの較正関数配置先は`triangulate3DHPE`となっているが、現在の較正仕様と配置済みコードに合わせて`myCameraCalibration.py`を使用した。
 
 ## 更新時の確認

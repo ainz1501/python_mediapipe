@@ -33,31 +33,38 @@
 ## 処理フロー
 1. `AIFImage`に`initalAIFImage`を代入
 2. `J`に`focalStack.allImg`を代入
-2. 以下を`epoch`回繰り返す
-3. `optimizeDepthMap`関数に`AIFImage`と`focalStack`を入力し、`depthMap`を返す
-4. `optimizeAIFImage`関数に`depthMap`、`focalStack`、`AIFImage`を入力し、`gaussianFullKernel`と`AIFImage`を返す
-5. `blurStack`に`I @ A.T`
+3. 以下を`epoch`回繰り返す
+4. `optimizeDepthMap`関数に`AIFImage`と`focalStack`を入力し、`depthMap`を返す
+5. `optimizeAIFImage`関数に`depthMap`、`focalStack`、`AIFImage`を入力し、`gaussianFullKernel`と`AIFImage`を返す
+6. `blurStack`に`I @ A.T`の計算結果を代入する
+7. `calcMSE(blurStack, J)`を呼び出して`MSE`を取得し、`MSE <= goalMSE`の場合は繰り返しを終了する。
 
 ## 使用関数の呼び出し
-### `関数名`
-記述ファイル名: 
+### `calcMSE`
+
+生成ボケ画像の連結行列`blurStack`と、入力焦点スタックの連結行列`J`の全要素の平均二乗誤差を返す。詳細な計算式、前提条件、例外、テスト方法は`calcMSE.md`を参照する。
+
+記述ファイル名: `depthFromDefocus.py`
+仕様書: `calcMSE.md`
 
 #### 入力
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
+|blurStack|np.ndarray|(C, KHW)|float|生成ボケ画像をチャネルごとに画素方向へ連結した行列|
+|allImg|np.ndarray|(C, KHW)|float|`J = focalStack.allImg`を渡す。blurStackと同じshape・並び順・画像値スケールとする|
 
 #### 出力
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
+|MSE|float|-|-|全画像・全チャネル・全画素の平均二乗誤差|
 
 ```python
-実際の呼び出しコード
-
+MSE = calcMSE(blurStack, J)
 ```
 
-戻り値の順序や内容を一言
+戻り値はMSEのスカラー1つ。反復終了の判断は本関数側で行う。`calcMSE()`は画像生成・連結・追加の正規化を行わない。
 
 ## テスト方法
 同ファイル上に以下の内容のテストコードを記述する
@@ -69,6 +76,9 @@
 
 
 ---- [参考内容] ----
+
+以下は旧参考内容であり、終了判定を`bFinishUpdate()`へまとめる案を含む。現在の主処理フローでは`calcMSE()`で誤差を取得し、本関数で終了判定する。旧案を追加の呼び出しとして実装しない。
+
 # 目的
 モジュールdepthFromDefocus.py内に、AIF画像と深度マップの最適化を交互に行う`alternatingMinimization`関数を作成する
 
