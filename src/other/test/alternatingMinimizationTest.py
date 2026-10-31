@@ -3,7 +3,6 @@ from pathlib import Path
 from pprint import pformat
 
 import numpy as np
-from scipy.sparse import issparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.modules.depthFromDefocus import (
@@ -26,10 +25,6 @@ if __name__ == "__main__":
         # 表示用に型・shape・値を記録するだけで、実際の入出力は加工しない。
         if isinstance(value, FocalStack):
             return {key: describe(item) for key, item in vars(value).items()}
-        if issparse(value):
-            return {"型": type(value).__name__, "shape": value.shape,
-                    "要素型": str(value.dtype), "非ゼロ数": value.nnz,
-                    "保存値": value.data.tolist()}
         if isinstance(value, np.ndarray):
             return {"型": "ndarray", "shape": value.shape,
                     "要素型": str(value.dtype), "値": value.tolist()}
@@ -75,10 +70,11 @@ if __name__ == "__main__":
     run("個別テスト", "深度更新の仮置き契約", optimizeDepthMap,
         {"AIFImage": initial, "focalStack": stack}, describe(depth))
 
-    # 個別テスト2: AIF更新の仮置きが疎行列と元のAIF値をこの順で返すことを確認する。
-    run("個別テスト", "CSRカーネルとAIFの戻り値順序", optimizeAIFImage,
+    # 個別テスト2: 0を全要素として持つNumPyカーネルと元のAIF値の返却順を確認する。
+    run("個別テスト", "NumPyカーネルの全要素とAIFの戻り値順序", optimizeAIFImage,
         {"depthMap": depth, "focalStack": stack, "AIFImage": initial},
-        ({"型": "csr_matrix", "shape": (4, 2), "要素型": "float64", "非ゼロ数": 0, "保存値": []},
+        ({"型": "ndarray", "shape": (4, 2), "要素型": "float64",
+          "値": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]},
          describe(initial)))
 
     # 個別テスト3: calcMSEは未実装であり、入力が違っても仮置きのfloat値だけを検証する。

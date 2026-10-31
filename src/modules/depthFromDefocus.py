@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.sparse import csr_matrix
 
 
 GOAL_MSE = 0.01
@@ -482,11 +481,11 @@ def optimizeAIFImage(
     depthMap: np.ndarray,
     focalStack: FocalStack,
     AIFImage: np.ndarray,
-) -> tuple[csr_matrix, np.ndarray]:
-    """仮置き: ゼロCSRカーネルと更新前AIF画像のコピーを返す。"""
+) -> tuple[np.ndarray, np.ndarray]:
+    """仮置き: 0も全て保持するNumPyカーネルと更新前AIF画像のコピーを返す。"""
     imageCount, _, imageHeight, imageWidth = focalStack.img.shape
     pixelCount = imageHeight * imageWidth
-    return csr_matrix((imageCount * pixelCount, pixelCount), dtype=float), AIFImage.copy()
+    return np.zeros((imageCount * pixelCount, pixelCount), dtype=float), AIFImage.copy()
 
 
 def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
@@ -556,7 +555,7 @@ def alternatingMinimization(
         depthMap = optimizeDepthMap(AIFImage, focalStack)
         # 処理フロー 5: カーネル行列、更新後AIF画像の順に受け取る。
         gaussianFullKernel, AIFImage = optimizeAIFImage(depthMap, focalStack, AIFImage)
-        # 処理フロー 6: AIF画像を平坦化し、疎行列の転置との積でボケ画像を生成する。
+        # 処理フロー 6: AIF画像を平坦化し、NumPyカーネル行列の転置との積でボケ画像を生成する。
         I = AIFImage.reshape(channelCount, imageHeight * imageWidth)
         A = gaussianFullKernel
         blurStack = I @ A.T
