@@ -35,7 +35,7 @@
 -->
 
 # optimizeAIFImage 関数
-現在のコードは`alternatingMinimization()`の接続用の仮置きであり、shape `(KHW, HW)`のゼロCSR行列と入力AIF画像のコピーを返す。以下のFISTAによる最適化と詳細な入力検証は未実装である。
+現在のコードは`alternatingMinimization()`の接続用の仮置きであり、shape `(KHW, HW)`のNumPyゼロ配列と入力AIF画像のコピーを返す。以下のFISTAによる最適化と詳細な入力検証は未実装である。
 
 撮影した焦点スタック $J$ と深度マップから生成したガウスぼかしカーネル $A$ を用いて、AIF画像 $I$ を更新する。<br>
 AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高速な最小化を行う。<br>
@@ -52,9 +52,9 @@ AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高�
 - ガウスぼかしカーネル行列* `gaussianFullKernel` $\R^{KHW \times HW}$
 - AIF画像* `AIFImage` $\R^{C \times H \times W}$
 
-戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。`gaussianFullKernel`はshape `(KHW, HW)`、浮動小数点要素の疎行列として返す。局所カーネルの範囲外の係数は0であり、密行列として返さない。
+戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。`gaussianFullKernel`はshape `(KHW, HW)`、浮動小数点要素の`np.ndarray`として返す。局所カーネルの範囲外は0であり、その0も含めた全要素を保存する。
 
-CSR・CSCなどの保存形式やライブラリの具体的なクラスは実装詳細として扱い、疎行列を使用するという仕様と区別する。親関数はカーネルを密行列へ展開せず、`I @ gaussianFullKernel.T`でボケ画像を生成する。
+カーネルは数学的には疎行列だが、保存形式は通常のNumPy配列とする。SciPyの疎行列専用型は使用しない。親関数は`I @ gaussianFullKernel.T`でボケ画像を生成する。
 
 ```python
 gaussianFullKernel, AIFImage = optimizeAIFImage(
