@@ -5,8 +5,10 @@
 使用言語: python
 
 ## 使用外部ライブラリ・モジュール
-- NumPy: ランドマーク、カメラパラメータ、回転行列、並進ベクトルの表現に使用する
-    - 呼び出し方: `import NumPy as np`
+- NumPy: AIF画像の変形とボケ画像の行列積に使用する。
+    - 呼び出し方: `import numpy as np`
+- SciPy: 呼び出し先の仮置きが返す疎行列の表現に使用する。
+    - 呼び出し方: `from scipy.sparse import csr_matrix`
 
 ## 使用独自クラス
 - FocalStack: 焦点スタックを保存する変数に使用
@@ -18,7 +20,7 @@
 |focalStack|dfd.FocalStack|-|-|焦点スタックに含まれる複数枚の画像と光学パラメータ|
 
 ## ハイパーパラメータ
-記述箇所: 
+記述箇所: `depthFromDefocus.py`の`GOAL_MSE`と`EPOCH`。この段階では既定値0.01、40を使用し、引数には追加しない。
 |パラメータ名|型|デフォルト値|説明|
 |---|---|---|---|
 |goalMSE|float|0.01|反復の終了条件として使用する平均二乗誤差距離|
@@ -135,12 +137,71 @@ MSE = calcMSE(blurStack, J)
 戻り値はMSEのスカラー1つ。反復終了の判断は本関数側で行う。`calcMSE()`は画像生成・連結・追加の正規化を行わない。
 
 ## テスト方法
-同ファイル上に以下の内容のテストコードを記述する
-- テストコードの記述箇所: 
-- `if __name__ == '__main__':` の下にテストコードを記述する
-- 引数となるデータの型を変化させ、適切でないデータ型が入力される全パターンを記述する
+
+- `src/other/test/alternatingMinimizationTest.py`へ配置し、全ケースを1回で実行する。
+- 画像と既知行列の行数・列数は4以下とし、実関数へ入力を直接渡す。モック置換やテストのためのモジュール定数の変更はしない。
+- 日本語の概要・入力全要素・実行コード・期待条件・期待出力・実際の出力・比較・合否と分類別集計を表示する。
+
+### 段階的実装と検証範囲
+
+- 今回は本関数の反復・呼び出し・疎行列との積・MSE判定を実装する。`optimizeDepthMap()`、`optimizeAIFImage()`、`calcMSE()`は最小限の仮置きとする。
+- 深度更新の仮置きはshape `(H, W)`のゼロ配列を返す。AIF更新の仮置きはshape `(KHW, HW)`のゼロCSR行列と入力AIF画像のコピーを返す。MSEの仮置きは入力によらずPython floatの0.0を返す。
+- 仮置きは詳細な入力検証や最適化・MSE計算を行わない。仮置きのMSEによる最初の反復での終了を、本来の収束判定の正しさとみなさない。
+- 既定の仮置きではMSEが常に0.0のため、反復上限に達する経路の自動検証と実際のMSEによる閾値判定は、呼び出し先の本実装後に行う。現段階では反復上限と比較演算の配置を目視で確認する。
+
+### 個別テスト
+
+- `optimizeDepthMap()`へ正常入力を直接渡し、深度の型・shape・全要素0を確認する。
+- `optimizeAIFImage()`へ正常入力を直接渡し、ゼロCSR行列のshape・要素型・非ゼロ数0、AIF画像の値、戻り値順序を確認する。カーネルを密行列化しない。
+- `calcMSE()`の仮置きがfloatの0.0を返すことだけを確認する。`calcMSE.md`の既知MSEとの一致や数値エラーは、本実装後の専用テストで検証する。
+- 焦点スタック画像を`[[[[1.0, 2.0]], [[3.0, 4.0]]], [[[5.0, 6.0]], [[7.0, 8.0]]]]`、初期AIFを`[[[9.0, 10.0]], [[11.0, 12.0]]]`とする。親の既知出力は深度`[[0.0, 0.0]]`と同じ初期AIFの値を持つ画像とし、型・shape・順序・入力保持を確認する。
+- 単一画像・単一チャネルの`[[[0.0, 255.0]]]`、float32の初期AIFでも契約を満たすことを確認する。
+
+### 統合テスト
+
+- 画像`[[[[0.0, 0.0]]], [[[255.0, 255.0]]]]`の実際の`FocalStack`を`depthFromDefocus()`へ渡す。既知出力は深度`[[0.0, 0.0]]`、AIF画像`[[[255.0, 255.0]]]`とする。
+- 初期AIF作成・ラベル決定から本関数への接続を確認するが、深度推定・AIF最適化の精度検証とは区別する。
+
+### 異常系テスト
+
+- 両引数それぞれのNoneと代表的な不適切型1種を確認する。
+- 初期AIFの整数要素、不正次元、C・H・Wがそれぞれ0、NaN・正負の無限大、負値、255超過、焦点スタックとのC・H・Wの不一致を個別に確認する。
+- `FocalStack`の内部画像だけを不正型・整数要素・不正次元・各空軸・非有限値・範囲外値に変えて直接入力する。
+- 連結行列だけを不正型・整数要素・不正次元・行数不一致・列数不一致・非有限値・範囲外値に変えて直接入力する。
+- 各ケースで不正にする条件は1つだけとし、例外型と日本語メッセージを比較する。
 
 ## 前提条件・例外
+
+- `initialAIFImage`は空でない3次元の浮動小数点`np.ndarray`であり、有限かつ0以上255以下とする。`initAIFImage()`の画像出力条件を引き継ぐ。
+- `focalStack`は初期化済みの`FocalStack`である。`img`は空でないshape `(K, C, H, W)`の浮動小数点配列、`allImg`はshape `(C, KHW)`の浮動小数点配列とし、両配列の値は有限かつ0以上255以下とする。
+- 初期AIF画像のshapeは`focalStack.img.shape[1:]`と一致する。
+- `allImg`の連結順と光学パラメータは`FocalStack`の仕様に従う。本関数内では画像を再連結しない。
+- 入力配列は変更しない。返す深度は0以上、画像値は0以上255以下とする。仮置き段階の出力値は上記の段階的仕様に従う。
+- 型・Noneは`TypeError`、shape・値域・有限性は`ValueError`とし、日本語のメッセージを使用する。
+
+|条件|例外型|メッセージ|
+|---|---|---|
+|initialAIFImageがNone|TypeError|initialAIFImageにNoneは指定できません|
+|initialAIFImageが配列以外|TypeError|initialAIFImageはnp.ndarray型である必要があります|
+|初期画像の要素が浮動小数点でない|TypeError|initialAIFImageの要素は浮動小数点型である必要があります|
+|初期画像が3次元でない|ValueError|initialAIFImageは(C, H, W)の形状である必要があります|
+|初期画像に空の軸がある|ValueError|initialAIFImageの各軸は1以上である必要があります|
+|初期画像に非有限値がある|ValueError|initialAIFImageの要素は有限値である必要があります|
+|初期画像に範囲外の値がある|ValueError|initialAIFImageの値は0以上255以下である必要があります|
+|focalStackがNone|TypeError|focalStackにNoneは指定できません|
+|focalStackの型が異なる|TypeError|focalStackはFocalStack型である必要があります|
+|内部画像が配列以外|TypeError|focalStack.imgはnp.ndarray型である必要があります|
+|内部画像の要素が浮動小数点でない|TypeError|focalStack.imgの要素は浮動小数点型である必要があります|
+|内部画像が4次元でない|ValueError|focalStack.imgは(K, C, H, W)の形状である必要があります|
+|内部画像に空の軸がある|ValueError|focalStack.imgの各軸は1以上である必要があります|
+|内部画像に非有限値がある|ValueError|focalStack.imgの要素は有限値である必要があります|
+|内部画像に範囲外の値がある|ValueError|focalStack.imgの値は0以上255以下である必要があります|
+|初期画像のshapeが一致しない|ValueError|initialAIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります|
+|連結行列が配列以外|TypeError|focalStack.allImgはnp.ndarray型である必要があります|
+|連結行列の要素が浮動小数点でない|TypeError|focalStack.allImgの要素は浮動小数点型である必要があります|
+|連結行列のshapeが異なる|ValueError|focalStack.allImgは(C, KHW)の形状である必要があります|
+|連結行列に非有限値がある|ValueError|focalStack.allImgの要素は有限値である必要があります|
+|連結行列に範囲外の値がある|ValueError|focalStack.allImgの値は0以上255以下である必要があります|
 
 ## 処理フロー目視チェックリスト
 
