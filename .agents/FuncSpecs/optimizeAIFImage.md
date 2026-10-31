@@ -47,9 +47,16 @@ AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高�
     - 画像 $\R^{C \times H \times W}$
     - 撮影時のパラメータ 
 - AIF画像 $\R^{C \times H \times W}$
-- AIF画像* $\R^{C \times H \times W}$
-- ガウスぼかしカーネル行列* $\R^{KWH \times WH}$
-- 焦点スタック行列* $\R^{C \times KWH}$
+- ガウスぼかしカーネル行列* `gaussianFullKernel` $\R^{KHW \times HW}$
+- AIF画像* `AIFImage` $\R^{C \times H \times W}$
+
+戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。カーネル行列の具体的な型（密行列または疎行列）は未確定とする。
+
+```python
+gaussianFullKernel, AIFImage = optimizeAIFImage(
+    depthMap, focalStack, AIFImage
+)
+```
 
 $W,H$ はそれぞれ使用画像の幅と高さ（入力画像は同じ画像サイズ）であり、 $C$ はチャネル数である（RGB画像なら、3チャネル）。そして、 $K$ は焦点スタックに含まれる画像の枚数を示している
 
@@ -89,7 +96,7 @@ $W,H$ はそれぞれ使用画像の幅と高さ（入力画像は同じ画像�
         - FISTAのパラメータ
             - FISTAの初期反復回数 `FISTAIterationTimes`
             - FISTAの反復回数増加倍率 `FISTAiterationMagnifications`
-- 最適化した新たな [AIF画像] を出力する
+- Gaussianカーネル行列`gaussianFullKernel`と、最適化した`AIFImage`をこの順で返す
         
 
 ## makeGaussianBlurKernel関数

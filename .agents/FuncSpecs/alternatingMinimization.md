@@ -27,19 +27,87 @@
 ## 戻り値
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|depthMap|np.array|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
+|depthMap|np.ndarray|(H, W)|float|各シーンの画素におけるカメラ中心（レンズ）からの深度情報|
 |AIFImage|np.ndarray|(C, H, W)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
 
 ## 処理フロー
-1. `AIFImage`に`initalAIFImage`を代入
-2. `J`に`focalStack.allImg`を代入
-3. 以下を`epoch`回繰り返す
-4. `optimizeDepthMap`関数に`AIFImage`と`focalStack`を入力し、`depthMap`を返す
-5. `optimizeAIFImage`関数に`depthMap`、`focalStack`、`AIFImage`を入力し、`gaussianFullKernel`と`AIFImage`を返す
-6. `blurStack`に`I @ A.T`の計算結果を代入する
+1. `AIFImage`に`initialAIFImage`を代入し、`focalStack.img.shape`からK、C、H、Wを取得する。
+2. `J`にshape `(C, KHW)`の`focalStack.allImg`を代入する。
+3. 処理フロー4から7を最大`epoch`回繰り返す。
+4. `optimizeDepthMap(AIFImage, focalStack)`を呼び出し、`depthMap`を取得する。
+5. `optimizeAIFImage(depthMap, focalStack, AIFImage)`を呼び出し、`gaussianFullKernel`、更新後の`AIFImage`の順に受け取る。
+6. 更新後の`AIFImage`を`reshape(C, H * W)`で内部行列`I`へ変形し、`A = gaussianFullKernel`として`blurStack = I @ A.T`を計算する。
 7. `calcMSE(blurStack, J)`を呼び出して`MSE`を取得し、`MSE <= goalMSE`の場合は繰り返しを終了する。
+8. 終了条件を満たした場合または反復上限に達した場合に、最後に取得した`depthMap`と`AIFImage`をこの順に返す。
+
+`I`はshape `(C, HW)`、`A`はshape `(KHW, HW)`、`blurStack`はshape `(C, KHW)`とする。`I`はボケ画像生成に限って使用する内部行列であり、最適化関数の入出力と本関数の戻り値の`AIFImage`はshape `(C, H, W)`を維持する。
 
 ## 使用関数の呼び出し
+
+### `optimizeDepthMap`
+
+現在のAIF画像と焦点スタックから深度マップを更新する。詳細な計算と最適化方法は`optimizeDepthMap.md`を参照する。
+
+記述ファイル名: `depthFromDefocus.py`
+仕様書: `optimizeDepthMap.md`
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|AIFImage|np.ndarray|(C, H, W)|float|現在のAIF画像。最初の反復ではinitialAIFImageを渡す|
+|focalStack|FocalStack|-|-|入力画像と撮影時の光学パラメータを保持する焦点スタック|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|depthMap|np.ndarray|(H, W)|float|更新後の画素ごとの深度|
+
+```python
+depthMap = optimizeDepthMap(AIFImage, focalStack)
+```
+
+戻り値は深度マップ1つ。本関数で受け取り、次の`optimizeAIFImage()`へ渡す。探索範囲や反復回数などのハイパーパラメータは呼び出し先の仕様に従い、引数へ追加しない。
+
+### `optimizeAIFImage`
+
+更新した深度マップと焦点スタックを使用してAIF画像を更新し、ボケ生成に使用するGaussianカーネル行列も返す。詳細は`optimizeAIFImage.md`を参照する。
+
+記述ファイル名: `depthFromDefocus.py`
+仕様書: `optimizeAIFImage.md`
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|depthMap|np.ndarray|(H, W)|float|直前のoptimizeDepthMap()で得た深度マップ|
+|focalStack|FocalStack|-|-|入力画像と撮影時の光学パラメータを保持する焦点スタック|
+|AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|gaussianFullKernel|未確定|(KHW, HW)|float|ボケ生成に使用するGaussianカーネル行列。密行列または疎行列の具体型は未確定|
+|AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
+
+```python
+gaussianFullKernel, AIFImage = optimizeAIFImage(
+    depthMap, focalStack, AIFImage
+)
+```
+
+戻り値はカーネル行列、AIF画像の2つとし、この順で受け取る。焦点スタックの連結行列`J`は戻り値へ含めず、既に取得した`focalStack.allImg`を使用する。
+
+受け取り後のボケ画像生成は次のように行う。
+
+```python
+I = AIFImage.reshape(C, H * W)
+A = gaussianFullKernel
+blurStack = I @ A.T
+```
+
 ### `calcMSE`
 
 生成ボケ画像の連結行列`blurStack`と、入力焦点スタックの連結行列`J`の全要素の平均二乗誤差を返す。詳細な計算式、前提条件、例外、テスト方法は`calcMSE.md`を参照する。
@@ -74,6 +142,19 @@ MSE = calcMSE(blurStack, J)
 
 ## 前提条件・例外
 
+## 処理フロー目視チェックリスト
+
+- [ ] 初期AIF画像と焦点スタックの連結行列を取得してから反復を開始している。
+- [ ] 深度更新の後にAIF更新を呼び出している。
+- [ ] AIF更新の戻り値をカーネル行列、AIF画像の順に受け取っている。
+- [ ] 更新後のAIF画像を内部行列Iへ変形し、返されたカーネル行列Aとボケ画像を生成している。
+- [ ] ボケ画像生成の後でcalcMSE()を呼び出している。
+- [ ] MSEの閾値による終了と反復回数上限を確認している。
+- [ ] 最後の深度マップとAIF画像をこの順に返している。
+
+## 未確定事項
+
+- `gaussianFullKernel`の具体的な型。`np.ndarray`の密行列か、疎行列かを実装前に確認する。
 
 ---- [参考内容] ----
 
