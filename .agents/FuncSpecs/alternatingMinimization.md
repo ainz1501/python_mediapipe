@@ -51,8 +51,8 @@
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|blurStack|np.ndarray|(C, KHW)|float|生成ボケ画像をチャネルごとに画素方向へ連結した行列|
-|allImg|np.ndarray|(C, KHW)|float|`J = focalStack.allImg`を渡す。blurStackと同じshape・並び順・画像値スケールとする|
+|blurStack|np.ndarray|(C, KHW)|float|生成ボケ画像を連結した行列。全要素は有限かつ0以上255以下|
+|allImg|np.ndarray|(C, KHW)|float|`J = focalStack.allImg`を渡す。全要素は有限であり、blurStackと同じshape・並び順・画像値スケールとする|
 
 #### 出力
 
