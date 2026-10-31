@@ -50,7 +50,9 @@ AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高�
 - ガウスぼかしカーネル行列* `gaussianFullKernel` $\R^{KHW \times HW}$
 - AIF画像* `AIFImage` $\R^{C \times H \times W}$
 
-戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。カーネル行列の具体的な型（密行列または疎行列）は未確定とする。
+戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。`gaussianFullKernel`はshape `(KHW, HW)`、浮動小数点要素の疎行列として返す。局所カーネルの範囲外の係数は0であり、密行列として返さない。
+
+CSR・CSCなどの保存形式やライブラリの具体的なクラスは実装詳細として扱い、疎行列を使用するという仕様と区別する。親関数はカーネルを密行列へ展開せず、`I @ gaussianFullKernel.T`でボケ画像を生成する。
 
 ```python
 gaussianFullKernel, AIFImage = optimizeAIFImage(

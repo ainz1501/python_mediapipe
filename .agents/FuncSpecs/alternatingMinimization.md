@@ -89,7 +89,7 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|gaussianFullKernel|未確定|(KHW, HW)|float|ボケ生成に使用するGaussianカーネル行列。密行列または疎行列の具体型は未確定|
+|gaussianFullKernel|疎行列|(KHW, HW)|float|各画素の局所Gaussianカーネルをまとめた行列。カーネル範囲外の係数は0|
 |AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
 
 ```python
@@ -152,9 +152,11 @@ MSE = calcMSE(blurStack, J)
 - [ ] MSEの閾値による終了と反復回数上限を確認している。
 - [ ] 最後の深度マップとAIF画像をこの順に返している。
 
-## 未確定事項
+## カーネル行列の表現
 
-- `gaussianFullKernel`の具体的な型。`np.ndarray`の密行列か、疎行列かを実装前に確認する。
+`gaussianFullKernel`は疎行列として受け渡す。各行は焦点スタックの1画像の1画素に対応し、局所カーネルの範囲外は0である。ボケ画像生成では疎行列`A`の転置を用いた`I @ A.T`を使用し、カーネル全体を密行列へ展開しない。
+
+疎行列であることは確定事項とする。CSR・CSCなどの保存形式やライブラリの具体的なクラスは、疎行列か否かとは別の実装詳細として扱う。
 
 ---- [参考内容] ----
 
