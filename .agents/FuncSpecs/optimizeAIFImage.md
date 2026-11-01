@@ -1,60 +1,145 @@
-# 目的
-モジュール`depthFromDefocus.py`内に`optimizeAIFImage()`関数を作成する <br>
-以下にその関数とその関数内で使用する各関数の内容を記述する
-
-# 関数のツリー構造図
-() はその関数を定義しているモジュール名を示す
-```
-.
-└── myExtrinsicParameterCalibration (triangulate3DHPE)
-    ├── eightPointAlgorithm (eightPointAlgorithm)
-    ├── depthFromDefocus (depthFromDefocus)
-    │   ├── initAIFImage (depthFromDefocus)
-    │   └── alternatingMinimization (depthFromDefocus)
-    │       ├── optimizeDepthMap (depthFromDefocus)
-    │       ├── optimizeAIFImage (depthFromDefocus)
-    │       │   ├── makeGaussianBlurKernel (depthFromDefocus)
-    │       │   ├── calcLipschitz (depthFromDefocus)
-    │       │   └── FISTA (depthFromDefocus)
-    │       └── bFinishUpdate (depthFromDefocus)
-    └── recoverRealScaleTranslation (triangulate3DHPE)
-```
-<!-- 構造図一時保存用
-# myExtrinsicParameterCalibration (triangulate3DHPE)
-## eightPointAlgorithm (eightPointAlgorithm)
-## depthFromDefocus (depthFromDefocus)
-### initAIFImage (depthFromDefocus)
-### alternatingMinimization (depthFromDefocus)
-#### optimizeDepthMap (depthFromDefocus)
-#### optimizeAIFImage (depthFromDefocus)
-##### makeGaussianBlurKernel (depthFromDefocus)
-##### calcLipschitz (depthFromDefocus)
-##### FISTA (depthFromDefocus)
-#### bFinishUpdate (depthFromDefocus)
-## recoverRealScaleTranslation (triangulate3DHPE)
--->
-
 # optimizeAIFImage 関数
-現在のコードは`alternatingMinimization()`の接続用の仮置きであり、shape `(KHW, HW)`のNumPyゼロ配列と入力AIF画像のコピーを返す。以下のFISTAによる最適化と詳細な入力検証は未実装である。
 
-撮影した焦点スタック $J$ と深度マップから生成したガウスぼかしカーネル $A$ を用いて、AIF画像 $I$ を更新する。<br>
-AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高速な最小化を行う。<br>
-ステップサイズは $||IA^T-J||^2$ のリプシッツ定数の逆数となり、それを求めるために必要な $A^TA$ の最大固有値はべき乗法とレイリー商による近似で求める。<br>
-よって、ガウスぼかしカーネルの生成と焦点スタックの巨大な行列を作成し、リプシッツ定数を求めたのち、FISTAによる最適化を行う。
+深度マップから生成したGaussianカーネル行列と入力焦点スタックを使用し、FISTAによってAIF画像を更新する。カーネル行列と更新後のAIF画像を返す。
 
-## 入力・出力
-（*は関数の出力を示す）
-- 深度マップ $\R^{H \times W}$
-- 焦点スタック $K$ 枚
-    - 画像 $\R^{C \times H \times W}$
-    - 撮影時のパラメータ 
-- AIF画像 $\R^{C \times H \times W}$
-- ガウスぼかしカーネル行列* `gaussianFullKernel` $\R^{KHW \times HW}$
-- AIF画像* `AIFImage` $\R^{C \times H \times W}$
+配置ファイル名: `depthFromDefocus.py`
+使用言語: Python
 
-戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。`gaussianFullKernel`はshape `(KHW, HW)`、浮動小数点要素の`np.ndarray`として返す。局所カーネルの範囲外は0であり、その0も含めた全要素を保存する。
+## 実装段階
 
-カーネルは数学的には疎行列だが、保存形式は通常のNumPy配列とする。SciPyの疎行列専用型は使用しない。親関数はチャネルごとに`blurStack[c] = gaussianFullKernel @ I[c]`でボケ画像を生成する。
+現在のコードは接続用の仮置きであり、shape `(KHW, HW)`のNumPyゼロ配列と、入力AIF画像のコピーだけを返す。以下のカーネル生成、リプシッツ定数計算、FISTA、詳細な入力検証は未実装である。
+
+## 使用外部ライブラリ・モジュール
+
+- NumPy: 画像、深度、カーネル行列および内部行列の表現に使用する。
+  - 呼び出し方: `import numpy as np`
+- カーネルは0を含む全要素を通常のNumPy配列で保持する。SciPyの疎行列専用型は使用しない。
+
+## 使用独自クラス
+
+- クラス名: `FocalStack`
+- 仕様書: `myUniqueClass.md`
+- 用途: 焦点スタック画像、連結済み行列`allImg`、撮影時の光学パラメータを保持する。
+
+## 引数
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|depthMap|np.ndarray|(H, W)|float|直前の深度更新で得た深度マップ|
+|focalStack|FocalStack|-|-|K枚の画像と撮影時の光学パラメータを保持する焦点スタック|
+|AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
+
+Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の高さ・幅とする。公開入出力の画像は`(C, H, W)`、焦点スタック画像は`(K, C, H, W)`を維持する。
+
+## ハイパーパラメータ
+
+記述箇所: `depthFromDefocus.py`のモジュール定数。公開関数の引数には追加しない。
+
+|パラメータ名|型|デフォルト値|説明|
+|---|---|---|---|
+|最大カーネルサイズ|未確定|未確定|局所Gaussianカーネルの範囲。対応する定数名・値は未記載|
+|べき乗法の反復回数|int|100|`POWER_ITERATION_TIMES`。リプシッツ定数の近似に使用する|
+|FISTAの初期反復回数|int|200|`FISTA_INITIAL_ITERATION_TIMES`。旧記述の初期反復回数T0に対応する|
+|FISTAの反復回数増加倍率|float|1.05|`FISTA_ITERATION_MAGNIFICATION`。旧記述の倍率alphaに対応する|
+
+既存コードに定義済みの値を記載している。交互最適化の周回数をどのように取得し、増加後の反復回数を整数化するかは未確定とする。
+
+## 戻り値
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|gaussianFullKernel|np.ndarray|(KHW, HW)|float|各画素の局所Gaussianカーネルをまとめた行列。範囲外の0も全て配列要素として保持する|
+|AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
+
+戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。連結済み焦点スタック行列Jは内部で使用するが、戻り値に含めない。
+
+カーネルは数学的には疎行列だが、保存形式は通常の`np.ndarray`とする。親関数では更新画像を`(C, HW)`へ変形し、チャネルごとに`blurStack[c] = gaussianFullKernel @ I[c]`でボケ画像を生成する。
+
+## 処理フロー
+
+1. `focalStack.img.shape`からK、C、H、Wを取得する。
+2. `makeGaussianBlurKernel()`へ深度マップ、焦点スタック、最大カーネルサイズを渡し、`gaussianFullKernel`を取得する。具体的な引数順序は未確定とする。
+3. `J = focalStack.allImg`を取得し、更新前の`AIFImage`を`reshape(C, H * W)`で内部行列Iへ変形する。
+4. `calcLipschitz()`へカーネル行列とべき乗法の反復条件を渡し、リプシッツ定数Lを取得する。具体的な引数順序は未確定とする。
+5. `FISTA()`を使用してAIF画像を更新する。引数順序、反復条件の受け渡し、戻り値の形式は未確定事項に従って実装前に確定する。
+6. `gaussianFullKernel`と、shape `(C, H, W)`の更新後の`AIFImage`をこの順で返す。
+
+内部行列はIが`(C, HW)`、Jが`(C, KHW)`、Aが`(KHW, HW)`である。FISTAの数式・手順、カーネル生成、固有値近似の詳細は親の処理フローへ展開しない。
+
+## 使用関数の呼び出し
+
+### makeGaussianBlurKernel()
+
+深度マップと撮影条件から各画像・各画素に対応するGaussianカーネル行列を作成する。
+
+記述ファイル名: `depthFromDefocus.py`
+専用仕様書: 未作成。既存の詳細は下部の参考内容に保存する。
+
+#### 入力
+
+|入力項目|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|深度マップ|np.ndarray|(H, W)|float|入力のdepthMap|
+|焦点スタック|FocalStack|-|-|画像と光学パラメータ|
+|最大カーネルサイズ|未確定|-|-|局所カーネルの範囲|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|gaussianFullKernel|np.ndarray|(KHW, HW)|float|公開戻り値へ渡すカーネル行列|
+
+呼び出しコード: 引数順序とパラメータの正式名が未確定のため、未記入とする。
+
+### calcLipschitz()
+
+カーネル行列を使用し、FISTAのステップサイズに必要なリプシッツ定数を求める。
+
+記述ファイル名: `depthFromDefocus.py`
+専用仕様書: 未作成。既存の詳細は下部の参考内容に保存する。
+
+#### 入力
+
+|入力項目|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|カーネル行列|np.ndarray|(KHW, HW)|float|gaussianFullKernel|
+|べき乗法の反復回数|int|-|-|既存記述のpowerIterationTimes|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|L|未確定|-|-|リプシッツ定数。具体的なスカラー型は未記載|
+
+呼び出しコード: 引数順序と返却型が未確定のため、未記入とする。
+
+### FISTA()
+
+カーネル行列、現在のAIF画像、入力焦点スタックを使用してAIF画像を更新する。
+
+記述ファイル名: `depthFromDefocus.py`
+専用仕様書: 未作成。既存の数式は下部の参考内容に保存する。
+
+#### 入力
+
+|入力項目|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|焦点スタック内部行列J|np.ndarray|(C, KHW)|float|focalStack.allImg|
+|AIF内部行列I|np.ndarray|(C, HW)|float|更新前のAIF画像を平坦化したもの|
+|カーネル行列A|np.ndarray|(KHW, HW)|float|gaussianFullKernel|
+|反復条件|未確定|-|-|初期反復回数・増加倍率など。具体的な渡し方は未確定|
+
+#### 出力
+
+|出力項目|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|更新されたAIF|未確定|未確定|float|FISTAの直接の戻り値が内部行列か画像配列かを含めて未確定|
+
+呼び出しコード: 引数順序、Lの受け渡し方法、戻り値の形式が未確定のため、未記入とする。
+
+## 呼び出し元での使用例
+
+`alternatingMinimization()`から次のように呼び出す。
 
 ```python
 gaussianFullKernel, AIFImage = optimizeAIFImage(
@@ -62,52 +147,70 @@ gaussianFullKernel, AIFImage = optimizeAIFImage(
 )
 ```
 
-$W,H$ はそれぞれ使用画像の幅と高さ（入力画像は同じ画像サイズ）であり、 $C$ はチャネル数である（RGB画像なら、3チャネル）。そして、 $K$ は焦点スタックに含まれる画像の枚数を示している
+## 前提条件・例外
 
-## 使用するハイパーパラメータ（モジュール内で定義するパラメータ）
-- 最大カーネルサイズ
-- べき乗法の反復回数
-- FISTAの初期反復回数
-- FISTAの反復回数増加倍率
+- 入力画像・深度・カーネルのshapeは上記の引数・戻り値と一致する。
+- 焦点スタックは`FocalStack`であり、画像と光学パラメータの条件は`myUniqueClass.md`を参照する。
+- 本実装時の個別の型・shape・値域チェックと例外メッセージは未確定とする。型・Noneは`TypeError`、shape・数値条件は`ValueError`で日本語メッセージを設定するという共通規則を適用する。
+- 仮置きには詳細な入力検証を追加しない。最適化の出力をクリッピングするなど、未記載の処理は追加しない。
 
-## 処理フロー
-- ガウスぼかしカーネルの作成
-    - 関数名: makeGaussianBlurKernel
-    - 入力・出力
-        - 深度マップ `depthMap`
-        - 焦点スタック `focalStacks`
-            - 撮影した各画像 `focalStacks[].img`
-            - 撮影時のカメラのパラメータ `focalStacks[].params`
-        - 最大カーネルサイズ `maxKernelSize`
-        - ガウスぼかしカーネル* `A`
-            - 焦点スタックの各画像のガウスぼかしカーネルを配列に収めた巨大な疎行列
-            - $A\in \R^{(K \cdot WH) \times WH}$
-- 焦点スタック行列 `J` の作成
-    - `(C, WH)`の`focalStacks.img[i]`を取得し、`J`の画素方向へ追加する
-        - 最終的に $J \in \R^{C \times KWH}$ の形となる
-- リプシッツ定数を求める
-    - 関数名: calcLipschitz
-    - 入力・出力
-        - ガウスぼかしカーネル `A`
-        - べき乗法の反復回数 `powerIterationTimes`
-        - リプシッツ定数 `L`*
-- FISTAによる最適化
-    - 関数名: FISTA
-    - 入力・出力
-        - 焦点スタックベクトル `J`
-        - 更新前AIF画像ベクトル `I`
-        - ガウスぼかしカーネル `A`
-        - FISTAのパラメータ
-            - FISTAの初期反復回数 `FISTAIterationTimes`
-            - FISTAの反復回数増加倍率 `FISTAiterationMagnifications`
-- Gaussianカーネル行列`gaussianFullKernel`と、最適化した`AIFImage`をこの順で返す
-        
+## テスト方法
 
-## makeGaussianBlurKernel関数
+### 配置・共通規則
+
+- 本関数の専用テストは`src/other/test/optimizeAIFImageTest.py`へ配置する。本実装時に作成し、実関数へ入力を直接渡す。
+- テスト用モック・仮置きの差し替えは行わない。
+- 各ケースの概要・入力・実行コード・期待条件・期待出力・実際の出力・比較結果・合否を日本語で表示する。
+- 単純な既知計算に使用する行列は行数・列数ともに4以下とする。数値比較は共通規則の`rtol=0.0`、`atol=1e-4`を使用する。
+
+### 仮置き段階の確認
+
+- 現在は`alternatingMinimizationTest.py`で本関数へ直接入力し、カーネルが`np.ndarray`、shape `(KHW, HW)`、全要素0であることと、AIF画像の値・shape・返却順序を確認する。
+- 仮置きの合格をFISTA・カーネル生成・リプシッツ定数の計算精度の合格とはみなさない。
+
+### 本実装後の正常系・統合テスト
+
+- 戻り値の個数・順序、型・shape、親への接続を検証する。
+- 最適化は不変条件で確認し、既知計算は各補助関数の専用テストで検証する。
+- 親関数と`calcMSE()`の入力条件を満たす画像値・カーネル値・有限性を確認するため、条件と具体的なテスト入力を実装前に確定する。
+
+### 異常系テスト
+
+- None、不適切型の代表1種、shape・値域・要素数などの条件違反を共通規則に従って検証する。
+- 数値境界と日本語例外メッセージの未確定部分は、確認後に具体化する。
+
+### 処理フロー目視チェックリスト
+
+- [ ] 焦点スタックの画像サイズを取得してからカーネル生成を呼び出している。
+- [ ] 連結済みのallImgをJへ取得し、AIF画像を内部行列Iへ変形している。
+- [ ] カーネル生成の完了後にcalcLipschitz()を呼び出している。
+- [ ] FISTA()を使用して画像を更新している。
+- [ ] カーネル行列と更新後の画像を公開仕様の順に返している。
+
+## 未確定事項・旧記述との不整合
+
+- 最大カーネルサイズの型・値・定数名、および補助関数の正式な引数名・順序。
+- FISTAへLを渡す方法、FISTAの返却形式、交互最適化の周回数の取得方法、反復回数増加と整数化の扱い。
+- 旧記述の`makeGaussianBlurKernel()`にはAのshapeが`(K, W, H)`となる箇所がある。確定済みの公開戻り値`(KHW, HW)`と整合するよう、専用仕様の作成時に整理する。
+- 旧記述の`calcLipschitz()`では矩形のAに対する反復式・最大固有値の説明と、後述の理論に相違がある。正式な反復式とLの算出式は確認して確定する。
+- 旧理論ではデータ項の最小化に加えてL1項`g(x)`も記載されている。目的関数、係数、非負条件・255上限の実現方法を確認し、形式整理だけでアルゴリズムを決定しない。
+- 本実装に必要な入力検証・例外・不変条件と具体的なテスト入力。
+
+## 参照先
+
+- [alternatingMinimization.md](alternatingMinimization.md): 公開呼び出しと戻り値の使用方法。
+- [myUniqueClass.md](myUniqueClass.md): FocalStack。
+- [functionTree.md](functionTree.md): 全体の関数構成。
+
+## 参考内容（旧記述）
+
+以下は既存ファイルの補助関数の詳細・入力メモ・理論を保存したものであり、確定済みの公開入出力に優先しない。数式や未確定事項を独断で修正しないため残している。補助関数の詳細仕様の分離・確定は次の作業で行う。
+
+### makeGaussianBlurKernel関数
 推定した深度マップから焦点スタックの各画像に対応する巨大な疎行列 `A` を計算する。<br>
 `A` とはAIF画像にかける各ガウスぼかしカーネルで、対応する焦点スタックの画像のぼかしカーネルをまとめた配列である。1チャネルについて $J_{k,c} \in \R^{mn}, I_c \in \R^{mn}$ のようにベクトルとするとき、$A_k \in \R^{mn \times mn}$ の巨大な行列であり、焦点スタックの1画像の1画素に対応するぼかしカーネルは`A`の1行分となる。全チャネルは`(C, mn)`のチャネル優先行列として保持し、$J_k=IA_k^T$でぼかし画像を生成する。ぼかしカーネルのサイズよりも外側の部分は全て0であるため`A`は疎行列となる
 
-### 入力・出力
+#### 入力・出力
 （*は関数の出力を示す）
 - 深度マップ `depthMap`
     - 画像サイズ `[W, H]` と等しいサイズ
@@ -116,9 +219,9 @@ $W,H$ はそれぞれ使用画像の幅と高さ（入力画像は同じ画像�
 - 最大カーネルサイズ `maxKernelSize`
 - ガウスぼかしカーネル* `A`
     - 焦点スタックの各画像のガウスぼかしカーネルを配列に収めた $K$ 個の巨大な疎行列の配列
-        - $A \in \R^{K \times W \times H}$ 
+        - $A \in \R^{K \times W \times H}$
 
-### 処理フロー
+#### 処理フロー
 - カーネルの半径を計算 `r = maxKernelSize/2`
 - 焦点スタックの画像ごとにループ `J[i]`
     - 各画素ごとにループ `[x,y]`
@@ -126,23 +229,23 @@ $W,H$ はそれぞれ使用画像の幅と高さ（入力画像は同じ画像�
         - ガウスぼかしカーネルを計算 `blurKernel = GaussianPSF(depthMap[y][x])`
         - ガウスぼかしカーネルを正規化 `blurKernel = blurKernel/sum(blurKernel)`
         - 0で初期化した巨大な行ベクトル `ARow` $(\R^{width\cdot height})$ を作成
-        - `rx, ry` で $[-r,r]$ の範囲で2重ループ 
+        - `rx, ry` で $[-r,r]$ の範囲で2重ループ
             - `ARow[(y+ry)*W+(x+rx)] = blurKernel[ry][rx]` と更新する
         - `A` の新たな行として追加
 - 全ループ終了後、`A` を返す
 
-## calcLipschitz関数
+### calcLipschitz関数
 FISTAのステップサイズを求めるためのリプシッツ定数を求める関数。<br>
 リプシッツ定数にはガウスぼかしカーネルの行列 `A` の最大固有値が式に含まれる。そのため、まずはべき乗法を用いて、全要素を1としたベクトルを正規化した `v` を `A` の最大固有値に対応する固有ベクトルに近似していく。そして、近似したベクトルを用いて、レイリー商から最大固有値を求める。<br>
 最後に、求めた固有値を用いて、リプシッツ定数を求めていく。<br>
 
-### 入力・出力
+#### 入力・出力
 （*は関数の出力を示す）
 - ガウスぼかしカーネル行列 `A`
 - べき乗法の反復回数 `powerIterationTimes`
 - リプシッツ定数 `L`*
 
-### 処理フロー
+#### 処理フロー
 - 画素数を取得する（行列 `A` の１行のサイズ $mn$ ）
 - 近似を行うベクトルを初期化する
     - 全ての要素を1とする $\R^{mn}$ のベクトル `v` を定義する
@@ -150,8 +253,8 @@ FISTAのステップサイズを求めるためのリプシッツ定数を求め
 - `powerIterationTimes` 回 `A` を適応する `v = A @ v`
 - レイリー商に基づいて最大固有値を求める `maxEigenvalue = v.T @ A.T @ A @ v`
 
-# 入力
-- 焦点スタック $J_k$ 
+### 入力
+- 焦点スタック $J_k$
     - 異なる焦点距離で撮影した各画像
         - 撮影した画像の枚数を $K$ とする
     - 画像サイズを $m\times n$ とすると、各画像は $C \times m \times n$ のチャネル優先配列
@@ -162,29 +265,29 @@ FISTAのステップサイズを求めるためのリプシッツ定数を求め
 - 初期AIF画像 $I_{init}$
     - 全ての画素でピントが合っている (AIF) 画像の初期値
     - 画像サイズを $m \times n$ とすると、$C \times m \times n$ のチャネル優先配列
-- 想定される深度範囲 $near, far$ 
+- 想定される深度範囲 $near, far$
 - グリッドサーチでのパラメータ
     - 深度サンプリング数 $n$
 - 黄金分割探索でのパラメータ
     - 最大反復回数
     - 許容誤差
 - FISTAのパラメータ
-    - 初期反復回数 $ T_0 $ 
+    - 初期反復回数 $ T_0 $
     - 反復回数増加倍率 $\alpha$
 
 
 
-# 理論
+### 理論
 - 深度マップが固定された時
 - べき乗法により $A$ の最大固有値を近似する
     - $v^{(k)}=A^TAv^{(k−1)} $
     - $λ_{max}≈\frac{(v^{(k)})^Tv^{(k)}}{(v^{(k)})^Tv^{(k−1)}}$
 - $ y_1 = x_0 = I_{init}, t_1 = 1$ として初期化
-- 以下の操作を繰り返す $(k\ge 1)$ 
+- 以下の操作を繰り返す $(k\ge 1)$
     - $x_k = p_L(y_k)$ を計算
         - $p_L(y) = \text{argmin}_x \left\{ g(x) + \frac{L}{2} \left\| x - \left( y - \frac{1}{L} \nabla f(y) \right) \right\|^2 \right\}$
             - $f(y) = ||yA^T-J||^2$
-            - $g(x) = |x|_1$ 
+            - $g(x) = |x|_1$
     - $t_{k+1}=\frac{1+\sqrt{1+4t_k^2}}{2}$ により加速係数を計算
     - $y_{k+1}​=x_k​+\left( \frac{t_k​−1}{t_{k+1}​}​\right)(x_k​−x_{k−1}​)$ により次の補助点を計算
     - 反復回数は $\alpha^i T_0 $ 回行う
