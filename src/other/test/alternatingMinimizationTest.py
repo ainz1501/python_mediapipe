@@ -32,7 +32,7 @@ if __name__ == "__main__":
             return tuple(describe(item) for item in value)
         return value
 
-    def run(category, name, function, inputs, expected):
+    def run(category, name, function, inputs, expected, intermediateExpected=None):
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
@@ -41,6 +41,8 @@ if __name__ == "__main__":
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
         print(f"期待出力: {pformat(expected, sort_dicts=False)}")
+        if intermediateExpected is not None:
+            print(f"中間値の期待出力: {pformat(intermediateExpected, sort_dicts=False)}")
         original = {key: describe(value) for key, value in inputs.items()}
         try:
             if isinstance(expected, str):
@@ -49,7 +51,55 @@ if __name__ == "__main__":
                 except (TypeError, ValueError) as error:
                     actual = f"{type(error).__name__}: {error}"
             else:
-                actual = function(**inputs)
+                observed = []
+                kernelBefore = []
+
+                def observe(frame, event, argument):
+                    # 読み取り専用の観測。モック置換、ローカル変数への代入、戻り値の変更はしない。
+                    if frame.f_back is None or frame.f_back.f_code is not alternatingMinimization.__code__:
+                        return None
+                    if frame.f_code is optimizeAIFImage.__code__ and event == "return":
+                        kernelBefore.append((argument[0].copy(), argument[1].copy()))
+                    if frame.f_code is calcMSE.__code__ and event == "call":
+                        values = frame.f_back.f_locals
+                        # 完成したblurStackがMSEへ渡る時点で、配列をコピーして記録する。
+                        record = {key: values[key].copy() for key in ("I", "A", "blurStack", "J", "AIFImage")}
+                        record["Iのチャネルshape"] = [row.shape for row in values["I"]]
+                        record["blurStackのチャネルshape"] = [row.shape for row in values["blurStack"]]
+                        assert frame.f_locals["blurStack"] is values["blurStack"]
+                        assert frame.f_locals["allImg"] is values["J"]
+                        np.testing.assert_array_equal(values["A"], kernelBefore[-1][0])
+                        np.testing.assert_array_equal(values["AIFImage"], kernelBefore[-1][1])
+                        observed.append(record)
+                    return observe
+
+                previousTrace = sys.gettrace()
+                try:
+                    if intermediateExpected is not None:
+                        sys.settrace(observe)
+                    actual = function(**inputs)
+                finally:
+                    if intermediateExpected is not None:
+                        sys.settrace(previousTrace)
+                if intermediateExpected is not None:
+                    assert len(observed) == 1
+                    middle = observed[0]
+                    for key in ("I", "A", "blurStack", "J"):
+                        assert isinstance(middle[key], np.ndarray)
+                        assert np.issubdtype(middle[key].dtype, np.floating)
+                    shown = {key: describe(value) for key, value in middle.items()}
+                    print(f"中間値の実際の出力: {pformat(shown, sort_dicts=False)}")
+                    for key, value in middle.items():
+                        if isinstance(value, np.ndarray):
+                            expectedValue = intermediateExpected[key]
+                            assert shown[key]["型"] == expectedValue["型"]
+                            assert value.shape == expectedValue["shape"]
+                            assert str(value.dtype) == expectedValue["要素型"]
+                            difference = np.abs(value - np.asarray(expectedValue["値"]))
+                            print(f"中間値{key}の絶対誤差: {difference.tolist()}、許容誤差: 0.0001")
+                            np.testing.assert_allclose(value, expectedValue["値"], rtol=0.0, atol=1e-4)
+                        else:
+                            np.testing.assert_equal(shown[key], intermediateExpected[key])
                 # 本実装の数値精度ではなく、実際の仮置きとの型・値の契約を確認する。
                 if function is calcMSE:
                     assert type(actual) is float
@@ -95,6 +145,37 @@ if __name__ == "__main__":
     single = initial.astype(np.float32)
     run("個別テスト", "単精度のAIF入力", alternatingMinimization,
         {"initialAIFImage": single, "focalStack": stack}, (describe(depth), describe(single)))
+
+    # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
+    # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
+    middleExpected = {
+        "I": describe(np.array([[9., 10.], [11., 12.]])),
+        "A": describe(np.zeros((4, 2))),
+        "blurStack": describe(np.zeros((2, 4))),
+        "J": describe(np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]])),
+        "AIFImage": describe(initial),
+        "Iのチャネルshape": [(2,), (2,)],
+        "blurStackのチャネルshape": [(4,), (4,)],
+    }
+    run("個別テスト", "チャネル別ボケ生成の内部shape・値・MSEへの接続", alternatingMinimization,
+        {"initialAIFImage": initial, "focalStack": stack},
+        (describe(depth), describe(initial)), middleExpected)
+
+    # 個別テスト8: 高さ・幅の両方が2の画像で、チャネル別の行優先の平坦化を確認する。
+    squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
+    squareStack = makeStack(np.array([[[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]]))
+    squareExpected = {
+        "I": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
+        "A": describe(np.zeros((4, 4))),
+        "blurStack": describe(np.zeros((2, 4))),
+        "J": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
+        "AIFImage": describe(squareInitial),
+        "Iのチャネルshape": [(4,), (4,)],
+        "blurStackのチャネルshape": [(4,), (4,)],
+    }
+    run("個別テスト", "2×2画像のチャネル別平坦化順序", alternatingMinimization,
+        {"initialAIFImage": squareInitial, "focalStack": squareStack},
+        (describe(np.zeros((2, 2))), describe(squareInitial)), squareExpected)
 
     # 統合テスト1: ラベル決定・交互反復の実関数を通し、2枚目の画像を選ぶ既知結果を確認する。
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])

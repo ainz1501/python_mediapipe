@@ -555,10 +555,13 @@ def alternatingMinimization(
         depthMap = optimizeDepthMap(AIFImage, focalStack)
         # 処理フロー 5: カーネル行列、更新後AIF画像の順に受け取る。
         gaussianFullKernel, AIFImage = optimizeAIFImage(depthMap, focalStack, AIFImage)
-        # 処理フロー 6: AIF画像を平坦化し、NumPyカーネル行列の転置との積でボケ画像を生成する。
+        # 処理フロー 6-1: AIF画像を平坦化し、元の向きのカーネルとblurStackを用意する。
         I = AIFImage.reshape(channelCount, imageHeight * imageWidth)
         A = gaussianFullKernel
-        blurStack = I @ A.T
+        blurStack = np.empty((channelCount, imageCount * imageHeight * imageWidth), dtype=float)
+        # 処理フロー 6-2: 各チャネルのA @ I[c]を対応するblurStack[c]へ格納する。
+        for c in range(channelCount):
+            blurStack[c] = A @ I[c]
         # 処理フロー 7: calcMSE()の戻り値がGOAL_MSE以下なら反復を終了する。
         MSE = calcMSE(blurStack, J)
         if MSE <= GOAL_MSE:
