@@ -54,7 +54,7 @@ AIF画像の最適化にはFISTAによる $||IA^T-J||^2$ の巨大行列の高�
 
 戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。焦点スタックの連結行列`J`は内部で使用するが、戻り値には含めない。`gaussianFullKernel`はshape `(KHW, HW)`、浮動小数点要素の`np.ndarray`として返す。局所カーネルの範囲外は0であり、その0も含めた全要素を保存する。
 
-カーネルは数学的には疎行列だが、保存形式は通常のNumPy配列とする。SciPyの疎行列専用型は使用しない。親関数は`I @ gaussianFullKernel.T`でボケ画像を生成する。
+カーネルは数学的には疎行列だが、保存形式は通常のNumPy配列とする。SciPyの疎行列専用型は使用しない。親関数はチャネルごとに`blurStack[c] = gaussianFullKernel @ I[c]`でボケ画像を生成する。
 
 ```python
 gaussianFullKernel, AIFImage = optimizeAIFImage(
