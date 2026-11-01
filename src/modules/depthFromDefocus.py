@@ -477,15 +477,20 @@ def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray
     return np.zeros(focalStack.img.shape[2:], dtype=float)
 
 
-def optimizeAIFImage(
-    depthMap: np.ndarray,
-    focalStack: FocalStack,
-    AIFImage: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """仮置き: 0も全て保持するNumPyカーネルと更新前AIF画像のコピーを返す。"""
+def makeGaussianFullKernel(depthMap: np.ndarray, focalStack: FocalStack) -> np.ndarray:
+    """仮置き: 0も全て保持するNumPyカーネル行列を返す。"""
     imageCount, _, imageHeight, imageWidth = focalStack.img.shape
     pixelCount = imageHeight * imageWidth
-    return np.zeros((imageCount * pixelCount, pixelCount), dtype=float), AIFImage.copy()
+    return np.zeros((imageCount * pixelCount, pixelCount), dtype=float)
+
+
+def optimizeAIFImage(
+    gaussianFullKernel: np.ndarray,
+    focalStack: FocalStack,
+    AIFImage: np.ndarray,
+) -> np.ndarray:
+    """仮置き: 更新前AIF画像のコピーだけを返す。"""
+    return AIFImage.copy()
 
 
 def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
@@ -549,24 +554,26 @@ def alternatingMinimization(
     imageCount, channelCount, imageHeight, imageWidth = focalStack.img.shape
     # 処理フロー 2: Jにshape (C, KHW)の焦点スタック連結行列を代入する。
     J = focalStack.allImg
-    # 処理フロー 3: 処理フロー4から7を最大EPOCH回繰り返す。
+    # 処理フロー 3: 処理フロー4から8を最大EPOCH回繰り返す。
     for _ in range(EPOCH):
         # 処理フロー 4: optimizeDepthMap()から更新した深度マップを取得する。
         depthMap = optimizeDepthMap(AIFImage, focalStack)
-        # 処理フロー 5: カーネル行列、更新後AIF画像の順に受け取る。
-        gaussianFullKernel, AIFImage = optimizeAIFImage(depthMap, focalStack, AIFImage)
-        # 処理フロー 6-1: AIF画像を平坦化し、元の向きのカーネルとblurStackを用意する。
+        # 処理フロー 5: makeGaussianFullKernel()を呼び出し、カーネル行列を取得する。
+        gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
+        # 処理フロー 6: optimizeAIFImage()を呼び出し、更新後AIF画像を受け取る。
+        AIFImage = optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage)
+        # 処理フロー 7-1: AIF画像を平坦化し、元の向きのカーネルとblurStackを用意する。
         I = AIFImage.reshape(channelCount, imageHeight * imageWidth)
         A = gaussianFullKernel
         blurStack = np.empty((channelCount, imageCount * imageHeight * imageWidth), dtype=float)
-        # 処理フロー 6-2: 各チャネルのA @ I[c]を対応するblurStack[c]へ格納する。
+        # 処理フロー 7-2: 各チャネルのA @ I[c]を対応するblurStack[c]へ格納する。
         for c in range(channelCount):
             blurStack[c] = A @ I[c]
-        # 処理フロー 7: calcMSE()の戻り値がGOAL_MSE以下なら反復を終了する。
+        # 処理フロー 8: calcMSE()の戻り値がGOAL_MSE以下なら反復を終了する。
         MSE = calcMSE(blurStack, J)
         if MSE <= GOAL_MSE:
             break
-    # 処理フロー 8: 最後に取得した深度マップとAIF画像をこの順で返す。
+    # 処理フロー 9: 最後に取得した深度マップとAIF画像をこの順で返す。
     return depthMap, AIFImage
 
 

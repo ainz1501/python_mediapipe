@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.modules.depthFromDefocus import (
     FocalStack, alternatingMinimization, calcMSE, depthFromDefocus,
-    optimizeAIFImage, optimizeDepthMap,
+    makeGaussianFullKernel, optimizeAIFImage, optimizeDepthMap,
 )
 
 
@@ -53,13 +53,19 @@ if __name__ == "__main__":
             else:
                 observed = []
                 kernelBefore = []
+                imageBefore = []
 
                 def observe(frame, event, argument):
                     # 読み取り専用の観測。モック置換、ローカル変数への代入、戻り値の変更はしない。
                     if frame.f_back is None or frame.f_back.f_code is not alternatingMinimization.__code__:
                         return None
+                    if frame.f_code is makeGaussianFullKernel.__code__ and event == "return":
+                        kernelBefore.append(argument.copy())
+                    if frame.f_code is optimizeAIFImage.__code__ and event == "call":
+                        assert frame.f_locals["gaussianFullKernel"] is frame.f_back.f_locals["gaussianFullKernel"]
+                        np.testing.assert_array_equal(frame.f_locals["gaussianFullKernel"], kernelBefore[-1])
                     if frame.f_code is optimizeAIFImage.__code__ and event == "return":
-                        kernelBefore.append((argument[0].copy(), argument[1].copy()))
+                        imageBefore.append(argument.copy())
                     if frame.f_code is calcMSE.__code__ and event == "call":
                         values = frame.f_back.f_locals
                         # 完成したblurStackがMSEへ渡る時点で、配列をコピーして記録する。
@@ -68,8 +74,9 @@ if __name__ == "__main__":
                         record["blurStackのチャネルshape"] = [row.shape for row in values["blurStack"]]
                         assert frame.f_locals["blurStack"] is values["blurStack"]
                         assert frame.f_locals["allImg"] is values["J"]
-                        np.testing.assert_array_equal(values["A"], kernelBefore[-1][0])
-                        np.testing.assert_array_equal(values["AIFImage"], kernelBefore[-1][1])
+                        np.testing.assert_array_equal(values["A"], kernelBefore[-1])
+                        assert values["A"] is values["gaussianFullKernel"]
+                        np.testing.assert_array_equal(values["AIFImage"], imageBefore[-1])
                         observed.append(record)
                     return observe
 
@@ -120,12 +127,11 @@ if __name__ == "__main__":
     run("個別テスト", "深度更新の仮置き契約", optimizeDepthMap,
         {"AIFImage": initial, "focalStack": stack}, describe(depth))
 
-    # 個別テスト2: 0を全要素として持つNumPyカーネルと元のAIF値の返却順を確認する。
-    run("個別テスト", "NumPyカーネルの全要素とAIFの戻り値順序", optimizeAIFImage,
-        {"depthMap": depth, "focalStack": stack, "AIFImage": initial},
-        ({"型": "ndarray", "shape": (4, 2), "要素型": "float64",
-          "値": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]},
-         describe(initial)))
+    # 個別テスト2: 生成関数へ深度と焦点スタックを直接渡し、ゼロ行列を確認する。
+    run("個別テスト", "NumPyカーネル生成の仮置き契約", makeGaussianFullKernel,
+        {"depthMap": depth, "focalStack": stack},
+        {"型": "ndarray", "shape": (4, 2), "要素型": "float64",
+         "値": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]})
 
     # 個別テスト3: calcMSEは未実装であり、入力が違っても仮置きのfloat値だけを検証する。
     run("個別テスト", "MSEの仮置き契約（計算精度の検証ではない）", calcMSE,
@@ -176,6 +182,11 @@ if __name__ == "__main__":
     run("個別テスト", "2×2画像のチャネル別平坦化順序", alternatingMinimization,
         {"initialAIFImage": squareInitial, "focalStack": squareStack},
         (describe(np.zeros((2, 2))), describe(squareInitial)), squareExpected)
+
+    # 個別テスト9: 既知の非ゼロ行列を直接渡し、画像1つの返却と入力保持を確認する。
+    run("個別テスト", "AIF更新の単一戻り値契約", optimizeAIFImage,
+        {"gaussianFullKernel": np.array([[1., 0.], [0., 1.], [0.5, 0.5], [0.25, 0.75]]),
+         "focalStack": stack, "AIFImage": initial}, describe(initial))
 
     # 統合テスト1: ラベル決定・交互反復の実関数を通し、2枚目の画像を選ぶ既知結果を確認する。
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])
