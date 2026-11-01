@@ -34,6 +34,7 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │   ├── gridSearch() [未作成]
 │       │   │   └── GaussianPSF() [未作成・再掲]
 │       │   └── goldenSectionSearch() [未作成]
+│       ├── makeGaussianFullKernel() [未作成]
 │       ├── optimizeAIFImage() [仮置き]
 │       │   ├── makeGaussianBlurKernel() [未作成]
 │       │   │   ├── calcBlurRadius() [未作成]
@@ -76,6 +77,7 @@ FocalStack [クラス]
 |determineLabelsByAlphaExpansion()|depthFromDefocus.py|[determineLabelsByAlphaExpansion.md](determineLabelsByAlphaExpansion.md)|
 |calcTotalCost()|depthFromDefocus.py|[calcTotalCost.md](calcTotalCost.md)|
 |alternatingMinimization()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
+|makeGaussianFullKernel()|未確定|[alternatingMinimization.md](alternatingMinimization.md)（呼び出しのみ。専用仕様書は未作成）|
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()、gridSearch()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
