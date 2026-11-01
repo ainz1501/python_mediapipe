@@ -36,7 +36,7 @@
 3. 処理フロー4から8を最大`epoch`回繰り返す。
 4. `optimizeDepthMap(AIFImage, focalStack)`を呼び出し、`depthMap`を取得する。
 5. `makeGaussianFullKernel(depthMap, focalStack)`を呼び出し、`gaussianFullKernel`を取得する。
-6. `optimizeAIFImage(depthMap, focalStack, AIFImage)`を呼び出し、`gaussianFullKernel`、更新後の`AIFImage`の順に受け取る。
+6. `optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage)`を呼び出し、更新後の`AIFImage`を受け取る。
 7. 更新後の`AIFImage`を`reshape(C, H * W)`で内部行列`I`へ変形し、`A = gaussianFullKernel`とする。shape `(C, KHW)`の`blurStack`を作成し、各チャネル`c`について`blurStack[c] = A @ I[c]`を計算する。
 8. `calcMSE(blurStack, J)`を呼び出して`MSE`を取得し、`MSE <= goalMSE`の場合は繰り返しを終了する。
 9. 終了条件を満たした場合または反復上限に達した場合に、最後に取得した`depthMap`と`AIFImage`をこの順に返す。
@@ -75,7 +75,7 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 
 ### `makeGaussianFullKernel`
 
-更新後の深度マップと焦点スタックからGaussianカーネル行列を取得する。詳細な計算方法は未確定であり、専用仕様書は未作成。
+更新した深度マップと焦点スタックから、各画素の局所Gaussianカーネルをまとめた行列を生成する。詳細な処理・条件は専用仕様書で別途定める（現在は未作成）。
 
 #### 入力
 
@@ -88,15 +88,17 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|gaussianFullKernel|np.ndarray|(KHW, HW)|float|ボケ生成に使用するGaussianカーネル行列。範囲外の0も全て配列要素として保持する|
+|gaussianFullKernel|np.ndarray|(KHW, HW)|float|各画素の局所Gaussianカーネルをまとめた行列。範囲外の0も全て配列要素として保持する|
 
 ```python
 gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
 ```
 
+戻り値はカーネル行列1つ。次の`optimizeAIFImage()`へ渡し、その後のボケ画像生成にも同じ行列を使用する。
+
 ### `optimizeAIFImage`
 
-更新した深度マップと焦点スタックを使用してAIF画像を更新し、ボケ生成に使用するGaussianカーネル行列も返す。詳細は`optimizeAIFImage.md`を参照する。
+生成済みのGaussianカーネル行列、焦点スタック、更新前のAIF画像を使用して、AIF画像を更新する。カーネル生成は本関数の呼び出し前に行い、戻り値には含めない。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `optimizeAIFImage.md`
@@ -105,7 +107,7 @@ gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|depthMap|np.ndarray|(H, W)|float|直前のoptimizeDepthMap()で得た深度マップ|
+|gaussianFullKernel|np.ndarray|(KHW, HW)|float|直前のmakeGaussianFullKernel()で生成したカーネル行列|
 |focalStack|FocalStack|-|-|入力画像と撮影時の光学パラメータを保持する焦点スタック|
 |AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
 
@@ -113,16 +115,15 @@ gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|gaussianFullKernel|np.ndarray|(KHW, HW)|float|各画素の局所Gaussianカーネルをまとめた数学的に疎な行列。範囲外の0も全て配列要素として保持する|
 |AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
 
 ```python
-gaussianFullKernel, AIFImage = optimizeAIFImage(
-    depthMap, focalStack, AIFImage
+AIFImage = optimizeAIFImage(
+    gaussianFullKernel, focalStack, AIFImage
 )
 ```
 
-戻り値はカーネル行列、AIF画像の2つとし、この順で受け取る。焦点スタックの連結行列`J`は戻り値へ含めず、既に取得した`focalStack.allImg`を使用する。
+戻り値は更新後のAIF画像1つ。`gaussianFullKernel`は`makeGaussianFullKernel()`から取得したものを引き続き使用する。焦点スタックの連結行列`J`は戻り値へ含めず、既に取得した`focalStack.allImg`を使用する。
 
 受け取り後のボケ画像生成は次のように行う。
 
@@ -167,6 +168,8 @@ MSE = calcMSE(blurStack, J)
 - 日本語の概要・入力全要素・実行コード・期待条件・期待出力・実際の出力・比較・合否と分類別集計を表示する。
 
 ### 段階的実装と検証範囲
+
+以下の仮置き・テストに関する記述は変更前の実装状況を示す。今回の呼び出し変更はPython本体・テストコードへ未反映であり、新しい契約の検証済みを意味しない。
 
 - 今回は本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装する。`optimizeDepthMap()`、`optimizeAIFImage()`、`calcMSE()`は最小限の仮置きとする。
 - 深度更新の仮置きはshape `(H, W)`のゼロ配列を返す。AIF更新の仮置きはshape `(KHW, HW)`のNumPyゼロ配列と入力AIF画像のコピーを返す。MSEの仮置きは入力によらずPython floatの0.0を返す。
@@ -274,19 +277,21 @@ expectedBlurStack = np.array([
 
 - [ ] 初期AIF画像と焦点スタックの連結行列を取得してから反復を開始している。
 - [ ] 深度更新の後にAIF更新を呼び出している。
-- [ ] 深度更新とAIF更新の間でmakeGaussianFullKernel()を呼び出し、gaussianFullKernelを受け取っている。
-- [ ] AIF更新の戻り値をカーネル行列、AIF画像の順に受け取っている。
+- [ ] 深度更新とAIF更新の間でmakeGaussianFullKernel()を呼び出し、カーネル行列を取得している。
+- [ ] optimizeAIFImage()へカーネル行列、焦点スタック、更新前AIF画像の順に渡し、更新後AIF画像1つを受け取っている。
+- [ ] ボケ画像生成ではmakeGaussianFullKernel()から取得したカーネル行列を使用している。
 - [ ] 更新後のAIF画像を内部行列Iへ変形した後、blurStackを作成している。
 - [ ] チャネルをfor文で取り出し、`A @ I[c]`を対応する`blurStack[c]`へ格納している。
 - [ ] ボケ画像生成の後でcalcMSE()を呼び出している。
 - [ ] MSEの閾値による終了と反復回数上限を確認している。
 - [ ] 最後の深度マップとAIF画像をこの順に返している。
 
-## 未確定事項
+## 関連仕様・実装への反映事項
 
-- 処理フロー5で取得した`gaussianFullKernel`と、既存の処理フロー6で`optimizeAIFImage()`から受け取る同名の戻り値との関係は未確定。現記述のままでは後者が前者を上書きする。`optimizeAIFImage()`の引数・戻り値の変更は今回の指示だけでは確定できないため、既存の呼び出しを維持して確認する。
-- `makeGaussianFullKernel()`と、`optimizeAIFImage.md`に記載された`makeGaussianBlurKernel()`との関係は未確定。同一関数として扱わない。
-- 今回追加した呼び出しは仕様のみの変更であり、Python本体とテストコードには未反映。既存の段階的実装・テストの記述は追加前の実装に対するものであり、新フローの検証済みを意味しない。
+- `optimizeAIFImage.md`には深度マップ入力・2戻り値・内部カーネル生成の旧契約が残っている。今回は本仕様書内の呼び出しを更新し、同ファイルの詳細仕様は変更しない。
+- `makeGaussianFullKernel()`の専用仕様と、旧`makeGaussianBlurKernel()`との関係は別途確定する。
+- 実装時はカーネルの型・shapeの検証対象を`makeGaussianFullKernel()`へ分離し、`optimizeAIFImage()`のテストはカーネルを入力して更新画像1つを検証する形へ変更する。具体的な既知カーネル値は専用仕様の確定後に定める。
+- 統合テストの読み取り専用観測は、`makeGaussianFullKernel()`の返却直後にカーネルを、`optimizeAIFImage()`の返却直後に更新画像を取得し、MSE計算に渡る内部行列との対応を検証する形へ変更する。
 
 ## カーネル行列の表現
 
