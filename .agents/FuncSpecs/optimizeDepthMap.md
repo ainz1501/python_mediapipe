@@ -30,7 +30,7 @@ Kは画像枚数、Cはチャネル数、H・Wは画像の高さ・幅を表す�
 
 ## ハイパーパラメータ
 
-記述箇所: `depthFromDefocus.py`のモジュール定数。公開関数の引数には追加しない。
+記述箇所: `depthFromDefocus.py`のモジュール定数と補助関数の末尾のデフォルト引数。本関数optimizeDepthMap()の公開2引数は変更しない。探索条件は親から補助関数へ引数として渡し、補助関数では省略時に下表の値を使用する。
 
 |パラメータ名|型|値|単位|説明|
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Kは画像枚数、Cはチャネル数、H・Wは画像の高さ・幅を表す�
 |maxIteretionLim|int|100|回|`GOLDEN_SECTION_MAX_ITERATION`。黄金分割探索の最大反復回数|
 |comvergenceTolerance|float|0.01|未確定|`GOLDEN_SECTION_TOLERANCE`。許容誤差の対象・単位は未確定|
 
-maxKernelSizeはユーザー指定値、それ以外の数値は既存コードの定数で確認できる値を記載した。`maxIteretionLim`と`comvergenceTolerance`は元の仕様書の綴りであり、補助関数の正式な引数名は未確定である。
+maxKernelSizeはユーザー指定値、それ以外の数値は既存コードの定数で確認できる値を記載した。`SamplingNum`、`maxIteretionLim`、`comvergenceTolerance`は元の仕様書の綴りを使用する。必須引数を先に並べ、探索条件を末尾へまとめて全てにデフォルト値を設定する。
 
 ## 戻り値
 
@@ -55,12 +55,12 @@ maxKernelSizeはユーザー指定値、それ以外の数値は既存コード�
 
 1. `focalStack.img.shape`からH、Wを取得し、shape `(H, W)`の`depthMap`を0で初期化する。
 2. for文で画像内の各画素位置`(y, x)`を取り出し、処理フロー3から5を行う。画素ごとの探索は並列化可能だが、並列実行を必須とはしない。
-3. `gridSearch()`を対象画素について呼び出し、最適な深度サンプルの前後にある深度`optNear`、`optFar`を取得する。画像の受け渡し方法は要確認事項に従う。
-4. `goldenSectionSearch()`へ`optNear`、`optFar`と画像情報を渡し、区間内でさらに細かく最適化した1画素の深度を取得する。画像の受け渡し方法は要確認事項に従う。
+3. `gridSearch()`へAIF画像全体、focalStack、画素座標y・x、末尾の探索条件を渡し、最適な深度サンプルの前後にある深度`optNear`、`optFar`を取得する。
+4. `goldenSectionSearch()`へoptNear・optFar、AIF画像全体、focalStack、画素座標y・x、末尾の反復条件を渡し、さらに細かく最適化した1画素の深度を取得する。
 5. 取得した深度を`depthMap[y, x]`へ格納する。
 6. 全画素の処理後、`depthMap`を返す。
 
-補助関数へ画素位置を渡す方法など、未確定の呼び出し契約は以下に示す。探索・カーネル生成・MSE計算の詳細は親フローへ展開しない。
+補助関数の引数順序・デフォルト値・呼び出しコードは以下に示す。画像を1画素だけに切り出さず、全体と対象座標を渡す。探索・カーネル生成・MSE計算の詳細は親フローへ展開しない。
 
 ## 使用関数の呼び出し
 
@@ -79,11 +79,21 @@ maxKernelSizeはユーザー指定値、それ以外の数値は既存コード�
 |---|---|---|---|---|
 |AIF画像|np.ndarray|(C, H, W)|float|AIFImage|
 |焦点スタック|FocalStack|-|-|focalStack。画像と撮影時の光学パラメータを取得する|
-|最大カーネルサイズ|int|-|-|maxKernelSize|
-|最小深度・最大深度|float|-|-|near、far。単位はm|
-|深度サンプル数|int|-|-|SamplingNum|
+|y|int|-|-|対象画素の行。0以上H未満|
+|x|int|-|-|対象画素の列。0以上W未満|
+|最大カーネルサイズ|int|-|-|maxKernelSize。デフォルト17|
+|最小深度・最大深度|float|-|-|near、far。単位はm。デフォルト0.1、10.0|
+|深度サンプル数|int|-|-|SamplingNum。デフォルト100|
 
-対象画素の指定方法は未確定のため、引数を推測で追加しない。
+定義時の引数順序とデフォルト値（仕様を示す例であり、実装ではない）:
+
+```python
+def gridSearch(
+    AIFImage, focalStack, y, x,
+    maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100,
+):
+    ...
+```
 
 #### 出力
 
@@ -92,11 +102,19 @@ maxKernelSizeはユーザー指定値、それ以外の数値は既存コード�
 |optNear|float|-|-|m|最適な深度サンプルの直前の候補深度|
 |optFar|float|-|-|m|最適な深度サンプルの直後の候補深度|
 
-呼び出しコード: 参考内容の入力順（AIF画像、焦点スタック、最大カーネルサイズ、near、far、サンプル数）を基本とする。ただし、ユーザーの処理フロー案では画像情報だけを渡しているため、渡す画像の範囲とハイパーパラメータの受け渡しを確認してから記入する。戻り値の型はfloatで確定。
+呼び出しコード:
+
+```python
+optNear, optFar = gridSearch(
+    AIFImage, focalStack, y, x,
+    maxKernelSize=17, near=NEAR_DEPTH, far=FAR_DEPTH,
+    SamplingNum=DEPTH_SAMPLING_NUM,
+)
+```
 
 ### goldenSectionSearch()
 
-グリッドサーチで取得した区間を黄金分割探索し、1画素の深度を求める。元の詳細見出しには`goldSectionSearch`の表記もあるが、親フローの名称に合わせる。公開名の正式な統一は実装前に確認する。
+グリッドサーチで取得した区間を黄金分割探索し、1画素の深度を求める。元の詳細見出しには`goldSectionSearch`の表記もあるが、本仕様の呼び出し名は親フローに合わせて`goldenSectionSearch()`とする。
 
 記述ファイル名: `depthFromDefocus.py`
 専用仕様書: 未作成。既存の詳細記述は下部の参考内容に保存する。
@@ -106,11 +124,22 @@ maxKernelSizeはユーザー指定値、それ以外の数値は既存コード�
 |入力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |探索区間の下限・上限|float|-|-|optNear、optFar。単位はm|
+|AIF画像|np.ndarray|(C, H, W)|float|AIFImage全体|
 |焦点スタック|FocalStack|-|-|focalStack|
-|最大反復回数|int|-|-|maxIteretionLim|
-|許容誤差|float|-|-|comvergenceTolerance|
+|y|int|-|-|対象画素の行。0以上H未満|
+|x|int|-|-|対象画素の列。0以上W未満|
+|最大反復回数|int|-|-|maxIteretionLim。デフォルト100|
+|許容誤差|float|-|-|comvergenceTolerance。デフォルト0.01|
 
-MSE計算用のAIF画像も渡すことはユーザーの処理フロー案で指定された。画像の範囲・対象画素位置の指定方法・追加する引数の位置は要確認。
+定義時の引数順序とデフォルト値（仕様を示す例であり、実装ではない）:
+
+```python
+def goldenSectionSearch(
+    optNear, optFar, AIFImage, focalStack, y, x,
+    maxIteretionLim=100, comvergenceTolerance=0.01,
+):
+    ...
+```
 
 #### 出力
 
@@ -118,7 +147,15 @@ MSE計算用のAIF画像も渡すことはユーザーの処理フロー案で�
 |---|---|---|---|---|---|
 |1画素の深度|float|-|-|m|探索結果の深度。MSEそのものではない|
 
-呼び出しコード: 参考内容の入力順（optNear、optFar、焦点スタック、最大反復回数、許容誤差）を基本とする。AIF画像を追加する位置と画像情報の渡し方を確認してから記入する。戻り値の型はfloatで確定。
+呼び出しコード:
+
+```python
+depth = goldenSectionSearch(
+    optNear, optFar, AIFImage, focalStack, y, x,
+    maxIteretionLim=GOLDEN_SECTION_MAX_ITERATION,
+    comvergenceTolerance=GOLDEN_SECTION_TOLERANCE,
+)
+```
 
 ## 呼び出し元での使用例
 
@@ -184,6 +221,8 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 - [ ] 深度マップを画素ごとの反復より前に1回初期化している。
 - [ ] 各画素を取り出し、グリッドサーチの後で黄金分割探索を呼び出している。
 - [ ] グリッドサーチの前後の候補深度を、黄金分割探索の区間として渡している。
+- [ ] 両補助関数へ同じAIF画像全体・focalStack・対象座標y・xを渡している。
+- [ ] 必須引数の後に探索条件を渡し、補助関数の定義でも末尾にデフォルト付きで並べている。
 - [ ] 黄金分割探索から受け取った深度を対応する画素位置へ代入している。
 - [ ] 全画素の処理後に深度マップ1つを返している。
 
@@ -197,13 +236,12 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 - ボケ半径0、画像境界、局所カーネル、画像値スケールの詳細は補助関数の専用仕様で確定する。
 - 親関数の入力チェック・例外・テスト条件の決定はユーザーから委任された。今回定めた条件は上記の前提条件・例外とテスト方法に記載した。
 
-## 呼び出し契約の要確認事項
+## 呼び出し契約の確定事項
 
-1. ユーザーの案にある`AIFImage[:][y][x]`は、CHW配列ではチャネル軸から順に取り出してしまう。座標(y,x)の全チャネル値の取り出しは`AIFImage[:, y, x]`、焦点スタック全画像の同座標は`focalStack.img[:, :, y, x]`となる。ただし、これらだけではGaussian畳み込みに使う周辺画素と光学パラメータを渡せない。`focalStack`自体は配列ではなくFocalStackであり、スライス対象はimg属性である。
-2. 補助関数へ「AIF画像全体・FocalStack・対象画素位置」を渡すか、「AIF画像の周辺パッチ・対象画素の焦点スタック値・光学パラメータ」を渡すかを確認する。1画素だけの情報で処理できるとは補完しない。
-3. 参考内容では探索パラメータも引数に含むが、追記された呼び出し案では省略されている。補助関数の引数として渡すか、呼び出し先がモジュール定数から取得するかを確認する。黄金分割探索へAIF画像を追加する引数位置も合わせて確定する。
-
-以上は親関数が補助関数を呼び出すために必要な契約であり、補助関数のアルゴリズム詳細とは区別する。確定するまで実行可能な呼び出しコードは記入しない。
+- AIF画像は全体を渡し、焦点スタックはFocalStackのまま渡す。対象座標はy、xの順に別引数で渡す。
+- グリッドサーチの探索条件と黄金分割探索の反復条件は、必須引数の後、末尾のデフォルト付き引数にまとめる。親関数からはキーワード引数で明示的に渡す。
+- 補助関数を単独で呼ぶ場合は探索条件を省略でき、上記のデフォルト値を使う。専用テストでは条件を省略した場合と明示的に同じ値を渡した場合の一致、および条件を変更した場合の扱いを補助関数の仕様に従って確認する。
+- 黄金分割探索の許容誤差の意味、探索式、同点処理、画像境界・半径0の扱いは引き続き補助関数の専用仕様で定める。呼び出し契約の確定をアルゴリズム詳細の確定とはみなさない。
 
 ## 参考内容（変更前の記述）
 
