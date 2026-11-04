@@ -13,6 +13,8 @@
 
 実装状態は2026-10-30時点の`src/modules/myCameraCalibration.py`、`src/modules/eightPointAlgorithm.py`、`src/modules/depthFromDefocus.py`との照合結果である。未作成部分の枝は仕様上の予定であり、現在のコードが実際に呼び出していることを示すものではない。
 
+optimizeDepthMap()とその直下の探索2関数の状態は2026-11-04の実装に合わせて更新した。親フローは実装済み、探索2関数は接続用の仮置きである。
+
 ## 関数の親子関係
 
 ```text
@@ -30,10 +32,10 @@ myExtrinsicParameterCalibration() [本体あり]
 │   │   └── determineLabelsByAlphaExpansion() [本体あり]
 │   │       └── calcTotalCost() [本体あり・初期と仮置きの評価に共用]
 │   └── alternatingMinimization() [本体あり]
-│       ├── optimizeDepthMap() [仮置き]
-│       │   ├── gridSearch() [未作成]
+│       ├── optimizeDepthMap() [本体あり]
+│       │   ├── gridSearch() [仮置き]
 │       │   │   └── GaussianPSF() [未作成・再掲]
-│       │   └── goldenSectionSearch() [未作成]
+│       │   └── goldenSectionSearch() [仮置き]
 │       ├── makeGaussianFullKernel() [仮置き]
 │       ├── optimizeAIFImage() [仮置き]
 │       │   ├── makeGaussianBlurKernel() [未作成]

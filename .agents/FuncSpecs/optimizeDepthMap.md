@@ -7,7 +7,9 @@
 
 ## 実装段階
 
-現在のコードは`alternatingMinimization()`の接続用の仮置きであり、shape `(H, W)`の浮動小数点ゼロ配列だけを返す。以下の探索処理と詳細な入力検証は未実装である。
+主関数は入力チェックと以下の画素ごとの呼び出しフローを実装する。gridSearch()とgoldenSectionSearch()は接続用の最小限の仮置きであり、探索アルゴリズムと詳細な検証は未実装である。
+
+gridSearch()の仮置きはfloatの(0.0, 0.0)、goldenSectionSearch()の仮置きはfloatの0.0を返す。そのため現在の深度出力は全要素0となる。この値は接続確認用であり、near以上の真の推定結果や探索精度を意味しない。
 
 ## 使用外部ライブラリ・モジュール
 
@@ -191,7 +193,18 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 |画像値が0未満または255超過|ValueError|nameの値は0以上255以下である必要があります|
 |C・H・Wが対応しない|ValueError|AIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります|
 
-光学パラメータの検証は既存クラスの型・shape・正値・画像枚数との対応条件を再確認する。親関数での日本語例外メッセージは、補助関数に渡す情報の契約確定時に合わせて整理する。
+光学パラメータは以下の条件を再検証する。ユーザーから委任された入力チェック方針として非有限値も拒否する。スカラー名はfocalLength、apertureDiameter、pixelSize、nameはfocalStack.にその属性名を続けたものとする。
+
+|条件|例外|メッセージ|
+|---|---|---|
+|光学スカラーがfloat以外（Noneを含む）|TypeError|nameはfloat型である必要があります|
+|光学スカラーが非有限値|ValueError|nameは有限値である必要があります|
+|光学スカラーが0以下|ValueError|nameは0より大きい必要があります|
+|focusDistanceが配列以外（Noneを含む）|TypeError|focalStack.focusDistanceはnp.ndarray型である必要があります|
+|focusDistanceの要素が浮動小数点以外|TypeError|focalStack.focusDistanceの要素は浮動小数点型である必要があります|
+|focusDistanceが(K,)以外・画像枚数と不一致|ValueError|focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります|
+|focusDistanceが非有限値を含む|ValueError|focalStack.focusDistanceの要素は有限値である必要があります|
+|focusDistanceが0以下を含む|ValueError|focalStack.focusDistanceの要素は0より大きい必要があります|
 
 ## テスト方法
 
@@ -202,10 +215,14 @@ depthMap = optimizeDepthMap(AIFImage, focalStack)
 - 各テストの概要・入力全要素・実行コード・期待条件・期待出力・実際の出力・比較・合否を日本語で表示する。
 - 既知計算の行列は行数・列数ともに4以下とし、近似比較は共通規則の`rtol=0.0`、`atol=1e-4`を用いる。
 
-### 現在の仮置きの検証範囲
+### 現在の仮置きを含む主関数の検証範囲
 
-- `alternatingMinimizationTest.py`で本関数へ直接入力し、浮動小数点配列、shape `(H, W)`、全要素0を確認している。
+- 専用テストと`alternatingMinimizationTest.py`で本関数へ直接入力し、浮動小数点配列、shape `(H, W)`、全要素0を確認する。
 - この合格をグリッドサーチ・黄金分割探索・深度精度の合格とはみなさない。
+- 専用の個別テスト1〜4は1×2・2×2（2チャネル・float32）・3×2・1×1画像を直接渡し、深度の型・shape・全要素0・非負と入力保持を確認する。
+- 個別テスト5〜8は両補助関数をデフォルト条件と明示条件で直接呼び出し、仮置きのfloat戻り値だけを比較する。探索条件による本来の挙動は検証しない。
+- 統合テスト1はalternatingMinimization()へ空でない画像を入力し、深度とAIF画像の戻り値を確認する。
+- 異常系は画像のNone・代表的な型1種・要素型・次元・各空軸・非有限値・値域・C/H/Wの対応に加え、各光学値の型・非有限値・正値、合焦距離のshape・個数を独立に検証する。入力保持も確認する。
 
 ### 本実装時に確認する内容
 

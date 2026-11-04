@@ -171,8 +171,8 @@ MSE = calcMSE(blurStack, J)
 
 本関数の接続フローを実装する。呼び出し先は以下の仮置きであり、最適化やカーネル生成そのものの精度は検証対象外とする。
 
-- 今回は本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装する。`optimizeDepthMap()`、`makeGaussianFullKernel()`、`optimizeAIFImage()`、`calcMSE()`は最小限の仮置きとする。
-- 深度更新の仮置きはshape `(H, W)`のゼロ配列を返す。カーネル生成の仮置きはshape `(KHW, HW)`のNumPyゼロ配列を返す。AIF更新の仮置きは入力AIF画像のコピー1つを返す。MSEの仮置きは入力によらずPython floatの0.0を返す。
+- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。`optimizeDepthMap()`は入力チェックと各画素の探索呼び出しを実装したが、その子の探索2関数は仮置きである。`makeGaussianFullKernel()`、`optimizeAIFImage()`、`calcMSE()`も最小限の仮置きとする。
+- 深度更新は子の探索が仮置きのためshape `(H, W)`のゼロ配列を返す。カーネル生成の仮置きはshape `(KHW, HW)`のNumPyゼロ配列を返す。AIF更新の仮置きは入力AIF画像のコピー1つを返す。MSEの仮置きは入力によらずPython floatの0.0を返す。
 - 仮置きは詳細な入力検証や最適化・MSE計算を行わない。仮置きのMSEによる最初の反復での終了を、本来の収束判定の正しさとみなさない。
 - 既定の仮置きではMSEが常に0.0のため、反復上限に達する経路の自動検証と実際のMSEによる閾値判定は、呼び出し先の本実装後に行う。現段階では反復上限と比較演算の配置を目視で確認する。
 - チャネルごとの積への変更では、返す深度・AIF画像のshapeと値は変更しない。現在の仮置きカーネルは全要素0のため、公開戻り値だけの一致をボケ生成の非ゼロ計算の合格とはみなさない。Python本体は`A = gaussianFullKernel`とチャネルごとの`blurStack[c] = A @ I[c]`を使用する。
