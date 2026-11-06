@@ -7,9 +7,11 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 
 ## 実装段階
 
-現在のコードは`optimizeDepthMap()`の接続用の仮置きであり、Pythonのfloat値2つをまとめた`(0.0, 0.0)`だけを返す。本仕様の探索処理・詳細な入力検証は未実装である。
+本関数は入力チェックと以下の処理フローを実装する。makeGaussianBlurKernel()とcalcBlurPixel()は接続用の最小限の仮置き、calcMSE()も既存の仮置きのままとする。呼び出し契約は[optimizeDepthMap.md](optimizeDepthMap.md)に合わせる。
 
-仮置きの0は探索区間・最適深度の真値ではない。呼び出し契約は[optimizeDepthMap.md](optimizeDepthMap.md)に合わせる。
+新規カーネル生成の仮置きはshape (maxKernelSize,maxKernelSize)のfloatゼロ配列、画素畳み込みの仮置きは入力AIF画像の要素型を保持したshape (C,)のゼロ配列を返す。Gaussian計算・畳み込み・閾値処理や詳細な検証は行わない。
+
+MSEは仮置きの0.0のため全候補同点となり、現在は常に先頭とその次の候補を返す。既定値では(0.1,0.2)、near=1.0・far=3.0・SamplingNum=3では(1.0,2.0)となる。この接続確認を実際の深度精度の検証とはみなさない。
 
 ## 使用外部ライブラリ・モジュール
 
@@ -209,8 +211,24 @@ optNear, optFar = gridSearch(
 - near・farは有限値であり、`0 < near < far`を満たす。near=0、near=far、near>farは許容しない。
 - SamplingNumは2以上の整数とする。2候補の場合は先頭・末尾のどちらが最適でも、その2候補を近側・遠側の順に返す。
 - maxKernelSizeは1以上の奇数の整数とする。0以下・偶数は許容しない。
-- 本実装の型違反・None入力はTypeError、shape・値域・座標範囲・数値条件違反はValueErrorを、日本語メッセージ付きのraiseで送出する。個別の例外メッセージは未確定。
-- 仮置き段階では詳細な入力検証や探索処理を追加しない。
+- 型違反・None入力はTypeError、shape・値域・座標範囲・数値条件違反はValueErrorを、日本語メッセージ付きのraiseで送出する。個別のメッセージは下表とoptimizeDepthMap.mdに従う。
+- 指定外の補助関数の仮置きには詳細な入力検証やアルゴリズムを追加しない。本関数は画像と光学パラメータをoptimizeDepthMap.mdと同じ条件で検証する。
+- y・x・maxKernelSize・SamplingNumのbool値は整数引数として受け付けず、TypeErrorとする。
+
+### 本関数固有の例外メッセージ
+
+画像・光学値のメッセージはoptimizeDepthMap.mdに従う。nameは対象の引数名に置き換える。
+
+|条件|例外|メッセージ|
+|---|---|---|
+|整数引数の型違反・None・bool|TypeError|nameはint型である必要があります|
+|near・farの型違反・None|TypeError|nameはfloat型である必要があります|
+|yが範囲外|ValueError|yは0以上画像の高さH未満である必要があります|
+|xが範囲外|ValueError|xは0以上画像の幅W未満である必要があります|
+|maxKernelSizeが0以下または偶数|ValueError|maxKernelSizeは1以上の奇数である必要があります|
+|SamplingNumが2未満|ValueError|SamplingNumは2以上である必要があります|
+|near・farが非有限値|ValueError|nameは有限値である必要があります|
+|深度範囲が不正|ValueError|深度範囲は0 < near < farを満たす必要があります|
 
 ## テスト方法
 
@@ -221,10 +239,14 @@ optNear, optFar = gridSearch(
 - 既知計算に用いる画像・行列は行数・列数ともに4以下とし、近似比較はrtol=0.0、atol=1e-4を使用する。
 - 入力全要素、実行コード、期待条件・期待出力・実際の出力、比較、合否と分類別集計を日本語で表示する。
 
-### 現在の仮置きの確認範囲
+### 現在の接続テストの確認範囲
 
-- `optimizeDepthMapTest.py`の個別テスト5・6で、末尾引数を省略した場合とデフォルトと同値を明示した場合の`(0.0, 0.0)`、Python float型2つ、入力保持を確認している。
+- `optimizeDepthMapTest.py`の個別テスト5・6は、末尾引数を省略した場合と同値を明示した場合の(0.1,0.2)、Python float型2つ、入力保持を比較する。
+- 専用テストでは候補[1,2,3]での(1,2)、2候補時の(1,3)、最小カーネル1、単精度2画像・2チャネルと別座標を入力する。補助関数へも直接入力し、ゼロ配列の型・shape・値だけを確認する。
+- sys.settrace()による読み取り専用観測で、calcMSE()へ渡す行列(C,K)の型・要素型・全値と、候補数分の評価を確認する。入力・戻り値・ローカル変数・呼び出し先は変更せず、元のトレースをfinallyで復元する。
+- 2画像・2チャネル・2×2画像の1〜16をfloat32で入力し、(y,x)=(0,1)でのfocalPixels.Tの期待値は[[2,10],[6,14]]、blurPixels.Tの期待値は[[0,0],[0,0]]とする。候補数3ならこのMSE入力が3回観測される。
 - この合格をMSE評価・探索区間の精度の合格とはみなさない。
+- MSEが仮置きのため、内部候補・末尾候補が最小となる経路は現段階では実関数への入力で再現できない。仕様の分岐は目視で確認し、数値による自動テストは補助関数の本実装後に行う。モックで通過させない。
 
 ### 本実装で確認する項目
 

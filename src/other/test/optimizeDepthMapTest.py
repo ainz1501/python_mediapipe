@@ -96,12 +96,12 @@ if __name__ == "__main__":
         {"AIFImage": single, "focalStack": makeStack(single[np.newaxis])},
         describe(np.zeros((1, 1))))
 
-    # 個別テスト5・6: 新しいグリッドサーチ仮置きの省略引数と明示引数を確認する。
-    # ゼロの区間は接続用の値であり、本来の探索結果ではない。
+    # 個別テスト5・6: グリッドサーチの省略引数と明示引数を確認する。
+    # MSEが仮置きのため、全候補同点で先頭と次の候補が返る。
     gridInputs = {"AIFImage": image, "focalStack": stack, "y": 0, "x": 1}
-    run("個別テスト", "グリッドサーチ仮置きのデフォルト", gridSearch, gridInputs, (0.0, 0.0))
-    run("個別テスト", "グリッドサーチ仮置きの末尾引数", gridSearch,
-        dict(gridInputs, maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100), (0.0, 0.0))
+    run("個別テスト", "グリッドサーチのデフォルト条件", gridSearch, gridInputs, (0.1, 0.2))
+    run("個別テスト", "グリッドサーチの末尾引数", gridSearch,
+        dict(gridInputs, maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100), (0.1, 0.2))
 
     # 個別テスト7・8: 黄金分割探索の末尾引数とfloat戻り値を直接検証する。
     goldenInputs = dict(gridInputs, optNear=0.1, optFar=0.2)
