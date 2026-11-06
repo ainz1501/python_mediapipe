@@ -29,10 +29,10 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 |focalStack|FocalStack|-|-|画像imgと撮影時の光学パラメータを保持する焦点スタック|
 |y|int|-|-|対象画素の行。0以上H未満|
 |x|int|-|-|対象画素の列。0以上W未満|
-|maxKernelSize|int|-|-|局所Gaussianカーネルの一辺の長さ。デフォルト17|
-|near|float|-|-|最小候補深度。単位m。デフォルト0.1|
-|far|float|-|-|最大候補深度。単位m。デフォルト10.0|
-|SamplingNum|int|-|-|深度サンプル数。デフォルト100|
+|maxKernelSize|int|-|-|局所Gaussianカーネルの一辺の長さ。1以上の奇数。デフォルト17|
+|near|float|-|-|有限かつ0より大きい最小候補深度。単位m。デフォルト0.1|
+|far|float|-|-|有限かつnearより大きい最大候補深度。単位m。デフォルト10.0|
+|SamplingNum|int|-|-|2以上の深度サンプル数。デフォルト100|
 
 Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`はshape `(K, C, H, W)`とし、AIF画像とC・H・Wを対応させる。画像全体とFocalStackを渡し、対象画素の値だけを切り出して入力しない。
 
@@ -68,7 +68,7 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 2. 候補数に対応するMSE保存用配列MSEResultを用意する。
 3. for文でdepthSamplesから候補インデックスiと候補深度depthを取り出し、処理フロー4から7を繰り返す。候補ごとに各画像の画素値を格納するfocalPixels・blurPixelsを用意する。
 4. for文で焦点スタックの各画像をインデックスkとともに取り出す。対象座標(y, x)の全チャネル値をfocalPixels[k]へ格納し、その画像について処理フロー5から6を行う。
-5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、末尾の設定引数に`maxKernelSize=maxKernelSize`と`minBlurRadius=2`を指定してblurKernelを取得する。デフォルト値はカーネルサイズ17、最小ボケ半径閾値2pixelとし、その他の正式な引数名・順序は未確定。
+5. `makeGaussianBlurKernel()`へ候補深度depth、焦点距離、画像kの合焦距離、レンズ開口径、ピクセルサイズの順に渡し、末尾に`maxKernelSize=maxKernelSize`と`minBlurRadius=2`を指定してblurKernelを取得する。
 6. `calcBlurPixel(AIFImage, blurKernel, x, y)`を呼び出し、返された全チャネルの画素値をblurPixels[k]へ格納する。
 7. 全K画像の画素値が揃った後、`calcMSE(blurPixels.T, focalPixels.T)`を呼び出し、返されたMSEをMSEResult[i]へ格納する。
 8. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
@@ -103,21 +103,21 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 
 #### 入力
 
-以下は渡す情報の一覧。カーネルサイズは末尾の引数`maxKernelSize=17`として確定済みであり、それ以外の正式な引数名・順序は未確定。
+引数は次の表の順で渡す。末尾の設定引数は`maxKernelSize=17`、`minBlurRadius=2`とし、デフォルト値を設定する。
 
-|入力項目|型|shape|要素の型|単位|説明|
+|引数名|型|shape|要素の型|単位|説明|
 |---|---|---|---|---|---|
-|候補深度|浮動小数点スカラー|-|-|m|現在のdepth|
-|焦点距離|float|-|-|m|focalStack.focalLength|
-|合焦距離|浮動小数点スカラー|-|-|m|focalStack.focusDistance[k]|
-|レンズ開口径|float|-|-|m|focalStack.apertureDiameter|
-|ピクセルサイズ|float|-|-|m/pixel|focalStack.pixelSize|
-|minBlurRadius|数値（許容型は未確定）|-|-|pixel|最小ボケ半径閾値。末尾の設定引数へ追加し、デフォルト2|
-|maxKernelSize|int|-|-|pixel|末尾引数。カーネルの一辺の長さ。デフォルト17|
+|depth|浮動小数点スカラー|-|-|m|現在の候補深度|
+|focalLength|float|-|-|m|focalStack.focalLength|
+|focusDistance|浮動小数点スカラー|-|-|m|focalStack.focusDistance[k]|
+|apertureDiameter|float|-|-|m|focalStack.apertureDiameter|
+|pixelSize|float|-|-|m/pixel|focalStack.pixelSize|
+|maxKernelSize|int|-|-|pixel|末尾の設定引数。カーネルの一辺の長さ。デフォルト17|
+|minBlurRadius|int|-|-|pixel|最小ボケ半径閾値。錯乱円の半径がこの値未満であれば0にクリッピングする。デフォルト2|
 
-minBlurRadiusはmakeGaussianBlurKernel()への入力であり、今回gridSearch()の公開引数には追加しない。閾値未満のボケ半径の扱い、比較が未満か以下か、引数の許容型・値域は別途確定する。半径を2へ切り上げるなどの処理は推測で追加しない。
+minBlurRadiusはint型で、makeGaussianBlurKernel()への入力に限る。gridSearch()の公開引数には追加しない。錯乱円の半径がminBlurRadius未満の場合だけ半径を0にし、等しい場合は0にしない。閾値へ切り上げる処理ではない。閾値自体の許容値域と、半径0に対応するカーネルの構成は補助関数の詳細仕様で定める。
 
-gridSearch()で受け取ったmaxKernelSizeを、この補助関数の末尾へキーワード引数`maxKernelSize=maxKernelSize`として渡す。補助関数を単独で呼び出して省略した場合は17を使用する。固定値17を常に渡してgridSearch()側の指定を無視しない。
+gridSearch()で受け取ったmaxKernelSizeを、同名のキーワード引数で渡す。固定値17を常に渡して呼び出し元の指定を無視しない。補助関数を単独で呼び出して末尾の設定引数を省略した場合は、カーネルサイズ17、最小ボケ半径閾値2pixelを使用する。
 
 #### 出力
 
@@ -125,7 +125,19 @@ gridSearch()で受け取ったmaxKernelSizeを、この補助関数の末尾へ�
 |---|---|---|---|---|
 |blurKernel|np.ndarray|(maxKernelSize, maxKernelSize)|float|1画像・1候補深度に対応する局所Gaussianカーネル。デフォルトは(17, 17)|
 
-呼び出しコード: 末尾の`maxKernelSize=maxKernelSize`は確定済み。それ以外の正式な引数名・順序を確定後に完全な呼び出しコードを記入する。カーネルの正規化・半径0・範囲などの詳細は別仕様書で定める。
+```python
+blurKernel = makeGaussianBlurKernel(
+    depth,
+    focalStack.focalLength,
+    focalStack.focusDistance[k],
+    focalStack.apertureDiameter,
+    focalStack.pixelSize,
+    maxKernelSize=maxKernelSize,
+    minBlurRadius=2,
+)
+```
+
+カーネルの正規化・半径0のカーネル構成・画像境界などの詳細は別仕様書で定める。
 
 ### calcBlurPixel()
 
@@ -194,7 +206,9 @@ optNear, optFar = gridSearch(
 
 - 画像の型・shape・値域とFocalStackの光学パラメータは`optimizeDepthMap.md`および`myUniqueClass.md`の条件を参照する。
 - y・xはint型で、それぞれ画像内の行・列を指す。画像を変更しない。
-- 近側・遠側の異なる候補を返すにはnear < farおよびSamplingNum >= 2が必要となる。境界の許容条件を含む引数検証の詳細は本実装前に確定する。
+- near・farは有限値であり、`0 < near < far`を満たす。near=0、near=far、near>farは許容しない。
+- SamplingNumは2以上の整数とする。2候補の場合は先頭・末尾のどちらが最適でも、その2候補を近側・遠側の順に返す。
+- maxKernelSizeは1以上の奇数の整数とする。0以下・偶数は許容しない。
 - 本実装の型違反・None入力はTypeError、shape・値域・座標範囲・数値条件違反はValueErrorを、日本語メッセージ付きのraiseで送出する。個別の例外メッセージは未確定。
 - 仮置き段階では詳細な入力検証や探索処理を追加しない。
 
@@ -220,6 +234,7 @@ optNear, optFar = gridSearch(
 - 統合テスト: `optimizeDepthMap()`から呼び出し、取得区間が`goldenSectionSearch()`へ渡ることを確認する。
 - 補助関数との接続: focalPixels・blurPixelsのshape (K,C)、calcBlurPixel()の出力(C,)、calcMSE()へ渡す転置行列(C,K)の型・shape・画像順・チャネル順と、MSEの保存先を自動検証する。calcMSE()の計算精度は同関数の専用テストで検証する。
 - 異常系: None、不適切な型の代表1種類、型・shape・座標・候補数・探索範囲など確定した条件に違反する入力を、1項目ずつ検証する。
+- 探索条件の境界: SamplingNum=2とmaxKernelSize=1を正常系に含める。SamplingNumの1・0・負値、maxKernelSizeの0・負値・正の偶数、nearの0・負値、near=far、near>far、near・farそれぞれのNaN・正負の無限大を異常系で個別に確認する。
 - 既知の深度真値や画素MSE、端点が最小になる具体的な入力は、ボケ生成条件と補助関数の仕様を確定してから作成する。未確定の画像を真値が分かる入力として扱わない。
 
 ## 処理フロー目視チェックリスト
@@ -227,7 +242,7 @@ optNear, optFar = gridSearch(
 - [ ] 全深度候補とMSE保存用配列を用意してから候補ごとの反復を開始している。
 - [ ] 候補ごとに対象画素のMSE計算を呼び出し、対応するインデックスへ格納している。
 - [ ] 各画像についてカーネル生成の後にcalcBlurPixel()を呼び出し、画像順に画素値を格納している。
-- [ ] gridSearch()で受け取ったmaxKernelSizeを、カーネル生成関数の末尾引数として渡している。
+- [ ] カーネル生成へ候補深度・焦点距離・合焦距離・開口径・ピクセルサイズの順に渡し、末尾へmaxKernelSizeとminBlurRadiusを指定している。
 - [ ] 全画像の画素値を格納した後、元の画素値と生成画素値をともに転置してcalcMSE()へ渡している。
 - [ ] 全候補を評価した後に最小MSEのインデックスを取得している。
 - [ ] 最小候補の先頭・末尾・内部に応じて、指定された隣接候補を取り出している。
@@ -235,10 +250,10 @@ optNear, optFar = gridSearch(
 
 ## 未確定事項
 
-1. makeGaussianBlurKernel()の光学パラメータと候補深度の正式な引数名・順序、および旧仕様の同名関数との関係。末尾引数maxKernelSize=17と出力カーネルの辺長は確定済み。
-2. makeGaussianBlurKernel()とcalcBlurPixel()の配置先・専用仕様書。Gaussianの標準偏差、半径0、正規化、画像境界・畳み込みの詳細はそれぞれの仕様で定める。
-3. nearに0を許容するか、maxKernelSizeの一般的な許容条件、個別の例外メッセージ。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
-4. 上記を踏まえたカーネル生成の正式な呼び出しコードと具体的な既知入力・出力。同点処理はnp.argmin()による先頭候補の選択で確定している。
+1. 局所カーネル生成makeGaussianBlurKernel()と、旧仕様の巨大行列を返す同名関数との名称・役割の整理。
+2. makeGaussianBlurKernel()とcalcBlurPixel()の配置先・専用仕様書。Gaussianの標準偏差、半径0のカーネル構成、正規化、画像境界・畳み込みの詳細はそれぞれの仕様で定める。
+3. minBlurRadius自体の許容値域と個別の例外メッセージ。閾値の型int、デフォルト2pixel、半径が閾値未満なら0にする規則は確定済み。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
+4. 補助関数の詳細を踏まえた具体的な既知入力・出力。本関数の呼び出しコードと数値条件、同点時の先頭候補選択は確定済み。
 
 ## 参考内容
 
