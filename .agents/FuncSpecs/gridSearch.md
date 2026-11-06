@@ -66,45 +66,111 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 
 1. `np.linspace(near, far, SamplingNum)`を呼び出し、両端を含む昇順の候補配列depthSamplesを作成する。
 2. 候補数に対応するMSE保存用配列MSEResultを用意する。
-3. for文でdepthSamplesから候補のインデックスと深度を取り出し、処理フロー4から6を繰り返す。
-4. for文で`focalStack.img`から各画像の対象座標`(y, x)`の全チャネル値を取り出し、`focalPixels`へまとめる。
-5. 各画像に対応するK枚のガウスぼかしカーネルに関する処理を行う（具体的な処理は未記入）。
-6. `calcMSE()`を呼び出し、結果をMSEResultの対応する位置へ格納する。
-7. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
-8. optMSEIdxが先頭・末尾・内部のどれかを判定し、上記の戻り値の規則に従ってoptNear・optFarを取得する。
-9. optNear・optFarをPythonのfloat値として、この順に返す。
+3. for文でdepthSamplesから候補インデックスiと候補深度depthを取り出し、処理フロー4から7を繰り返す。候補ごとに各画像の画素値を格納するfocalPixels・blurPixelsを用意する。
+4. for文で焦点スタックの各画像をインデックスkとともに取り出す。対象座標(y, x)の全チャネル値をfocalPixels[k]へ格納し、その画像について処理フロー5から6を行う。
+5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、blurKernelを取得する。正式な引数順序とmaxKernelSizeの渡し方は未確定。
+6. `calcBlurPixel(AIFImage, blurKernel, x, y)`を呼び出し、返された全チャネルの画素値をblurPixels[k]へ格納する。
+7. 全K画像の画素値が揃った後、`calcMSE(blurPixels.T, focalPixels.T)`を呼び出し、返されたMSEをMSEResult[i]へ格納する。
+8. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
+9. optMSEIdxが先頭・末尾・内部のどれかを判定し、戻り値の規則に従ってoptNear・optFarを取得する。
+10. optNear・optFarをPythonのfloat値として、この順に返す。
 
-`focalPixels`は入力焦点スタックの各画像から集めた対象画素の値を表す。配列の軸順、処理フロー5の具体的な処理、生成ボケ画素の取得、およびcalcMSE()へ渡す引数は今回補完しない。
+Gaussianボケ半径・カーネル生成の詳細はmakeGaussianBlurKernel()へ、対象画素の畳み込みはcalcBlurPixel()へ分離する。MSE計算は既存のcalcMSE()へ任せる。ここでは概要と入出力・呼び出しのみを定め、未確定の補助関数のアルゴリズムは補完しない。
 
-Gaussianボケ半径・カーネル生成・畳み込みの詳細は別関数・別仕様書へ分離する。下記の「使用関数の呼び出し」欄には変更前の画素MSE計算をまとめる構成が残っているため、処理フロー5とcalcMSE()への引数を確定した後に整合させる。今回は番号と名称を整理し、未記入部分を推測で埋めない。
+### 内部変数
+
+|変数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|depthSamples|np.ndarray|(SamplingNum,)|float|両端を含む昇順の候補深度|
+|i|整数インデックス|-|-|現在の候補の位置|
+|depth|浮動小数点スカラー|-|-|現在の候補深度。単位m|
+|k|整数インデックス|-|-|焦点スタック内の画像の位置|
+|focalPixels|np.ndarray|(K, C)|float|各画像の対象座標の元の画素値|
+|blurPixels|np.ndarray|(K, C)|float|各画像の条件で生成した対象座標のボケ画素値|
+|blurKernel|np.ndarray|2次元（辺長は未確定）|float|現在の候補深度と画像の光学パラメータに対応する局所カーネル|
+|MSE|float|-|-|対象画素について全K画像・全Cチャネルで平均した二乗誤差|
+|MSEResult|np.ndarray|(SamplingNum,)|float|各候補に対応するMSE|
+
+focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順を第2軸に揃える。これらは画像全体ではなく、K画像の同一座標の値をまとめた内部行列である。calcMSE()には転置してshape (C, K)で渡す。補助関数間の座標引数順に注意し、gridSearch()の入力はy・x、calcBlurPixel()の呼び出しは指定されたx・yとする。
 
 ## 使用関数の呼び出し
 
-### 候補深度の対象画素のMSEを求める補助関数（名称未確定）
+### makeGaussianBlurKernel()
 
-候補深度に対応するボケ画像をAIF画像から生成し、対象画素について全K画像・全Cチャネルの平均二乗誤差を求める。
+1画像の撮影時の光学パラメータと候補深度から、対象画素のボケ生成に用いる局所Gaussianカーネルを取得する。
 
-専用仕様書: 未作成。下記は役割と必要な情報を整理したものであり、正式な引数順序や公開名は未確定。
+専用仕様書: 未作成。既存optimizeAIFImage.mdの同名関数は巨大なカーネル行列を返す旧仕様であり、この局所カーネル生成と同じ契約とはみなさない。名称を統一するか変更するかは別途確認する。
 
 #### 入力
 
-|入力項目|型|shape|要素の型|説明|
-|---|---|---|---|---|
-|候補深度|浮動小数点スカラー（具体型未確定）|-|-|depthSamplesから取り出す深度。単位m|
-|AIF画像|np.ndarray|(C, H, W)|float|AIFImage全体|
-|焦点スタック|FocalStack|-|-|入力画像と光学パラメータ|
-|対象画素の行・列|int|-|-|y、x|
-|最大カーネルサイズ|int|-|-|maxKernelSize|
+以下は渡す情報の一覧であり、正式な引数名・順序は未確定。
+
+|入力項目|型|shape|要素の型|単位|説明|
+|---|---|---|---|---|---|
+|候補深度|浮動小数点スカラー|-|-|m|現在のdepth|
+|焦点距離|float|-|-|m|focalStack.focalLength|
+|合焦距離|浮動小数点スカラー|-|-|m|focalStack.focusDistance[k]|
+|レンズ開口径|float|-|-|m|focalStack.apertureDiameter|
+|ピクセルサイズ|float|-|-|m/pixel|focalStack.pixelSize|
+
+maxKernelSizeはgridSearch()へ入力されるが、この補助関数へ渡す方法はまだ指定されていない。引数へ追加する場合の正式名・末尾デフォルト値を含めて確認する。
 
 #### 出力
 
-|出力項目|型|shape|要素の型|説明|
+|戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|画素MSE|未確定|-|-|対象画素に対する全K画像・全Cチャネルの平均二乗誤差|
+|blurKernel|np.ndarray|2次元（辺長は未確定）|float|1画像・1候補深度に対応する局所Gaussianカーネル|
 
-呼び出しコード: 関数名・引数順序・返却型を確定してから記入する。名前やシグネチャは補完しない。
+呼び出しコード: 正式な引数順序とmaxKernelSizeの受け渡しを確定後に記入する。カーネルの正規化・半径0・範囲などの詳細は別仕様書で定める。
 
-この画素MSEは対象座標1点の評価であり、連結画像全体を評価する既存の`calcMSE()`とは区別する。既存関数へそのまま置き換えるとは定めない。
+### calcBlurPixel()
+
+AIF画像全体と局所カーネルを使用し、対象座標の全チャネルの畳み込み結果だけを返す。画像全体のボケ画像は返さない。
+
+専用仕様書: 未作成。詳細な畳み込み方法・境界条件は別仕様書で定める。
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|AIFImage|np.ndarray|(C, H, W)|float|畳み込みに必要な周辺画素を含む画像全体|
+|blurKernel|np.ndarray|2次元（辺長は未確定）|float|makeGaussianBlurKernel()から取得した局所カーネル|
+|x|int|-|-|対象画素の列|
+|y|int|-|-|対象画素の行|
+
+#### 出力
+
+|出力名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|blurPixel|np.ndarray|(C,)|float|対象座標の全チャネルのボケ画素値。blurPixels[k]へ格納する|
+
+```python
+blurPixels[k] = calcBlurPixel(AIFImage, blurKernel, x, y)
+```
+
+### calcMSE()
+
+生成画素と元の画素の対応要素を比較し、全K画像・全Cチャネルについて平均した二乗誤差を返す。詳細は[calcMSE.md](calcMSE.md)を参照する。
+
+#### 入力
+
+|引数名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|blurStack|np.ndarray|(C, K)|float|blurPixels.T。対象画素の生成値。全要素は有限かつ0以上255以下|
+|allImg|np.ndarray|(C, K)|float|focalPixels.T。入力焦点スタックの対象画素の値。画像順とチャネル順を生成値と一致させる|
+
+#### 出力
+
+|戻り値名|型|shape|要素の型|説明|
+|---|---|---|---|---|
+|MSE|float|-|-|対応要素の二乗誤差の総和をC×Kで割ったPython float値|
+
+```python
+MSE = calcMSE(blurPixels.T, focalPixels.T)
+MSEResult[i] = MSE
+```
+
+calcMSE()は現在0.0を返す仮置きであり、上記の本来のMSE計算は未実装。本フローの採用をMSEの計算精度が検証済みという意味で扱わない。
 
 ## 呼び出し元での使用例
 
@@ -148,6 +214,7 @@ optNear, optFar = gridSearch(
 - 正常系: 画像の同じ座標を対象に、末尾条件を省略した場合と同値を明示した場合の出力が一致することを確認する。
 - 端点: 最小MSEの候補が先頭・末尾の場合に、指定された隣接2サンプルを返すことを確認する。内部の最小候補では直前・直後を返すことを確認する。
 - 統合テスト: `optimizeDepthMap()`から呼び出し、取得区間が`goldenSectionSearch()`へ渡ることを確認する。
+- 補助関数との接続: focalPixels・blurPixelsのshape (K,C)、calcBlurPixel()の出力(C,)、calcMSE()へ渡す転置行列(C,K)の型・shape・画像順・チャネル順と、MSEの保存先を自動検証する。calcMSE()の計算精度は同関数の専用テストで検証する。
 - 異常系: None、不適切な型の代表1種類、型・shape・座標・候補数・探索範囲など確定した条件に違反する入力を、1項目ずつ検証する。
 - 既知の深度真値や画素MSE、端点が最小になる具体的な入力は、ボケ生成条件と補助関数の仕様を確定してから作成する。未確定の画像を真値が分かる入力として扱わない。
 
@@ -155,16 +222,18 @@ optNear, optFar = gridSearch(
 
 - [ ] 全深度候補とMSE保存用配列を用意してから候補ごとの反復を開始している。
 - [ ] 候補ごとに対象画素のMSE計算を呼び出し、対応するインデックスへ格納している。
+- [ ] 各画像についてカーネル生成の後にcalcBlurPixel()を呼び出し、画像順に画素値を格納している。
+- [ ] 全画像の画素値を格納した後、元の画素値と生成画素値をともに転置してcalcMSE()へ渡している。
 - [ ] 全候補を評価した後に最小MSEのインデックスを取得している。
 - [ ] 最小候補の先頭・末尾・内部に応じて、指定された隣接候補を取り出している。
 - [ ] optNear、optFarをこの順に返している。
 
 ## 未確定事項
 
-1. 画素MSEを求める補助関数の名称、正式な入出力、配置先。決定後、詳細な処理とテストを別仕様書へ分離する。
-2. GaussianPSF()の詳細、ボケ半径とGaussianの標準偏差の関係、ボケ半径0の扱い、17×17カーネルの具体的な座標と正規化、画像境界での扱い。
-3. 画像値スケール、MSEの有限性と数値精度、nearに0を許容するか、maxKernelSizeの一般的な許容条件、個別の例外メッセージ。
-4. 上記を踏まえた補助関数の呼び出しコードと具体的な既知入力・出力。
+1. makeGaussianBlurKernel()の正式な引数名・順序、maxKernelSizeの受け渡し、局所カーネルの辺長と旧仕様の同名関数との関係。
+2. makeGaussianBlurKernel()とcalcBlurPixel()の配置先・専用仕様書。Gaussianの標準偏差、半径0、正規化、画像境界・畳み込みの詳細はそれぞれの仕様で定める。
+3. nearに0を許容するか、maxKernelSizeの一般的な許容条件、個別の例外メッセージ。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
+4. 上記を踏まえたカーネル生成の正式な呼び出しコードと具体的な既知入力・出力。同点処理はnp.argmin()による先頭候補の選択で確定している。
 
 ## 参考内容
 

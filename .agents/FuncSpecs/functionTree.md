@@ -34,7 +34,9 @@ myExtrinsicParameterCalibration() [本体あり]
 │   └── alternatingMinimization() [本体あり]
 │       ├── optimizeDepthMap() [本体あり]
 │       │   ├── gridSearch() [仮置き]
-│       │   │   └── GaussianPSF() [未作成・再掲]
+│       │   │   ├── makeGaussianBlurKernel() [未作成・局所版の契約未確定]
+│       │   │   ├── calcBlurPixel() [未作成]
+│       │   │   └── calcMSE() [仮置き・再掲]
 │       │   └── goldenSectionSearch() [仮置き]
 │       ├── makeGaussianFullKernel() [仮置き]
 │       ├── optimizeAIFImage() [仮置き]
@@ -47,7 +49,7 @@ myExtrinsicParameterCalibration() [本体あり]
 └── recoverRealScaleTranslation() [仮置き]
 ```
 
-`gridSearch()`内のボケ半径計算は仕様書に数式として記載されており、`calcBlurRadius()`の呼び出しとは明記されていない。そのため、この親子関係は追加していない。`goldenSectionSearch()`内のMSE計算も、名前のない補助関数へ分離したものとしては描いていない。
+gridSearch()の局所カーネル生成・対象画素の畳み込み・MSE計算の枝は2026-11-06の仕様に合わせた。makeGaussianBlurKernel()はoptimizeAIFImage.mdの巨大行列生成と同名だが契約が異なり、同一の公開関数として統一済みという意味ではない。内部のcalcBlurRadius()やGaussianPSF()の呼び出しは未確定のため補完しない。goldenSectionSearch()内のMSE計算も、名前のない補助関数へ分離したものとしては描いていない。
 
 ## 独自クラスのメソッド
 
@@ -83,6 +85,7 @@ FocalStack [クラス]
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
+|calcBlurPixel()、局所版makeGaussianBlurKernel()|未確定|[gridSearch.md](gridSearch.md)（概要・入出力。専用仕様は未作成）|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
 |FocalStackのメソッド|depthFromDefocus.py|[myUniqueClass.md](myUniqueClass.md)|

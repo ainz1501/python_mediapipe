@@ -1,6 +1,6 @@
 # calcMSE 関数
 
-生成したボケ画像を連結した`blurStack`と、入力焦点スタック画像を連結した`allImg`の平均二乗誤差（MSE）を計算する。`alternatingMinimization()`の終了判定に使用する数値を返し、終了判定自体や画像の生成・連結は行わない。
+生成値の内部行列`blurStack`と入力値の内部行列`allImg`の平均二乗誤差（MSE）を計算する。alternatingMinimization()では連結画像全体、gridSearch()では同じ対象画素の全画像・全チャネルを評価する。終了判定や画像の生成・連結は行わない。
 
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
@@ -18,22 +18,22 @@
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|blurStack|np.ndarray|(C, KHW)|float|生成したK枚のボケ画像を、チャネルごとに画素方向へ連結した内部行列。全要素は有限かつ0以上255以下|
-|allImg|np.ndarray|(C, KHW)|float|`focalStack.allImg`。入力したK枚の焦点スタック画像を、同じ順序で連結した内部行列。全要素は有限。親関数では`J`に対応する|
+|blurStack|np.ndarray|(C, N)|float|生成値の内部行列。全画像の場合N=KHW、対象画素1点の場合N=K。全要素は有限かつ0以上255以下|
+|allImg|np.ndarray|(C, N)|float|同じ並び順の入力値の内部行列。全画像ではfocalStack.allImg、対象画素ではfocalPixels.T。全要素は有限|
 
 入力名は`blurStack`とする。`blueStack`という別の変数・引数は定義しない。`allImg`の大文字・小文字は既存の`FocalStack`の属性名に合わせる。
 
-Kは画像枚数、Cはチャネル数、H・Wは各画像の高さ・幅を表す。本関数は2つの行列だけを受け取り、`FocalStack`インスタンスやK・H・Wを別引数として受け取らない。
+Kは画像枚数、Cはチャネル数、H・Wは各画像の高さ・幅を表す。Nは比較する列数であり、全画像ではKHW、対象画素1点ではKとする。本関数は2つの行列だけを受け取り、FocalStackやK・H・Wを別引数として受け取らない。
 
 ## 戻り値
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|MSE|float|-|-|全画像・全チャネル・全画素について求めた平均二乗誤差。Pythonのfloat型で返す|
+|MSE|float|-|-|入力行列の全C×N要素について求めた平均二乗誤差。Pythonのfloat型で返す|
 
 ## 計算式
 
-`N = K * H * W`とし、チャネルをc、連結後の画素位置をiとする。
+Nを入力行列の列数とする。全画像ならN=KHW、対象画素1点ならN=Kとなる。
 
 ```text
 errorMat = blurStack - allImg
@@ -59,7 +59,7 @@ MSE = sum(squaredErrorの全要素) / (C * N)
 ## 前提条件・例外
 
 - 両入力は2次元の`np.ndarray`であり、要素は浮動小数点型とする。
-- 両入力のshapeは完全に一致し、行数Cと列数KHWはともに1以上とする。ブロードキャストによる暗黙のshape合わせは許容しない。
+- 両入力のshapeは完全に一致し、行数Cと列数Nはともに1以上とする。ブロードキャストによる暗黙のshape合わせは許容しない。
 - 対応要素のチャネル・画像・画素の並び順と画像値のスケールは、呼び出し元で一致させる。shapeだけから並び順の正しさを判定することはできない。
 - 入力配列は変更しない。
 - 両入力のNaN・正の無限大・負の無限大は拒否する。
@@ -75,8 +75,8 @@ MSE = sum(squaredErrorの全要素) / (C * N)
 |allImgがnp.ndarray以外|TypeError|allImgはnp.ndarray型である必要があります|
 |blurStackの要素が浮動小数点型でない|TypeError|blurStackの要素は浮動小数点型である必要があります|
 |allImgの要素が浮動小数点型でない|TypeError|allImgの要素は浮動小数点型である必要があります|
-|blurStackが2次元でない|ValueError|blurStackは(C, KHW)の形状である必要があります|
-|allImgが2次元でない|ValueError|allImgは(C, KHW)の形状である必要があります|
+|blurStackが2次元でない|ValueError|blurStackは(C, N)の形状である必要があります|
+|allImgが2次元でない|ValueError|allImgは(C, N)の形状である必要があります|
 |どちらかの入力に空の軸がある|ValueError|チャネル数と連結画素数はともに1以上である必要があります|
 |両入力のshapeが一致しない|ValueError|blurStackとallImgのshapeは一致する必要があります|
 |blurStackにNaN・正負の無限大がある|ValueError|blurStackの要素は有限値である必要があります|
@@ -93,6 +93,12 @@ MSE = calcMSE(blurStack, J)
 ```
 
 `blurStack`は親関数で作成済みのshape `(C, KHW)`の行列とする。`MSE <= goalMSE`の比較と反復終了の判断は親関数の責務である。
+
+gridSearch()では、画像順にまとめたshape (K,C)の内部画素配列を転置して渡す。以下の全要素数はC×Kであり、対象画素の全画像・全チャネルのMSEとなる。画像全体の計算方法は変更しない。
+
+```python
+MSE = calcMSE(blurPixels.T, focalPixels.T)
+```
 
 ## テスト方法
 
@@ -113,6 +119,7 @@ MSE = calcMSE(blurStack, J)
 |小数の差|`[[1.5, 2.5]]`|`[[1.0, 2.0]]`|0.5|2|0.25|
 |全要素0|`[[0.0, 0.0]]`|`[[0.0, 0.0]]`|0.0|2|0.0|
 |値域の両端|`[[0.0, 255.0]]`|`[[0.0, 255.0]]`|0.0|2|0.0|
+|対象画素1点・C=2、K=2|`[[1.0, 2.0], [3.0, 4.0]]`|`[[1.0, 0.0], [2.0, 4.0]]`|5.0|4|1.25|
 
 - 入力を入れ替えても同じ期待出力となることを確認する。
 - 入力配列が変更されないことを確認する。
@@ -150,5 +157,5 @@ MSE = calcMSE(blurStack, focalStack.allImg)
 - [ ] 入力を検証した後で要素数を取得している。
 - [ ] 画像生成や追加の正規化をせず、対応要素の差を求めている。
 - [ ] 差を各要素ごとに二乗した後、全要素を合計している。
-- [ ] 二乗誤差総和を全チャネル・全画像・全画素の総要素数で割っている。
+- [ ] 二乗誤差総和を入力行列の総要素数C×Nで割り、全画像・対象画素のどちらも同じ処理を使用している。
 - [ ] 終了判定を行わず、MSEのスカラーだけを返している。
