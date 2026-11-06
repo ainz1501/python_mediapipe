@@ -68,7 +68,7 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 2. 候補数に対応するMSE保存用配列MSEResultを用意する。
 3. for文でdepthSamplesから候補インデックスiと候補深度depthを取り出し、処理フロー4から7を繰り返す。候補ごとに各画像の画素値を格納するfocalPixels・blurPixelsを用意する。
 4. for文で焦点スタックの各画像をインデックスkとともに取り出す。対象座標(y, x)の全チャネル値をfocalPixels[k]へ格納し、その画像について処理フロー5から6を行う。
-5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、blurKernelを取得する。正式な引数順序とmaxKernelSizeの渡し方は未確定。
+5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、末尾引数に`maxKernelSize=maxKernelSize`を指定してblurKernelを取得する。この末尾引数のデフォルト値は17とし、その他の正式な引数名・順序は未確定。
 6. `calcBlurPixel(AIFImage, blurKernel, x, y)`を呼び出し、返された全チャネルの画素値をblurPixels[k]へ格納する。
 7. 全K画像の画素値が揃った後、`calcMSE(blurPixels.T, focalPixels.T)`を呼び出し、返されたMSEをMSEResult[i]へ格納する。
 8. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
@@ -87,7 +87,7 @@ Gaussianボケ半径・カーネル生成の詳細はmakeGaussianBlurKernel()へ
 |k|整数インデックス|-|-|焦点スタック内の画像の位置|
 |focalPixels|np.ndarray|(K, C)|float|各画像の対象座標の元の画素値|
 |blurPixels|np.ndarray|(K, C)|float|各画像の条件で生成した対象座標のボケ画素値|
-|blurKernel|np.ndarray|2次元（辺長は未確定）|float|現在の候補深度と画像の光学パラメータに対応する局所カーネル|
+|blurKernel|np.ndarray|(maxKernelSize, maxKernelSize)|float|現在の候補深度と画像の光学パラメータに対応する局所カーネル。デフォルトは(17, 17)|
 |MSE|float|-|-|対象画素について全K画像・全Cチャネルで平均した二乗誤差|
 |MSEResult|np.ndarray|(SamplingNum,)|float|各候補に対応するMSE|
 
@@ -103,7 +103,7 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 
 #### 入力
 
-以下は渡す情報の一覧であり、正式な引数名・順序は未確定。
+以下は渡す情報の一覧。カーネルサイズは末尾の引数`maxKernelSize=17`として確定済みであり、それ以外の正式な引数名・順序は未確定。
 
 |入力項目|型|shape|要素の型|単位|説明|
 |---|---|---|---|---|---|
@@ -112,16 +112,17 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 |合焦距離|浮動小数点スカラー|-|-|m|focalStack.focusDistance[k]|
 |レンズ開口径|float|-|-|m|focalStack.apertureDiameter|
 |ピクセルサイズ|float|-|-|m/pixel|focalStack.pixelSize|
+|maxKernelSize|int|-|-|pixel|末尾引数。カーネルの一辺の長さ。デフォルト17|
 
-maxKernelSizeはgridSearch()へ入力されるが、この補助関数へ渡す方法はまだ指定されていない。引数へ追加する場合の正式名・末尾デフォルト値を含めて確認する。
+gridSearch()で受け取ったmaxKernelSizeを、この補助関数の末尾へキーワード引数`maxKernelSize=maxKernelSize`として渡す。補助関数を単独で呼び出して省略した場合は17を使用する。固定値17を常に渡してgridSearch()側の指定を無視しない。
 
 #### 出力
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|blurKernel|np.ndarray|2次元（辺長は未確定）|float|1画像・1候補深度に対応する局所Gaussianカーネル|
+|blurKernel|np.ndarray|(maxKernelSize, maxKernelSize)|float|1画像・1候補深度に対応する局所Gaussianカーネル。デフォルトは(17, 17)|
 
-呼び出しコード: 正式な引数順序とmaxKernelSizeの受け渡しを確定後に記入する。カーネルの正規化・半径0・範囲などの詳細は別仕様書で定める。
+呼び出しコード: 末尾の`maxKernelSize=maxKernelSize`は確定済み。それ以外の正式な引数名・順序を確定後に完全な呼び出しコードを記入する。カーネルの正規化・半径0・範囲などの詳細は別仕様書で定める。
 
 ### calcBlurPixel()
 
@@ -134,7 +135,7 @@ AIF画像全体と局所カーネルを使用し、対象座標の全チャネ�
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |AIFImage|np.ndarray|(C, H, W)|float|畳み込みに必要な周辺画素を含む画像全体|
-|blurKernel|np.ndarray|2次元（辺長は未確定）|float|makeGaussianBlurKernel()から取得した局所カーネル|
+|blurKernel|np.ndarray|(maxKernelSize, maxKernelSize)|float|makeGaussianBlurKernel()から取得した局所カーネル|
 |x|int|-|-|対象画素の列|
 |y|int|-|-|対象画素の行|
 
@@ -223,6 +224,7 @@ optNear, optFar = gridSearch(
 - [ ] 全深度候補とMSE保存用配列を用意してから候補ごとの反復を開始している。
 - [ ] 候補ごとに対象画素のMSE計算を呼び出し、対応するインデックスへ格納している。
 - [ ] 各画像についてカーネル生成の後にcalcBlurPixel()を呼び出し、画像順に画素値を格納している。
+- [ ] gridSearch()で受け取ったmaxKernelSizeを、カーネル生成関数の末尾引数として渡している。
 - [ ] 全画像の画素値を格納した後、元の画素値と生成画素値をともに転置してcalcMSE()へ渡している。
 - [ ] 全候補を評価した後に最小MSEのインデックスを取得している。
 - [ ] 最小候補の先頭・末尾・内部に応じて、指定された隣接候補を取り出している。
@@ -230,7 +232,7 @@ optNear, optFar = gridSearch(
 
 ## 未確定事項
 
-1. makeGaussianBlurKernel()の正式な引数名・順序、maxKernelSizeの受け渡し、局所カーネルの辺長と旧仕様の同名関数との関係。
+1. makeGaussianBlurKernel()の光学パラメータと候補深度の正式な引数名・順序、および旧仕様の同名関数との関係。末尾引数maxKernelSize=17と出力カーネルの辺長は確定済み。
 2. makeGaussianBlurKernel()とcalcBlurPixel()の配置先・専用仕様書。Gaussianの標準偏差、半径0、正規化、画像境界・畳み込みの詳細はそれぞれの仕様で定める。
 3. nearに0を許容するか、maxKernelSizeの一般的な許容条件、個別の例外メッセージ。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
 4. 上記を踏まえたカーネル生成の正式な呼び出しコードと具体的な既知入力・出力。同点処理はnp.argmin()による先頭候補の選択で確定している。
