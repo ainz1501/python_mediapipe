@@ -68,7 +68,7 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 2. 候補数に対応するMSE保存用配列MSEResultを用意する。
 3. for文でdepthSamplesから候補インデックスiと候補深度depthを取り出し、処理フロー4から7を繰り返す。候補ごとに各画像の画素値を格納するfocalPixels・blurPixelsを用意する。
 4. for文で焦点スタックの各画像をインデックスkとともに取り出す。対象座標(y, x)の全チャネル値をfocalPixels[k]へ格納し、その画像について処理フロー5から6を行う。
-5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、末尾引数に`maxKernelSize=maxKernelSize`を指定してblurKernelを取得する。この末尾引数のデフォルト値は17とし、その他の正式な引数名・順序は未確定。
+5. `makeGaussianBlurKernel()`へその画像の光学パラメータと候補深度depthを渡し、末尾の設定引数に`maxKernelSize=maxKernelSize`と`minBlurRadius=2`を指定してblurKernelを取得する。デフォルト値はカーネルサイズ17、最小ボケ半径閾値2pixelとし、その他の正式な引数名・順序は未確定。
 6. `calcBlurPixel(AIFImage, blurKernel, x, y)`を呼び出し、返された全チャネルの画素値をblurPixels[k]へ格納する。
 7. 全K画像の画素値が揃った後、`calcMSE(blurPixels.T, focalPixels.T)`を呼び出し、返されたMSEをMSEResult[i]へ格納する。
 8. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
@@ -112,7 +112,10 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 |合焦距離|浮動小数点スカラー|-|-|m|focalStack.focusDistance[k]|
 |レンズ開口径|float|-|-|m|focalStack.apertureDiameter|
 |ピクセルサイズ|float|-|-|m/pixel|focalStack.pixelSize|
+|minBlurRadius|数値（許容型は未確定）|-|-|pixel|最小ボケ半径閾値。末尾の設定引数へ追加し、デフォルト2|
 |maxKernelSize|int|-|-|pixel|末尾引数。カーネルの一辺の長さ。デフォルト17|
+
+minBlurRadiusはmakeGaussianBlurKernel()への入力であり、今回gridSearch()の公開引数には追加しない。閾値未満のボケ半径の扱い、比較が未満か以下か、引数の許容型・値域は別途確定する。半径を2へ切り上げるなどの処理は推測で追加しない。
 
 gridSearch()で受け取ったmaxKernelSizeを、この補助関数の末尾へキーワード引数`maxKernelSize=maxKernelSize`として渡す。補助関数を単独で呼び出して省略した場合は17を使用する。固定値17を常に渡してgridSearch()側の指定を無視しない。
 
