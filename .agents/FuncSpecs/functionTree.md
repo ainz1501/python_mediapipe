@@ -85,7 +85,8 @@ FocalStack [クラス]
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
-|calcBlurPixel()、局所版makeGaussianBlurKernel()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)（概要・入出力。詳細仕様は未確定）|
+|calcBlurPixel()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)（概要・入出力。詳細仕様は未確定）|
+|局所版makeGaussianBlurKernel()|depthFromDefocus.py|[makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
 |FocalStackのメソッド|depthFromDefocus.py|[myUniqueClass.md](myUniqueClass.md)|

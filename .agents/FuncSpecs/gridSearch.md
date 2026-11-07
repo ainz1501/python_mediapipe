@@ -101,7 +101,7 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 
 1画像の撮影時の光学パラメータと候補深度から、対象画素のボケ生成に用いる局所Gaussianカーネルを取得する。
 
-専用仕様書: 未作成。既存optimizeAIFImage.mdの同名関数は巨大なカーネル行列を返す旧仕様であり、この局所カーネル生成と同じ契約とはみなさない。名称を統一するか変更するかは別途確認する。
+専用仕様書: [makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)。既存optimizeAIFImage.mdの同名関数は巨大なカーネル行列を返す旧仕様であり、この局所カーネル生成と同じ契約とはみなさない。名称を統一するか変更するかは別途確認する。
 
 #### 入力
 
@@ -117,7 +117,7 @@ focalPixels・blurPixelsは、どちらも画像順を第1軸、チャネル順�
 |maxKernelSize|int|-|-|pixel|末尾の設定引数。カーネルの一辺の長さ。デフォルト17|
 |minBlurRadius|int|-|-|pixel|最小ボケ半径閾値。錯乱円の半径がこの値未満であれば0にクリッピングする。デフォルト2|
 
-minBlurRadiusはint型で、makeGaussianBlurKernel()への入力に限る。gridSearch()の公開引数には追加しない。錯乱円の半径がminBlurRadius未満の場合だけ半径を0にし、等しい場合は0にしない。閾値へ切り上げる処理ではない。閾値自体の許容値域と、半径0に対応するカーネルの構成は補助関数の詳細仕様で定める。
+minBlurRadiusは0以上のint型で、makeGaussianBlurKernel()への入力に限る。gridSearch()の公開引数には追加しない。半径0またはminBlurRadius未満の場合は中心だけ1のカーネルを返し、正の半径が閾値と等しい場合は通常のGaussian計算を行う。閾値へ切り上げる処理ではない。光学値は有限かつ正、focusDistance > focalLengthを満たすことも専用仕様に定める。
 
 gridSearch()で受け取ったmaxKernelSizeを、同名のキーワード引数で渡す。固定値17を常に渡して呼び出し元の指定を無視しない。補助関数を単独で呼び出して末尾の設定引数を省略した場合は、カーネルサイズ17、最小ボケ半径閾値2pixelを使用する。
 
@@ -273,8 +273,8 @@ optNear, optFar = gridSearch(
 ## 未確定事項
 
 1. 局所カーネル生成makeGaussianBlurKernel()と、旧仕様の巨大行列を返す同名関数との名称・役割の整理。
-2. makeGaussianBlurKernel()とcalcBlurPixel()の配置先・専用仕様書。Gaussianの標準偏差、半径0のカーネル構成、正規化、画像境界・畳み込みの詳細はそれぞれの仕様で定める。
-3. minBlurRadius自体の許容値域と個別の例外メッセージ。閾値の型int、デフォルト2pixel、半径が閾値未満なら0にする規則は確定済み。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
+2. calcBlurPixel()の専用仕様書と画像境界・畳み込みの詳細。カーネル生成の半径・閾値・正規化・座標はmakeGaussianBlurKernel.mdへ記載した。
+3. 補助関数固有の例外メッセージ。minBlurRadiusは0以上のint型、デフォルト2pixelで確定済み。calcMSE()の型・値域・数値精度は同関数の仕様に従う。
 4. 補助関数の詳細を踏まえた具体的な既知入力・出力。本関数の呼び出しコードと数値条件、同点時の先頭候補選択は確定済み。
 
 ## 参考内容
