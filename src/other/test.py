@@ -132,48 +132,85 @@ if __name__ == "__main__":
 
 if __name__ == "__main__":
     # 今回は5×5・1チャネル・焦点スタック1枚で、実関数を直接呼び出す。
-    # 画像中央の輝点を使い、合焦候補だけMSE=0となる既知入力を用意する。
+    # 鮮明な輝点画像と、独立に計算したボケ画像を比較する。
     smallAIFImage = np.zeros((1, 5, 5), dtype=float)
     smallAIFImage[0, 2, 2] = 9.0
-    smallStackImages = smallAIFImage[np.newaxis].copy()
     beforeAIF = smallAIFImage.copy()
-    beforeStack = smallStackImages.copy()
 
     # [個別テスト 1] gridSearch: 最小MSEが先頭候補の場合。
     # [個別テスト 2] gridSearch: 最小MSEが内部候補の場合。
     # [個別テスト 3] gridSearch: 最小MSEが末尾候補の場合。
-    # 各ケースは仕様書の実入力による3分岐の条件を、指定の5×5へ適用する。
+    # 合焦距離4m、焦点距離1m、開口径12m、画素サイズ0.25m/pixel。
+    # 候補深度1,2,3mのsigmaは24,8,8/3。全候補で通常のGaussianとなる。
+    # 以下は9倍した正規化3×3カーネルの角・辺・中央の固定期待値。
+    # a=exp(-1/(2*sigma**2))として、9*[a*a,a,1]/(1+2*a)**2から算出。
     smallCases = (
-        ("先頭候補が最小", 1.0, 0.5, (1.0, 2.0)),
-        ("内部候補が最小", 2.0, 1.0, (1.0, 3.0)),
-        ("末尾候補が最小", 3.0, 1.0, (2.0, 3.0)),
+        ("先頭候補が最小", 1.0, (0.9994212963447512, 1.000289226204552, 1.0011579098027854), (1.0, 2.0)),
+        ("内部候補が最小", 2.0, (0.9947917020106816, 1.0025939500297192, 1.0104573918383988), (1.0, 3.0)),
+        ("末尾候補が最小", 3.0, (0.9531508850292328, 1.022581628997068, 1.0970699438947975), (2.0, 3.0)),
     )
     smallPassed = 0
-    for number, (name, focus, focal, expected) in enumerate(smallCases, start=1):
+    for number, (name, targetDepth, intensities, expected) in enumerate(smallCases, start=1):
         print(f"\n[個別テスト {number}] {name}")
         print("対象関数: gridSearch")
         print("概要: 5×5画像・3×3カーネル・焦点スタック1枚で返却区間を確認する")
+        # 既知のボケ画像を入力として準備する。AIF画像のコピーは使わない。
+        corner, edge, center = intensities
+        smallStackImages = np.zeros((1, 1, 5, 5), dtype=float)
+        smallStackImages[0, 0, 1:4, 1:4] = np.array([
+            [corner, edge, corner], [edge, center, edge], [corner, edge, corner],
+        ])
+        beforeStack = smallStackImages.copy()
         smallStack = _gridSearchModule.FocalStack(
             img=smallStackImages,
-            focalLength=focal,
-            focusDistance=np.array([focus], dtype=float),
-            apertureDiameter=8.0,
+            focalLength=1.0,
+            focusDistance=np.array([4.0], dtype=float),
+            apertureDiameter=12.0,
             pixelSize=0.25,
         )
         print(f"入力: AIFImage (shape={smallAIFImage.shape}, dtype={smallAIFImage.dtype})\n{smallAIFImage}")
         print(f"focalStack.img (shape={smallStack.img.shape}, dtype={smallStack.img.dtype})\n{smallStack.img}")
-        print(f"focalLength={focal}, focusDistance={smallStack.focusDistance}, apertureDiameter=8.0, pixelSize=0.25")
+        print(f"focalLength={smallStack.focalLength}, focusDistance={smallStack.focusDistance}, apertureDiameter=12.0, pixelSize=0.25")
         print("y=2, x=2, maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3")
         print("実行したコード: gridSearch(smallAIFImage, smallStack, y=2, x=2, maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3)")
         print("期待条件: Python floatの2要素tuple、期待区間と一致、入力画像を保持")
         print(f"期待出力: {expected}")
-        # 対象を差し替えず直接実行し、固定の期待区間と比較する。
+        print(f"期待する最良候補: {targetDepth}m、そのMSEは許容誤差1e-4以内で0")
+        observed = []
+
+        def observeSearch(frame, event, argument):
+            # 実関数のMSE返却時に読むだけ。入力・戻り値・ローカル変数は変更しない。
+            if (event == "return" and frame.f_code is _gridSearchModule.calcMSE.__code__
+                    and frame.f_back is not None
+                    and frame.f_back.f_code is _gridSearchModule.gridSearch.__code__):
+                depth = float(frame.f_back.f_locals["depth"])
+                generated = frame.f_locals["blurStack"].copy()
+                observed.append((depth, argument))
+                bestDepth, bestMSE = min(observed, key=lambda item: item[1])
+                print(f"候補深度={depth:.1f}m | 生成画素={generated.tolist()} "
+                      f"| 観測画素={frame.f_locals['allImg'].tolist()} | MSE={argument:.12g} "
+                      f"| 現在の最良候補={bestDepth:.1f}m (MSE={bestMSE:.12g})")
+            return observeSearch
+
+        # 実際の探索中の計算を読み取り専用で表示し、終了後は元のトレースへ戻す。
+        previousTrace = _gridSearchSys.gettrace()
         try:
-            actual = _gridSearchModule.gridSearch(
-                smallAIFImage, smallStack, y=2, x=2,
-                maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3,
-            )
+            try:
+                _gridSearchSys.settrace(observeSearch)
+                actual = _gridSearchModule.gridSearch(
+                    smallAIFImage, smallStack, y=2, x=2,
+                    maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3,
+                )
+            finally:
+                _gridSearchSys.settrace(previousTrace)
             print(f"実際の出力: {actual}")
+            # 異なる入力、全候補の評価、既知の最良候補と返却区間を確認する。
+            assert not np.array_equal(smallAIFImage, smallStack.img[0])
+            assert [item[0] for item in observed] == [1.0, 2.0, 3.0]
+            bestDepth, bestMSE = min(observed, key=lambda item: item[1])
+            assert bestDepth == targetDepth
+            np.testing.assert_allclose(bestMSE, 0.0, rtol=0.0, atol=1e-4)
+            assert all(mse > bestMSE for depth, mse in observed if depth != targetDepth)
             assert type(actual) is tuple and len(actual) == 2
             assert all(type(value) is float for value in actual)
             np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
