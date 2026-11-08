@@ -104,7 +104,7 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 ### 個別テスト
 
 - `initAIFImage()`の実関数が3次元の`np.ndarray`を返すことを確認する。
-- `alternatingMinimization()`の仮置きが、2次元の深度マップと3次元のAIF画像を`np.ndarray`として返すことを確認する。
+- 実際の`alternatingMinimization()`が、2次元の深度マップと3次元のAIF画像を`np.ndarray`として返すことを確認する。内部には候補深度MSE・カーネル行列生成・AIF更新の仮置きが残る。
 - 各関数が返す配列が空でないことを確認する。
 
 ### 統合テスト
@@ -134,7 +134,7 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 
 ### 不変条件
 
-- 深度マップの全要素が0以上であることを確認する。
+- 深度マップの全要素が有限かつ既定の探索範囲0.1以上10以下であることを確認する。黄金分割探索の候補深度MSEは仮置きのため、深度0との一致や真の最適深度との一致は期待しない。AIF画像は既知のラベル1の画像と比較する。
 - AIF画像の全要素が0以上255以下であることを確認する。
 - 本関数は画像上の座標およびカメラ座標を返さないため、座標範囲と基準カメラ原点の不変条件は本関数のテスト対象外とする。
 

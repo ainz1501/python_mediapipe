@@ -36,7 +36,7 @@ if __name__ == "__main__":
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を固定期待値と比較する（カーネル行列・AIF更新・黄金分割探索は仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（カーネル行列・AIF更新・候補深度MSEは仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
@@ -125,20 +125,35 @@ if __name__ == "__main__":
                     assert type(actual) is float
                 actual = describe(actual)
             print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
-            assert actual == expected
+            if function in (optimizeDepthMap, alternatingMinimization, depthFromDefocus) and not isinstance(actual, str):
+                # 深度の真値は未検証。全値は表示した上で、型・shape・範囲を直接検証する。
+                depthShown = actual[0] if isinstance(actual, tuple) else actual
+                goal = expected[0] if isinstance(expected, tuple) else expected
+                values = np.asarray(depthShown["値"])
+                assert depthShown["型"] == "ndarray" and depthShown["shape"] == goal["shape"]
+                assert np.issubdtype(np.dtype(depthShown["要素型"]), np.floating)
+                assert np.all(np.isfinite(values)) and np.all((0.1 <= values) & (values <= 10.0))
+                if isinstance(actual, tuple):
+                    assert actual[1] == expected[1]
+            else:
+                assert actual == expected
             np.testing.assert_equal({key: describe(value) for key, value in inputs.items()}, original)
         except Exception:
             print("出力比較: 不一致\n結果: 不合格")
             raise
         print("出力比較: 一致\n結果: 合格")
 
+    def depthExpected(shape):
+        return {"型": "ndarray", "shape": shape,
+                "条件": "np.isfinite(depth).all() and np.all((0.1 <= depth) & (depth <= 10.0))、浮動小数点要素"}
+
     stack = makeStack()
     initial = np.array([[[9., 10.]], [[11., 12.]]])
     depth = np.zeros((1, 2))
 
-    # 個別テスト1: 深度更新の仮置きへ実際に入力し、ゼロ深度と型・shapeを確認する。
-    run("個別テスト", "深度更新の仮置き契約", optimizeDepthMap,
-        {"AIFImage": initial, "focalStack": stack}, describe(depth))
+    # 個別テスト1: 深度更新の実関数へ入力し、型・shape・探索範囲を確認する。
+    run("個別テスト", "深度更新の接続と不変条件", optimizeDepthMap,
+        {"AIFImage": initial, "focalStack": stack}, depthExpected((1, 2)))
 
     # 個別テスト2: 生成関数へ深度と焦点スタックを直接渡し、ゼロ行列を確認する。
     run("個別テスト", "NumPyカーネル生成の仮置き契約", makeGaussianFullKernel,
@@ -152,18 +167,18 @@ if __name__ == "__main__":
 
     # 個別テスト4: 反復本体へ初期画像を直接渡し、深度とAIFの既知出力を比較する。
     run("個別テスト", "反復本体の接続と戻り値", alternatingMinimization,
-        {"initialAIFImage": initial, "focalStack": stack}, (describe(depth), describe(initial)))
+        {"initialAIFImage": initial, "focalStack": stack}, (depthExpected((1, 2)), describe(initial)))
 
     # 個別テスト5: 値域の境界0と255を含む1画像・1チャネルで形状と値を確認する。
     border = np.array([[[0., 255.]]])
     borderStack = makeStack(border[np.newaxis])
     run("個別テスト", "画像値の両端と単一チャネル", alternatingMinimization,
-        {"initialAIFImage": border, "focalStack": borderStack}, (describe(depth), describe(border)))
+        {"initialAIFImage": border, "focalStack": borderStack}, (depthExpected((1, 2)), describe(border)))
 
     # 個別テスト6: dtype=floatのAIF画像を本体へ入力し、保持される値と型を確認する。
     single = np.array(initial, dtype=float)
     run("個別テスト", "floatのAIF入力", alternatingMinimization,
-        {"initialAIFImage": single, "focalStack": stack}, (describe(depth), describe(single)))
+        {"initialAIFImage": single, "focalStack": stack}, (depthExpected((1, 2)), describe(single)))
 
     # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
     # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
@@ -180,7 +195,7 @@ if __name__ == "__main__":
     }
     run("個別テスト", "チャネル別ボケ生成の内部shape・値・MSEへの接続", alternatingMinimization,
         {"initialAIFImage": initial, "focalStack": stack},
-        (describe(depth), describe(initial)), middleExpected)
+        (depthExpected((1, 2)), describe(initial)), middleExpected)
 
     # 個別テスト8: 高さ・幅の両方が2の画像で、チャネル別の行優先の平坦化を確認する。
     squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
@@ -198,7 +213,7 @@ if __name__ == "__main__":
     }
     run("個別テスト", "2×2画像のチャネル別平坦化順序", alternatingMinimization,
         {"initialAIFImage": squareInitial, "focalStack": squareStack},
-        (describe(np.zeros((2, 2))), describe(squareInitial)), squareExpected)
+        (depthExpected((2, 2)), describe(squareInitial)), squareExpected)
 
     # 個別テスト9: 既知の非ゼロ行列を直接渡し、画像1つの返却と入力保持を確認する。
     run("個別テスト", "AIF更新の単一戻り値契約", optimizeAIFImage,
@@ -214,13 +229,13 @@ if __name__ == "__main__":
                     "blurStackのチャネルshape": [(1,)]}
     run("個別テスト", "実MSEが閾値以下なら初回で終了", alternatingMinimization,
         {"initialAIFImage": zero, "focalStack": makeStack(zero[np.newaxis])},
-        (describe(np.zeros((1, 1))), describe(zero)), zeroExpected)
+        (depthExpected((1, 1)), describe(zero)), zeroExpected)
 
     # 統合テスト1: ラベル決定・交互反復の実関数を通し、2枚目の画像を選ぶ既知結果を確認する。
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])
     run("統合テスト", "Depth from Defocusからの接続", depthFromDefocus,
         {"focalStack": makeStack(images)},
-        (describe(depth), describe(np.array([[[255., 255.]]]))))
+        (depthExpected((1, 2)), describe(np.array([[[255., 255.]]]))))
 
     # 異常系テスト1〜4: 各引数のNoneと代表的な不適切型1種を直接入力する。
     invalid = [

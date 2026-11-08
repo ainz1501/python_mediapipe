@@ -52,7 +52,14 @@ if __name__ == "__main__":
             print("結果     : 不合格")
             raise
         print(f"実際の出力: {pformat(actualOutput, sort_dicts=False)}")
-        if actualOutput != expectedOutput:
+        if isinstance(expectedOutput, dict) and isinstance(expectedOutput.get("depthMap"), str):
+            # 全画素の深度は表示を保持し、真値の代わりに探索範囲の不変条件で検証する。
+            values = np.asarray(actualOutput["depthMap"])
+            matches = np.all(np.isfinite(values)) and np.all((0.1 <= values) & (values <= 10.0))
+            matches = matches and all(actualOutput[key] == value for key, value in expectedOutput.items() if key != "depthMap")
+        else:
+            matches = actualOutput == expectedOutput
+        if not matches:
             print("出力比較 : 不一致")
             print("結果     : 不合格")
             raise AssertionError("実際の出力が期待出力と一致しません")
@@ -199,8 +206,7 @@ if __name__ == "__main__":
     def testIntegratedFlow():
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
-        # 全画素でコストの小さいラベル1の画像と、仮置き深度マップを既知出力と比較する。
-        expectedDepthMap = np.zeros((2, 2), dtype=float)
+        # AIFは既知画像と比較し、深度は真値未検証のためshape・型・探索範囲で検証する。
         expectedAIFImage = np.array(
             [
                 [[20.0, 50.0], [80.0, 110.0]],
@@ -208,7 +214,9 @@ if __name__ == "__main__":
                 [[40.0, 70.0], [100.0, 130.0]],
             ]
         )
-        np.testing.assert_array_equal(actualDepthMap, expectedDepthMap)
+        require(actualDepthMap.shape == (2, 2), "depthMapのshapeが異なります")
+        require(np.issubdtype(actualDepthMap.dtype, np.floating), "depthMapの要素は浮動小数点型です")
+        require(np.all(np.isfinite(actualDepthMap)) and np.all((0.1 <= actualDepthMap) & (actualDepthMap <= 10.0)), "depthMapは探索範囲内の有限値である必要があります")
         np.testing.assert_array_equal(actualAIFImage, expectedAIFImage)
         # 実際の戻り値が深度と画像値の不変条件を満たすことを確認する。
         require(np.all(actualDepthMap >= 0.0), "depthMapに負の値が含まれています")
@@ -238,7 +246,7 @@ if __name__ == "__main__":
         {
             "depthMapの型": "ndarray",
             "depthMapのshape": (2, 2),
-            "depthMap": [[0.0, 0.0], [0.0, 0.0]],
+            "depthMap": "np.isfinite(depthMap).all() and np.all((0.1 <= depthMap) & (depthMap <= 10.0))",
             "AIFImageの型": "ndarray",
             "AIFImageのshape": (3, 2, 2),
             "AIFImage": [

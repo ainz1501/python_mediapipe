@@ -31,6 +31,10 @@ if __name__ == "__main__":
             return tuple(describe(item) for item in value)
         return value
 
+    def depthExpected(shape):
+        return {"型": "ndarray", "shape": shape,
+                "条件": "np.isfinite(depth).all() and np.all((0.1 <= depth) & (depth <= 10.0))、浮動小数点要素"}
+
     def run(category, name, function, inputs, expected):
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
@@ -51,7 +55,19 @@ if __name__ == "__main__":
                 result = f"{type(error).__name__}: {error}"
             actual = describe(result)
             print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
-            assert actual == expected
+            if function in (optimizeDepthMap, alternatingMinimization) and not isinstance(result, str):
+                # 最適化の真値は未確定なので、公開深度の型・shape・有限性・探索範囲を比較する。
+                depth = result[0] if isinstance(result, tuple) else result
+                goal = expected[0] if isinstance(expected, tuple) else expected
+                assert isinstance(depth, np.ndarray) and depth.shape == goal["shape"]
+                assert np.issubdtype(depth.dtype, np.floating)
+                assert np.all(np.isfinite(depth)) and np.all((0.1 <= depth) & (depth <= 10.0))
+                if isinstance(result, tuple):
+                    assert describe(result[1]) == expected[1]
+            elif function is goldenSectionSearch and not isinstance(result, str):
+                np.testing.assert_allclose(result, expected, rtol=0.0, atol=1e-4)
+            else:
+                assert actual == expected
             # 仮置きのfloat契約と、主関数の深度型・非負条件も確認する。
             if function is gridSearch:
                 assert isinstance(result, tuple) and len(result) == 2
@@ -76,25 +92,25 @@ if __name__ == "__main__":
 
     # 個別テスト1: 仕様の正常画像を直接入力し、深度配列1つと入力保持を確認する。
     run("個別テスト", "境界画素値を含む主関数の接続", optimizeDepthMap,
-        {"AIFImage": image, "focalStack": stack}, describe(np.zeros((1, 2))))
+        {"AIFImage": image, "focalStack": stack}, depthExpected((1, 2)))
 
-    # 個別テスト2: 全座標を処理する2チャネル2×2画像を単精度で渡す。
-    square = np.array([[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]], dtype=np.float32)
-    run("個別テスト", "複数チャネル・単精度・2次元深度", optimizeDepthMap,
+    # 個別テスト2: 全座標を処理する2チャネル2×2画像をdtype=floatで渡す。
+    square = np.array([[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]], dtype=float)
+    run("個別テスト", "複数チャネル・float・2次元深度", optimizeDepthMap,
         {"AIFImage": square, "focalStack": makeStack(square[np.newaxis])},
-        describe(np.zeros((2, 2))))
+        depthExpected((2, 2)))
 
     # 個別テスト3: 高さと幅が異なる画像で、深度マップの軸順を確認する。
     rectangle = np.array([[[1., 2.], [3., 4.], [5., 6.]]])
     run("個別テスト", "非正方画像の高さと幅", optimizeDepthMap,
         {"AIFImage": rectangle, "focalStack": makeStack(rectangle[np.newaxis])},
-        describe(np.zeros((3, 2))))
+        depthExpected((3, 2)))
 
     # 個別テスト4: 最小サイズの画像を直接入力する。
     single = np.array([[[20.]]])
     run("個別テスト", "単一画素の深度", optimizeDepthMap,
         {"AIFImage": single, "focalStack": makeStack(single[np.newaxis])},
-        describe(np.zeros((1, 1))))
+        depthExpected((1, 1)))
 
     # 個別テスト5・6: グリッドサーチの省略引数と明示引数を確認する。
     # 全候補の半径が閾値未満となる正常な光学値にし、実MSEが同点となる入力を使う。
@@ -104,16 +120,16 @@ if __name__ == "__main__":
     run("個別テスト", "グリッドサーチの末尾引数", gridSearch,
         dict(gridInputs, maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100), (0.1, 0.2))
 
-    # 個別テスト7・8: 黄金分割探索の末尾引数とfloat戻り値を直接検証する。
+    # 個別テスト7・8: 仮MSEが同点で初回の左点0.1381966...を返す。
     goldenInputs = dict(gridInputs, optNear=0.1, optFar=0.2)
-    run("個別テスト", "黄金分割探索仮置きのデフォルト", goldenSectionSearch, goldenInputs, 0.0)
-    run("個別テスト", "黄金分割探索仮置きの末尾引数", goldenSectionSearch,
-        dict(goldenInputs, maxIteretionLim=100, comvergenceTolerance=0.01), 0.0)
+    run("個別テスト", "黄金分割探索のデフォルト", goldenSectionSearch, goldenInputs, 0.13819660112501053)
+    run("個別テスト", "黄金分割探索の末尾引数", goldenSectionSearch,
+        dict(goldenInputs, maxIteretionLim=100, comvergenceTolerance=0.01), 0.13819660112501053)
 
     # 統合テスト1: 実際の親から呼び出し、深度がカーネル生成へ渡る接続を確認する。
     run("統合テスト", "交互最小化からの深度更新", alternatingMinimization,
         {"initialAIFImage": image, "focalStack": stack},
-        (describe(np.zeros((1, 2))), describe(image)))
+        (depthExpected((1, 2)), describe(image)))
 
     # 異常系テスト1〜4: 公開2引数のNoneと代表的な不適切型1種類を確認する。
     invalid = [

@@ -13,7 +13,7 @@
 
 実装状態は2026-10-30時点の`src/modules/myCameraCalibration.py`、`src/modules/eightPointAlgorithm.py`、`src/modules/depthFromDefocus.py`との照合結果である。未作成部分の枝は仕様上の予定であり、現在のコードが実際に呼び出していることを示すものではない。
 
-optimizeDepthMap()とその直下の探索2関数の状態は2026-11-04の実装に合わせて更新した。親フローは実装済み、探索2関数は接続用の仮置きである。
+optimizeDepthMap()とその直下の探索2関数は本体あり。2026-11-09にgoldenSectionSearch()の主処理とcalcDepthMSE()の入出力のみの仮置きを追加した。実MSEによる黄金分割探索の精度は未検証である。
 
 ## 関数の親子関係
 
@@ -37,7 +37,8 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │   │   ├── makeGaussianBlurKernel() [本体あり・局所版]
 │       │   │   ├── calcBlurPixel() [本体あり]
 │       │   │   └── calcMSE() [本体あり・再掲]
-│       │   └── goldenSectionSearch() [仮置き]
+│       │   └── goldenSectionSearch() [本体あり]
+│       │       └── calcDepthMSE() [仮置き]
 │       ├── makeGaussianFullKernel() [仮置き]
 │       ├── optimizeAIFImage() [仮置き]
 │       │   ├── makeGaussianBlurKernel() [未作成]
@@ -49,7 +50,7 @@ myExtrinsicParameterCalibration() [本体あり]
 └── recoverRealScaleTranslation() [仮置き]
 ```
 
-gridSearch()の局所カーネル生成・対象画素の畳み込み・MSE計算の枝は2026-11-06の仕様に合わせた。makeGaussianBlurKernel()はoptimizeAIFImage.mdの巨大行列生成と同名だが契約が異なり、同一の公開関数として統一済みという意味ではない。内部のcalcBlurRadius()やGaussianPSF()の呼び出しは未確定のため補完しない。goldenSectionSearch()内のMSE計算も、名前のない補助関数へ分離したものとしては描いていない。
+gridSearch()の局所カーネル生成・対象画素の畳み込み・MSE計算の枝は同関数の仕様に合わせた。makeGaussianBlurKernel()はoptimizeAIFImage.mdの巨大行列生成と同名だが契約が異なり、同一の公開関数として統一済みという意味ではない。内部のcalcBlurRadius()やGaussianPSF()の呼び出しは未確定のため補完しない。calcDepthMSE()の内部処理は未実装のため、その下の予定の呼び出しは実行済みの枝として描かない。
 
 ## 独自クラスのメソッド
 
@@ -83,7 +84,9 @@ FocalStack [クラス]
 |alternatingMinimization()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
 |makeGaussianFullKernel()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)（呼び出しのみ。専用仕様書は未作成）|
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
-|optimizeDepthMap()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
+|optimizeDepthMap()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
+|goldenSectionSearch()|depthFromDefocus.py|[goldenSectionSearch.md](goldenSectionSearch.md)|
+|calcDepthMSE()|depthFromDefocus.py|[calcDepthMSE.md](calcDepthMSE.md)|
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
 |calcBlurPixel()|depthFromDefocus.py|[calcBlurPixel.md](calcBlurPixel.md)|
 |局所版makeGaussianBlurKernel()|depthFromDefocus.py|[makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)|
@@ -94,7 +97,7 @@ FocalStack [クラス]
 ## 仕様書内の表記差
 
 - `estimateCandidateExrinsicParameter()`と`chackCheirality()`は`eightPointAlgorithm.md`の綴りをそのまま使用した。ここでは公開名を独自に修正しない。
-- `optimizeDepthMap.md`には`goldenSectionSearch`と`goldSectionSearch`の両表記がある。本ツリーでは同仕様書の構造図と処理フローにある`goldenSectionSearch()`を採用したが、実装前に正式名を統一する必要がある。
+- `optimizeDepthMap.md`の旧参考内容には`goldSectionSearch`も残るが、公開関数と専用仕様書の正式名は`goldenSectionSearch()`へ統一した。
 - `bFinishUpdate()`は`alternatingMinimization.md`の旧参考内容に残る終了判定案である。現在の主処理フローは`calcMSE()`の戻り値で親関数が終了を判定するため、旧案を現在のツリーへ含めない。
 - 古い参考ツリーの較正関数配置先は`triangulate3DHPE`となっているが、現在の較正仕様と配置済みコードに合わせて`myCameraCalibration.py`を使用した。
 

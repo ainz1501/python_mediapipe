@@ -689,7 +689,107 @@ def goldenSectionSearch(
     focalStack: FocalStack, y: int, x: int,
     maxIteretionLim: int = 100, comvergenceTolerance: float = 0.01,
 ) -> float:
-    """仮置き: 探索せず、接続用のfloat値を返す。"""
+    """黄金比で区間を更新し、最終評価点のうちMSEが小さい深度を返す。"""
+    # ===== 入力チェック開始 =====
+    if AIFImage is None:
+        raise TypeError("AIFImageにNoneは指定できません")
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    for name, image, dimensions in (
+        ("AIFImage", AIFImage, 3), ("focalStack.img", focalStack.img, 4),
+    ):
+        if not isinstance(image, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(image.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if image.ndim != dimensions:
+            shape = "(C, H, W)" if dimensions == 3 else "(K, C, H, W)"
+            raise ValueError(f"{name}は{shape}の形状である必要があります")
+        if any(size < 1 for size in image.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(image)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+        if not np.all((image >= 0.0) & (image <= 255.0)):
+            raise ValueError(f"{name}の値は0以上255以下である必要があります")
+    if AIFImage.shape != focalStack.img.shape[1:]:
+        raise ValueError("AIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります")
+    for name in ("focalLength", "apertureDiameter", "pixelSize"):
+        value = getattr(focalStack, name)
+        if not isinstance(value, float):
+            raise TypeError(f"focalStack.{name}はfloat型である必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"focalStack.{name}は有限値である必要があります")
+        if value <= 0.0:
+            raise ValueError(f"focalStack.{name}は0より大きい必要があります")
+    if not isinstance(focalStack.focusDistance, np.ndarray):
+        raise TypeError("focalStack.focusDistanceはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.focusDistance.dtype, np.floating):
+        raise TypeError("focalStack.focusDistanceの要素は浮動小数点型である必要があります")
+    if focalStack.focusDistance.shape != (focalStack.img.shape[0],):
+        raise ValueError("focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります")
+    if not np.all(np.isfinite(focalStack.focusDistance)):
+        raise ValueError("focalStack.focusDistanceの要素は有限値である必要があります")
+    if np.any(focalStack.focusDistance <= 0.0):
+        raise ValueError("focalStack.focusDistanceの要素は0より大きい必要があります")
+    for name, value in (("optNear", optNear), ("optFar", optFar), ("comvergenceTolerance", comvergenceTolerance)):
+        if not isinstance(value, float):
+            raise TypeError(f"{name}はfloat型である必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"{name}は有限値である必要があります")
+    if not 0.0 < optNear < optFar:
+        raise ValueError("探索区間は0 < optNear < optFarを満たす必要があります")
+    if not isinstance(maxIteretionLim, int) or isinstance(maxIteretionLim, bool):
+        raise TypeError("maxIteretionLimはint型である必要があります")
+    if maxIteretionLim < 1:
+        raise ValueError("maxIteretionLimは1以上である必要があります")
+    if comvergenceTolerance < 0.0:
+        raise ValueError("comvergenceToleranceは0以上である必要があります")
+    for name, value, size in (("y", y, AIFImage.shape[1]), ("x", x, AIFImage.shape[2])):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name}はint型である必要があります")
+        if not 0 <= value < size:
+            axis = "高さH" if name == "y" else "幅W"
+            raise ValueError(f"{name}は0以上画像の{axis}未満である必要があります")
+    if np.any(focalStack.focusDistance <= focalStack.focalLength):
+        raise ValueError("focalStack.focusDistanceはfocalLengthより大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 探索区間・画像全体・対象座標・反復条件を受け取る。
+    # 処理フロー 2: 探索区間と反復回数を初期化する。
+    Z1, Z2 = optNear, optFar
+    iterationCount = 0
+    # 処理フロー 3: 黄金比を求める。
+    phi = (1.0 + np.sqrt(5.0)) / 2.0
+    while True:
+        # 処理フロー 4: 現在の区間で左側の評価点Z3を求める。
+        # (Z2 + phi * Z1)/(1 + phi)の同値式で、積の桁あふれを避ける。
+        Z3 = Z1 + (Z2 - Z1) / (1.0 + phi)
+        # 処理フロー 5: 右側の評価点Z4を求める。
+        Z4 = Z1 + (Z2 - Z3)
+        # 処理フロー 6: Z3における対象画素のMSEを取得する。
+        e3 = calcDepthMSE(Z3, AIFImage, focalStack, y, x)
+        # 処理フロー 7: 同じ条件でZ4におけるMSEを取得する。
+        e4 = calcDepthMSE(Z4, AIFImage, focalStack, y, x)
+        # 処理フロー 8: MSEを比較し、同点なら左側の区間を残す。
+        if e4 < e3:
+            Z1 = Z3
+        else:
+            Z2 = Z4
+        # 処理フロー 9: 反復回数を1増やす。
+        iterationCount += 1
+        # 処理フロー 10: 反復上限またはMSE閾値に達したら終了する。
+        if iterationCount >= maxIteretionLim or min(e3, e4) <= comvergenceTolerance:
+            break
+    # 処理フロー 11: 最終反復でMSEが小さい深度を返し、同点はZ3を選ぶ。
+    return float(Z4 if e4 < e3 else Z3)
+
+
+def calcDepthMSE(
+    depth: float, AIFImage: np.ndarray, focalStack: FocalStack, y: int, x: int,
+) -> float:
+    """仮置き: 画素生成とMSE計算は行わず、接続用のfloat値0.0を返す。"""
     return 0.0
 
 

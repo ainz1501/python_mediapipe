@@ -138,9 +138,9 @@ if __name__ == "__main__":
         run("個別テスト", f"合焦候補{focus}が唯一の最小MSE", gridSearch,
             {"AIFImage": focused[0], "focalStack": focusedStack, "y": 0, "x": 0,
              "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}, expected)
-    # 統合テスト1: 実際の親から新しい探索区間を取得する。黄金分割探索は仮置きのまま。
+    # 統合テスト1: 共通入力の同点区間[0.1,0.2]から、黄金分割の初回左点を各画素へ格納する。
     run("統合テスト", "深度更新からグリッドサーチへの接続", optimizeDepthMap,
-        {"AIFImage": image, "focalStack": stack}, describe(np.zeros((1, 2))))
+        {"AIFImage": image, "focalStack": stack}, describe(np.full((1, 2), 0.13819660112501053, dtype=float)))
 
     # 異常系テスト: 座標と末尾の探索条件について、None・代表型・数値条件を独立に確認する。
     for key in ("y", "x", "maxKernelSize", "near", "far", "SamplingNum"):
