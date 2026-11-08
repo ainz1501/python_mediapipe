@@ -1,3 +1,9 @@
+import sys as _gridSearchSys
+from pathlib import Path as _GridSearchPath
+
+_gridSearchSys.path.insert(0, str(_GridSearchPath(__file__).resolve().parents[2]))
+from src.modules import depthFromDefocus as _gridSearchModule
+
 import numpy as np
 
 
@@ -122,3 +128,65 @@ if __name__ == "__main__":
             pass
         else:
             raise AssertionError("depthFromDefocus must reject invalid focalStack type")
+
+
+if __name__ == "__main__":
+    # 今回は5×5・1チャネル・焦点スタック1枚で、実関数を直接呼び出す。
+    # 画像中央の輝点を使い、合焦候補だけMSE=0となる既知入力を用意する。
+    smallAIFImage = np.zeros((1, 5, 5), dtype=float)
+    smallAIFImage[0, 2, 2] = 9.0
+    smallStackImages = smallAIFImage[np.newaxis].copy()
+    beforeAIF = smallAIFImage.copy()
+    beforeStack = smallStackImages.copy()
+
+    # [個別テスト 1] gridSearch: 最小MSEが先頭候補の場合。
+    # [個別テスト 2] gridSearch: 最小MSEが内部候補の場合。
+    # [個別テスト 3] gridSearch: 最小MSEが末尾候補の場合。
+    # 各ケースは仕様書の実入力による3分岐の条件を、指定の5×5へ適用する。
+    smallCases = (
+        ("先頭候補が最小", 1.0, 0.5, (1.0, 2.0)),
+        ("内部候補が最小", 2.0, 1.0, (1.0, 3.0)),
+        ("末尾候補が最小", 3.0, 1.0, (2.0, 3.0)),
+    )
+    smallPassed = 0
+    for number, (name, focus, focal, expected) in enumerate(smallCases, start=1):
+        print(f"\n[個別テスト {number}] {name}")
+        print("対象関数: gridSearch")
+        print("概要: 5×5画像・3×3カーネル・焦点スタック1枚で返却区間を確認する")
+        smallStack = _gridSearchModule.FocalStack(
+            img=smallStackImages,
+            focalLength=focal,
+            focusDistance=np.array([focus], dtype=float),
+            apertureDiameter=8.0,
+            pixelSize=0.25,
+        )
+        print(f"入力: AIFImage (shape={smallAIFImage.shape}, dtype={smallAIFImage.dtype})\n{smallAIFImage}")
+        print(f"focalStack.img (shape={smallStack.img.shape}, dtype={smallStack.img.dtype})\n{smallStack.img}")
+        print(f"focalLength={focal}, focusDistance={smallStack.focusDistance}, apertureDiameter=8.0, pixelSize=0.25")
+        print("y=2, x=2, maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3")
+        print("実行したコード: gridSearch(smallAIFImage, smallStack, y=2, x=2, maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3)")
+        print("期待条件: Python floatの2要素tuple、期待区間と一致、入力画像を保持")
+        print(f"期待出力: {expected}")
+        # 対象を差し替えず直接実行し、固定の期待区間と比較する。
+        try:
+            actual = _gridSearchModule.gridSearch(
+                smallAIFImage, smallStack, y=2, x=2,
+                maxKernelSize=3, near=1.0, far=3.0, SamplingNum=3,
+            )
+            print(f"実際の出力: {actual}")
+            assert type(actual) is tuple and len(actual) == 2
+            assert all(type(value) is float for value in actual)
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+            np.testing.assert_array_equal(smallAIFImage, beforeAIF)
+            np.testing.assert_array_equal(smallStack.img, beforeStack)
+        except Exception:
+            print("期待出力との比較: 不一致\n結果: 不合格")
+            print(f"個別テスト: {smallPassed}/3件合格（以降は未実行）")
+            print("統合テスト: 0/0件合格\n異常系テスト: 0/0件合格")
+            print(f"全体: {smallPassed}/3件合格")
+            raise
+        smallPassed += 1
+        print("期待出力との比較: 一致\n結果: 合格")
+    print(f"\n個別テスト: {smallPassed}/3件合格")
+    print("統合テスト: 0/0件合格\n異常系テスト: 0/0件合格")
+    print(f"全体: {smallPassed}/3件合格")
