@@ -477,8 +477,55 @@ def makeGaussianBlurKernel(
     apertureDiameter: float, pixelSize: float,
     maxKernelSize: int = 17, minBlurRadius: int = 2,
 ) -> np.ndarray:
-    """仮置き: Gaussian計算をせず、指定サイズのゼロカーネルを返す。"""
-    return np.zeros((maxKernelSize, maxKernelSize), dtype=float)
+    """光学値からボケ半径を求め、総和1の局所Gaussianカーネルを返す。"""
+    # ===== 入力チェック開始 =====
+    for name, value in (
+        ("depth", depth), ("focalLength", focalLength), ("focusDistance", focusDistance),
+        ("apertureDiameter", apertureDiameter), ("pixelSize", pixelSize),
+    ):
+        if value is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(value, (float, np.floating)):
+            raise TypeError(f"{name}は浮動小数点スカラーである必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"{name}は有限値である必要があります")
+        if value <= 0.0:
+            raise ValueError(f"{name}は0より大きい必要があります")
+    if focusDistance <= focalLength:
+        raise ValueError("focusDistanceはfocalLengthより大きい必要があります")
+    for name, value in (("maxKernelSize", maxKernelSize), ("minBlurRadius", minBlurRadius)):
+        if value is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name}はint型である必要があります")
+    if maxKernelSize < 1 or maxKernelSize % 2 == 0:
+        raise ValueError("maxKernelSizeは1以上の奇数である必要があります")
+    if minBlurRadius < 0:
+        raise ValueError("minBlurRadiusは0以上である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 錯乱円の実直径bとpixel単位の半径sigmaを計算する。
+    b = apertureDiameter * abs(depth - focusDistance) / depth * focalLength / (focusDistance - focalLength)
+    sigma = b / (2 * pixelSize)
+    # 処理フロー 2: 半径rとカーネル配列を用意する。
+    r = maxKernelSize // 2
+    blurKernel = np.zeros((maxKernelSize, maxKernelSize), dtype=float)
+    # 処理フロー 3: 半径0または閾値未満なら中心だけ1として返す。
+    if sigma == 0.0 or sigma < minBlurRadius:
+        blurKernel[r, r] = 1.0
+        return blurKernel
+    # 処理フロー 4: 相対座標のGaussian値を[v+r, u+r]へ格納する。
+    # sigmaの二乗の桁あふれを避けるため、同値な座標/sigmaの式を使う。
+    with np.errstate(over="ignore", under="ignore"):
+        for v in range(-r, r + 1):
+            for u in range(-r, r + 1):
+                scaledX = np.divide(u, sigma)
+                scaledY = np.divide(v, sigma)
+                blurKernel[v + r, u + r] = np.exp(-0.5 * (scaledX**2 + scaledY**2))
+    # 処理フロー 5: 全要素の合計で割り、総和1へ正規化する。
+    blurKernel /= np.sum(blurKernel)
+    # 処理フロー 6: 正規化したカーネル配列を返す。
+    return blurKernel
 
 
 def calcBlurPixel(AIFImage: np.ndarray, blurKernel: np.ndarray, x: int, y: int) -> np.ndarray:

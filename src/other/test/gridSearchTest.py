@@ -112,11 +112,11 @@ if __name__ == "__main__":
     # 個別テスト5: 行と列を入れ替えた別の有効座標と1画像・複数チャネルを入力する。
     run("個別テスト", "画像内の別座標", gridSearch,
         dict(base, AIFImage=square, focalStack=makeStack(square[np.newaxis]), y=1, x=0), (1.0, 2.0))
-    # 個別テスト6: 新規のカーネル仮置きへ直接入力し、3×3ゼロ配列だけを確認する。
-    run("個別テスト", "局所カーネル生成の仮置き契約", makeGaussianBlurKernel,
+    # 個別テスト6: 合焦時の実カーネル生成へ直接入力し、中心1・他0を確認する。
+    run("個別テスト", "合焦時の局所カーネル", makeGaussianBlurKernel,
         {"depth": 1.0, "focalLength": 0.05, "focusDistance": 1.0,
          "apertureDiameter": 0.01, "pixelSize": 0.000005, "maxKernelSize": 3, "minBlurRadius": 2},
-        describe(np.zeros((3, 3))))
+        describe(np.array([[0., 0., 0.], [0., 1., 0.], [0., 0., 0.]])))
     # 個別テスト7: 新規の画素仮置きへ直接入力し、全チャネル分のゼロ画素を確認する。
     run("個別テスト", "画素畳み込みの仮置き契約", calcBlurPixel,
         {"AIFImage": square, "blurKernel": np.ones((3, 3)) / 9.0, "x": 1, "y": 0},

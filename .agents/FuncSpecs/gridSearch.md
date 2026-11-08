@@ -7,9 +7,9 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 
 ## 実装段階
 
-本関数は入力チェックと以下の処理フローを実装する。makeGaussianBlurKernel()とcalcBlurPixel()は接続用の最小限の仮置き、calcMSE()も既存の仮置きのままとする。呼び出し契約は[optimizeDepthMap.md](optimizeDepthMap.md)に合わせる。
+本関数とmakeGaussianBlurKernel()は実装済み。calcBlurPixel()とcalcMSE()は接続用の最小限の仮置きのままとする。呼び出し契約は[optimizeDepthMap.md](optimizeDepthMap.md)に合わせる。
 
-新規カーネル生成の仮置きはshape (maxKernelSize,maxKernelSize)のfloatゼロ配列、画素畳み込みの仮置きは入力AIF画像の要素型を保持したshape (C,)のゼロ配列を返す。Gaussian計算・畳み込み・閾値処理や詳細な検証は行わない。
+カーネル生成は光学値・閾値に応じた正規化カーネルを返す。画素畳み込みの仮置きは入力AIF画像の要素型を保持したshape (C,)のゼロ配列を返し、畳み込みや詳細な検証は行わない。
 
 MSEは仮置きの0.0のため全候補同点となり、現在は常に先頭とその次の候補を返す。既定値では(0.1,0.2)、near=1.0・far=3.0・SamplingNum=3では(1.0,2.0)となる。この接続確認を実際の深度精度の検証とはみなさない。
 
