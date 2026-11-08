@@ -53,7 +53,7 @@ if __name__ == "__main__":
         previous = sys.gettrace()
         try:
             if observeInputs:
-                print("中間値の期待出力: blurStackはfloat32の(C,K)ゼロ行列、allImgは[[2,10],[6,14]]。候補数3回")
+                print("中間値の期待出力: blurStackはfloatの[[2,2],[6,6]]、allImgは[[2,10],[6,14]]。候補数3回")
                 sys.settrace(observe)
             try:
                 result = function(**inputs)
@@ -71,6 +71,10 @@ if __name__ == "__main__":
                 assert all(type(value) is float for value in result)
                 assert inputs.get("near", 0.1) <= result[0] < result[1] <= inputs.get("far", 10.0)
                 np.testing.assert_allclose(result, expected, rtol=0.0, atol=1e-4)
+            elif isinstance(result, np.ndarray):
+                assert actual["型"] == expected["型"] and actual["shape"] == expected["shape"]
+                assert actual["要素型"] == expected["要素型"]
+                np.testing.assert_allclose(result, expected["値"], rtol=0.0, atol=1e-4)
             else:
                 assert actual == expected
             if observeInputs:
@@ -80,8 +84,8 @@ if __name__ == "__main__":
                     print(f"中間値の実際の出力: {pformat(shown, sort_dicts=False)}")
                     for value in item.values():
                         assert isinstance(value, np.ndarray) and value.shape == (2, 2)
-                        assert value.dtype == np.float32
-                    np.testing.assert_allclose(item["blurStack"], [[0., 0.], [0., 0.]], rtol=0.0, atol=1e-4)
+                        assert value.dtype == inputs["AIFImage"].dtype
+                    np.testing.assert_allclose(item["blurStack"], [[2., 2.], [6., 6.]], rtol=0.0, atol=1e-4)
                     np.testing.assert_allclose(item["allImg"], [[2., 10.], [6., 14.]], rtol=0.0, atol=1e-4)
             after = pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)
             assert before == after
@@ -105,10 +109,12 @@ if __name__ == "__main__":
     run("個別テスト", "候補数とカーネルサイズの最小境界", gridSearch,
         dict(base, SamplingNum=2, maxKernelSize=1), (1.0, 3.0))
     # 個別テスト4: 2画像・2チャネルを用い、対象座標の値と転置を読み取り専用で観測する。
-    images = np.arange(1, 17, dtype=np.float32).reshape(2, 2, 2, 2)
+    images = np.arange(1, 17, dtype=float).reshape(2, 2, 2, 2)
     square = images[0].copy()
+    # 画素サイズを1とし、全候補で半径が閾値未満となる実カーネルを使う。
+    squareStack = FocalStack(images, 0.05, np.array([1., 2.]), 0.01, 1.0)
     run("個別テスト", "対象座標・チャネル順・MSEへの転置", gridSearch,
-        dict(base, AIFImage=square, focalStack=makeStack(images)), (1.0, 2.0), True)
+        dict(base, AIFImage=square, focalStack=squareStack), (1.0, 2.0), True)
     # 個別テスト5: 行と列を入れ替えた別の有効座標と1画像・複数チャネルを入力する。
     run("個別テスト", "画像内の別座標", gridSearch,
         dict(base, AIFImage=square, focalStack=makeStack(square[np.newaxis]), y=1, x=0), (1.0, 2.0))
@@ -117,10 +123,10 @@ if __name__ == "__main__":
         {"depth": 1.0, "focalLength": 0.05, "focusDistance": 1.0,
          "apertureDiameter": 0.01, "pixelSize": 0.000005, "maxKernelSize": 3, "minBlurRadius": 2},
         describe(np.array([[0., 0., 0.], [0., 1., 0.], [0., 0., 0.]])))
-    # 個別テスト7: 新規の画素仮置きへ直接入力し、全チャネル分のゼロ画素を確認する。
-    run("個別テスト", "画素畳み込みの仮置き契約", calcBlurPixel,
+    # 個別テスト7: 境界で画像内4画素の合計を9で割る。再正規化しない。
+    run("個別テスト", "画素畳み込みの境界積和", calcBlurPixel,
         {"AIFImage": square, "blurKernel": np.ones((3, 3)) / 9.0, "x": 1, "y": 0},
-        describe(np.zeros(2, dtype=np.float32)))
+        describe(np.array([10. / 9., 26. / 9.], dtype=float)))
     # 統合テスト1: 実際の親から新しい探索区間を取得する。黄金分割探索は仮置きのまま。
     run("統合テスト", "深度更新からグリッドサーチへの接続", optimizeDepthMap,
         {"AIFImage": image, "focalStack": stack}, describe(np.zeros((1, 2))))

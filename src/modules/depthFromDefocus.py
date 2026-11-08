@@ -529,8 +529,55 @@ def makeGaussianBlurKernel(
 
 
 def calcBlurPixel(AIFImage: np.ndarray, blurKernel: np.ndarray, x: int, y: int) -> np.ndarray:
-    """仮置き: 畳み込みをせず、全チャネルのゼロ画素を返す。"""
-    return np.zeros(AIFImage.shape[0], dtype=AIFImage.dtype)
+    """画像外を0として、指定画素の全チャネルの局所積和を返す。"""
+    # ===== 入力チェック開始 =====
+    for name, array, shape in (("AIFImage", AIFImage, "(C, H, W)"),
+                               ("blurKernel", blurKernel, "(N, N)")):
+        if array is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(array, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(array.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if array.ndim != (3 if name == "AIFImage" else 2):
+            raise ValueError(f"{name}は{shape}の形状である必要があります")
+        if any(size == 0 for size in array.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(array)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+    if np.any(AIFImage < 0) or np.any(AIFImage > 255):
+        raise ValueError("AIFImageの値は0以上255以下である必要があります")
+    if blurKernel.shape[0] != blurKernel.shape[1] or blurKernel.shape[0] % 2 == 0:
+        raise ValueError("blurKernelは一辺が奇数の正方形である必要があります")
+    if np.any(blurKernel < 0):
+        raise ValueError("blurKernelの値は0以上である必要があります")
+    if not np.isclose(np.sum(blurKernel), 1.0, rtol=0.0, atol=1e-4):
+        raise ValueError("blurKernelの総和は許容誤差1e-4以内で1である必要があります")
+    for name, coordinate, size in (("x", x, AIFImage.shape[2]), ("y", y, AIFImage.shape[1])):
+        if type(coordinate) is not int:
+            raise TypeError(f"{name}はint型である必要があります")
+        if not 0 <= coordinate < size:
+            raise ValueError(f"{name}は0以上対応する画像サイズ未満である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 入力を受け取り、チャネルごとの集計配列を0で初期化する。
+    blurPixel = np.zeros(AIFImage.shape[0], dtype=float)
+    # 処理フロー 2: カーネル中心を求める。
+    r = blurKernel.shape[0] // 2
+    # 処理フロー 3: 相対座標u・vをそれぞれ-rからrまで取り出す。
+    for v in range(-r, r + 1):
+        for u in range(-r, r + 1):
+            # 処理フロー 4: 参照座標が画像の範囲内か判定する。
+            inside = 0 <= y + v < AIFImage.shape[1] and 0 <= x + u < AIFImage.shape[2]
+            # 処理フロー 5: カーネルを反転せず、画像値または範囲外の0と掛ける。
+            pixel = AIFImage[:, y + v, x + u] if inside else 0.0
+            product = blurKernel[v + r, u + r] * pixel
+            # 処理フロー 6: 積をチャネルごとに合計する。再正規化は行わない。
+            blurPixel += product
+    # 処理フロー 7: 合計値が255を超えるチャネルだけ255にする。
+    blurPixel = np.minimum(blurPixel, 255.0)
+    # 処理フロー 8: 入力画像の要素型を保持した(C,)の配列を返す。
+    return blurPixel.astype(AIFImage.dtype)
 
 
 def gridSearch(

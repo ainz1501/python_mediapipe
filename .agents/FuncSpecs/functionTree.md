@@ -35,7 +35,7 @@ myExtrinsicParameterCalibration() [本体あり]
 │       ├── optimizeDepthMap() [本体あり]
 │       │   ├── gridSearch() [本体あり]
 │       │   │   ├── makeGaussianBlurKernel() [本体あり・局所版]
-│       │   │   ├── calcBlurPixel() [仮置き]
+│       │   │   ├── calcBlurPixel() [本体あり]
 │       │   │   └── calcMSE() [仮置き・再掲]
 │       │   └── goldenSectionSearch() [仮置き]
 │       ├── makeGaussianFullKernel() [仮置き]
@@ -85,7 +85,7 @@ FocalStack [クラス]
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()、goldenSectionSearch()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
-|calcBlurPixel()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)（概要・入出力。詳細仕様は未確定）|
+|calcBlurPixel()|depthFromDefocus.py|[calcBlurPixel.md](calcBlurPixel.md)|
 |局所版makeGaussianBlurKernel()|depthFromDefocus.py|[makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)|
 |optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
