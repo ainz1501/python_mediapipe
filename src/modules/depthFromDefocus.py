@@ -781,8 +781,41 @@ def optimizeAIFImage(
 
 
 def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
-    """仮置き: 計算や入力検証をせず、float型の0.0を返す。"""
-    return 0.0
+    """同じshapeの内部行列について、全要素の平均二乗誤差を返す。"""
+    # ===== 入力チェック開始 =====
+    for name, array in (("blurStack", blurStack), ("allImg", allImg)):
+        if array is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(array, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(array.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if array.ndim != 2:
+            raise ValueError(f"{name}は(C, N)の形状である必要があります")
+        if any(size == 0 for size in array.shape):
+            raise ValueError("チャネル数と連結画素数はともに1以上である必要があります")
+    if blurStack.shape != allImg.shape:
+        raise ValueError("blurStackとallImgのshapeは一致する必要があります")
+    for name, array in (("blurStack", blurStack), ("allImg", allImg)):
+        if not np.all(np.isfinite(array)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+    for name, array in (("blurStack", blurStack), ("allImg", allImg)):
+        if np.any(array < 0) or np.any(array > 255):
+            raise ValueError(f"{name}の値は0以上255以下である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 検証済みのblurStack.sizeから全要素数elementCountを取得する。
+    elementCount = blurStack.size
+    # 処理フロー 2: errorMat = blurStack - allImgを計算する。
+    errorMat = blurStack - allImg
+    # 処理フロー 3: errorMatの各要素を二乗し、squaredErrorを作成する。
+    squaredError = errorMat ** 2
+    # 処理フロー 4: squaredErrorの全要素を合計する。
+    totalError = np.sum(squaredError)
+    # 処理フロー 5: 合計値をelementCountで割り、MSEを求める。
+    MSE = totalError / elementCount
+    # 処理フロー 6: MSEをPythonのfloat型で返す。
+    return float(MSE)
 
 
 def alternatingMinimization(

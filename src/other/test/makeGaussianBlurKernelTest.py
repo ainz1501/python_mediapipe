@@ -38,6 +38,7 @@ if __name__ == "__main__":
                     raise
                 actual = f"{type(error).__name__}: {error}"
             shown = describe(actual)
+            print(f"実際の出力: {pformat(shown, sort_dicts=False)}")
             if isinstance(actual, np.ndarray):
                 print(f"実際の要素型: {actual.dtype}（条件は浮動小数点型）")
                 assert np.issubdtype(actual.dtype, np.floating)
@@ -57,7 +58,6 @@ if __name__ == "__main__":
                     np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
             else:
                 assert actual == expected
-            print(f"実際の出力: {pformat(shown, sort_dicts=False)}")
             after = pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)
             assert before == after
         except Exception as error:
@@ -134,12 +134,13 @@ if __name__ == "__main__":
     run("個別テスト", "省略した閾値のデフォルト2", makeGaussianBlurKernel, defaultThreshold, identity)
 
     # 統合テスト1: 実FocalStackと画像を渡し、実装したカーネル生成へ接続する。
-    # 画素畳み込みとMSEは仮置きなので、深度精度の検証ではない。
+    # 独立したDecimal計算で候補[1,2,3]のMSEは[10,2.2035441384018838,2.2453635274327951]。
+    # 深度2が最小なので、前後の区間(1,3)が返る。最終深度精度の検証とは区別する。
     stack = FocalStack(np.array([[[[1., 2.]]], [[[3., 4.]]]]),
                        0.5, np.array([1., 2.]), 1.0, 0.125)
     run("統合テスト", "グリッドサーチからの局所カーネル生成", gridSearch,
         {"AIFImage": np.array([[[5., 6.]]]), "focalStack": stack, "y": 0, "x": 1,
-         "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}, (1.0, 2.0))
+         "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}, (1.0, 3.0))
 
     # 異常系テスト: 全7引数のNoneと代表的な不適切型1種を独立に入力する。
     for key in base:

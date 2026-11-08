@@ -36,7 +36,7 @@ if __name__ == "__main__":
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を固定期待値と比較する（呼び出し先は仮置き）")
+        print(f"概要: {name}の実出力を固定期待値と比較する（カーネル行列・AIF更新・黄金分割探索は仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
@@ -52,6 +52,7 @@ if __name__ == "__main__":
                     actual = f"{type(error).__name__}: {error}"
             else:
                 observed = []
+                observedMSE = []
                 kernelBefore = []
                 imageBefore = []
 
@@ -78,6 +79,8 @@ if __name__ == "__main__":
                         assert values["A"] is values["gaussianFullKernel"]
                         np.testing.assert_array_equal(values["AIFImage"], imageBefore[-1])
                         observed.append(record)
+                    if frame.f_code is calcMSE.__code__ and event == "return":
+                        observedMSE.append(argument)
                     return observe
 
                 previousTrace = sys.gettrace()
@@ -89,7 +92,17 @@ if __name__ == "__main__":
                     if intermediateExpected is not None:
                         sys.settrace(previousTrace)
                 if intermediateExpected is not None:
-                    assert len(observed) == 1
+                    expectedMSE = intermediateExpected["MSE"]
+                    expectedCount = intermediateExpected["反復回数"]
+                    print(f"反復回数の期待出力: {expectedCount}、実際の出力: {len(observed)}")
+                    print(f"各反復のMSEの期待出力: {[expectedMSE] * expectedCount}")
+                    print(f"各反復のMSEの実際の出力: {observedMSE}")
+                    assert len(observed) == expectedCount
+                    np.testing.assert_allclose(observedMSE, [expectedMSE] * expectedCount, rtol=0.0, atol=1e-4)
+                    # 全反復の内部行列を比較する。観測のみで入出力には介入しない。
+                    for record in observed:
+                        for key, value in record.items():
+                            np.testing.assert_equal(value, observed[0][key])
                     middle = observed[0]
                     for key in ("I", "A", "blurStack", "J"):
                         assert isinstance(middle[key], np.ndarray)
@@ -107,7 +120,7 @@ if __name__ == "__main__":
                             np.testing.assert_allclose(value, expectedValue["値"], rtol=0.0, atol=1e-4)
                         else:
                             np.testing.assert_equal(shown[key], intermediateExpected[key])
-                # 本実装の数値精度ではなく、実際の仮置きとの型・値の契約を確認する。
+                # MSEは実計算のスカラー型、他は残る仮置きとの接続契約も確認する。
                 if function is calcMSE:
                     assert type(actual) is float
                 actual = describe(actual)
@@ -133,9 +146,9 @@ if __name__ == "__main__":
         {"型": "ndarray", "shape": (4, 2), "要素型": "float64",
          "値": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]})
 
-    # 個別テスト3: calcMSEは未実装であり、入力が違っても仮置きのfloat値だけを検証する。
-    run("個別テスト", "MSEの仮置き契約（計算精度の検証ではない）", calcMSE,
-        {"blurStack": np.zeros((2, 4)), "allImg": stack.allImg}, 0.0)
+    # 個別テスト3: 1〜8の二乗和204を全8要素で割り、MSE=25.5を確認する。
+    run("個別テスト", "実MSEの既知計算", calcMSE,
+        {"blurStack": np.zeros((2, 4)), "allImg": stack.allImg}, 25.5)
 
     # 個別テスト4: 反復本体へ初期画像を直接渡し、深度とAIFの既知出力を比較する。
     run("個別テスト", "反復本体の接続と戻り値", alternatingMinimization,
@@ -147,14 +160,16 @@ if __name__ == "__main__":
     run("個別テスト", "画像値の両端と単一チャネル", alternatingMinimization,
         {"initialAIFImage": border, "focalStack": borderStack}, (describe(depth), describe(border)))
 
-    # 個別テスト6: float32のAIF画像を本体へ入力して保持される値と型を確認する。
-    single = initial.astype(np.float32)
-    run("個別テスト", "単精度のAIF入力", alternatingMinimization,
+    # 個別テスト6: dtype=floatのAIF画像を本体へ入力し、保持される値と型を確認する。
+    single = np.array(initial, dtype=float)
+    run("個別テスト", "floatのAIF入力", alternatingMinimization,
         {"initialAIFImage": single, "focalStack": stack}, (describe(depth), describe(single)))
 
     # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
     # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
     middleExpected = {
+        "MSE": 25.5,
+        "反復回数": 40,
         "I": describe(np.array([[9., 10.], [11., 12.]])),
         "A": describe(np.zeros((4, 2))),
         "blurStack": describe(np.zeros((2, 4))),
@@ -171,6 +186,8 @@ if __name__ == "__main__":
     squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
     squareStack = makeStack(np.array([[[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]]))
     squareExpected = {
+        "MSE": 25.5,
+        "反復回数": 40,
         "I": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
         "A": describe(np.zeros((4, 4))),
         "blurStack": describe(np.zeros((2, 4))),
@@ -187,6 +204,17 @@ if __name__ == "__main__":
     run("個別テスト", "AIF更新の単一戻り値契約", optimizeAIFImage,
         {"gaussianFullKernel": np.array([[1., 0.], [0., 1.], [0.5, 0.5], [0.25, 0.75]]),
          "focalStack": stack, "AIFImage": initial}, describe(initial))
+
+    # 個別テスト10: 実MSE=0なら最初の反復で終了することを読み取り専用で観測する。
+    zero = np.zeros((1, 1, 1), dtype=float)
+    zeroExpected = {"MSE": 0.0, "反復回数": 1,
+                    "I": describe(np.zeros((1, 1))), "A": describe(np.zeros((1, 1))),
+                    "blurStack": describe(np.zeros((1, 1))), "J": describe(np.zeros((1, 1))),
+                    "AIFImage": describe(zero), "Iのチャネルshape": [(1,)],
+                    "blurStackのチャネルshape": [(1,)]}
+    run("個別テスト", "実MSEが閾値以下なら初回で終了", alternatingMinimization,
+        {"initialAIFImage": zero, "focalStack": makeStack(zero[np.newaxis])},
+        (describe(np.zeros((1, 1))), describe(zero)), zeroExpected)
 
     # 統合テスト1: ラベル決定・交互反復の実関数を通し、2枚目の画像を選ぶ既知結果を確認する。
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])

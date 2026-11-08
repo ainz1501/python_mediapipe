@@ -97,8 +97,9 @@ if __name__ == "__main__":
         describe(np.zeros((1, 1))))
 
     # 個別テスト5・6: グリッドサーチの省略引数と明示引数を確認する。
-    # MSEが仮置きのため、全候補同点で先頭と次の候補が返る。
-    gridInputs = {"AIFImage": image, "focalStack": stack, "y": 0, "x": 1}
+    # 全候補の半径が閾値未満となる正常な光学値にし、実MSEが同点となる入力を使う。
+    tieStack = FocalStack(stack.img, 0.05, np.array([1., 2.], dtype=float), 0.01, 1.0)
+    gridInputs = {"AIFImage": image, "focalStack": tieStack, "y": 0, "x": 1}
     run("個別テスト", "グリッドサーチのデフォルト条件", gridSearch, gridInputs, (0.1, 0.2))
     run("個別テスト", "グリッドサーチの末尾引数", gridSearch,
         dict(gridInputs, maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100), (0.1, 0.2))

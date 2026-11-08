@@ -17,7 +17,8 @@ if __name__ == "__main__":
         # 空でない画像と正常な光学値を、実際のクラスへ直接渡す。
         if images is None:
             images = np.array([[[[0., 255.]]], [[[255., 0.]]]])
-        return FocalStack(images, 0.05, np.arange(1, len(images) + 1, dtype=float), 0.01, 0.000005)
+        # この共通入力では全候補のボケ半径を閾値未満にし、同点時の先頭優先を検証する。
+        return FocalStack(images, 0.05, np.arange(1, len(images) + 1, dtype=float), 0.01, 1.0)
 
     def describe(value):
         # 表示用の変換だけを行い、関数へ入力する配列は変更しない。
@@ -100,7 +101,7 @@ if __name__ == "__main__":
     base = {"AIFImage": image, "focalStack": stack, "y": 0, "x": 1,
             "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}
 
-    # 個別テスト1: デフォルト条件で、仮置きMSEが同点となり先頭の区間を選ぶ。
+    # 個別テスト1: 全候補が同じ恒等カーネルとなり、実際のMSEが同点で先頭を選ぶ。
     run("個別テスト", "デフォルト条件の同点と先頭候補", gridSearch,
         {"AIFImage": image, "focalStack": stack, "y": 0, "x": 1}, (0.1, 0.2))
     # 個別テスト2: 既知候補[1,2,3]の区間[1,2]とPython float型を確認する。
@@ -127,6 +128,16 @@ if __name__ == "__main__":
     run("個別テスト", "画素畳み込みの境界積和", calcBlurPixel,
         {"AIFImage": square, "blurKernel": np.ones((3, 3)) / 9.0, "x": 1, "y": 0},
         describe(np.array([10. / 9., 26. / 9.], dtype=float)))
+    # 個別テスト8〜10: 合焦候補だけMSE=0、他候補は正となる1画素画像で各分岐を確認する。
+    # 他候補はsigma>=2の3行3列カーネルとなり、画像外が0なので生成画素は9未満になる。
+    for focus, focalLength, expected in ((1.0, 0.5, (1.0, 2.0)),
+                                        (2.0, 1.0, (1.0, 3.0)),
+                                        (3.0, 1.0, (2.0, 3.0))):
+        focused = np.array([[[[9.]]]], dtype=float)
+        focusedStack = FocalStack(focused, focalLength, np.array([focus], dtype=float), 8.0, 0.25)
+        run("個別テスト", f"合焦候補{focus}が唯一の最小MSE", gridSearch,
+            {"AIFImage": focused[0], "focalStack": focusedStack, "y": 0, "x": 0,
+             "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}, expected)
     # 統合テスト1: 実際の親から新しい探索区間を取得する。黄金分割探索は仮置きのまま。
     run("統合テスト", "深度更新からグリッドサーチへの接続", optimizeDepthMap,
         {"AIFImage": image, "focalStack": stack}, describe(np.zeros((1, 2))))
