@@ -66,12 +66,18 @@ if __name__ == "__main__":
                     assert describe(result[1]) == expected[1]
             elif function is goldenSectionSearch and not isinstance(result, str):
                 np.testing.assert_allclose(result, expected, rtol=0.0, atol=1e-4)
+            elif function is gridSearch and not isinstance(result, str):
+                assert actual[:2] == expected
             else:
                 assert actual == expected
             # 仮置きのfloat契約と、主関数の深度型・非負条件も確認する。
             if function is gridSearch:
-                assert isinstance(result, tuple) and len(result) == 2
-                assert all(type(value) is float for value in result)
+                assert isinstance(result, tuple) and len(result) == 3
+                assert all(type(value) is float for value in result[:2])
+                assert isinstance(result[2], np.ndarray)
+                assert result[2].shape == (inputs.get("SamplingNum", 100),)
+                assert np.issubdtype(result[2].dtype, np.floating)
+                assert np.all(np.isfinite(result[2])) and np.all(result[2] >= 0.0)
             elif function is goldenSectionSearch:
                 assert type(result) is float
             elif not isinstance(result, str):

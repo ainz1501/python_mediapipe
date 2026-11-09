@@ -177,48 +177,46 @@ if __name__ == "__main__":
         print(f"focalLength={smallStack.focalLength}, focusDistance={smallStack.focusDistance}, apertureDiameter=30.0, pixelSize=0.25")
         print("y=1, x=1, maxKernelSize=3, near=1.0, far=5.0, SamplingNum=5")
         print("実行したコード: gridSearch(smallAIFImage, smallStack, y=1, x=1, maxKernelSize=3, near=1.0, far=5.0, SamplingNum=5)")
-        print("期待条件: Python floatの2要素tuple、期待区間と一致、入力画像を保持")
+        print("期待条件: float値2つとMSE配列を返し、区間・各候補のMSEが一致、入力画像を保持")
         print(f"期待出力: {expected}")
         print(f"期待する最良候補: {targetDepth}m、そのMSEは許容誤差1e-4以内で0")
-        observed = []
-
-        def observeSearch(frame, event, argument):
-            # 実関数のMSE返却時に読むだけ。入力・戻り値・ローカル変数は変更しない。
-            if (event == "return" and frame.f_code is _gridSearchModule.calcMSE.__code__
-                    and frame.f_back is not None
-                    and frame.f_back.f_code is _gridSearchModule.gridSearch.__code__):
-                depth = float(frame.f_back.f_locals["depth"])
-                generated = frame.f_locals["blurStack"].copy()
-                observed.append((depth, argument))
-                bestDepth, bestMSE = min(observed, key=lambda item: item[1])
-                print(f"候補深度={depth:.1f}m | 生成画素={generated.tolist()} "
-                      f"| 観測画素={frame.f_locals['allImg'].tolist()} | MSE={argument:.12g} "
-                      f"| 現在の最良候補={bestDepth:.1f}m (MSE={bestMSE:.12g})")
-            return observeSearch
-
-        # 実際の探索中の計算を読み取り専用で表示し、終了後は元のトレースへ戻す。
-        previousTrace = _gridSearchSys.gettrace()
+        # 5候補の生成中央画素は、Gaussianの式から独立に求めた固定期待値。
+        expectedPixels = np.array([
+            1.0001851980454657, 1.0011579098027854, 1.0046376702720943,
+            1.0186473152595836, 1.1208086804222452,
+        ])
+        expectedMSE = (expectedPixels - center) ** 2
+        print(f"期待するMSEResult: {expectedMSE}")
         try:
-            try:
-                _gridSearchSys.settrace(observeSearch)
-                # 【グリッドサーチ実行】実装モジュールのgridSearchをここで直接呼ぶ。
-                # 上で作ったsmallAIFImageとsmallStackを使い、中央(y=1, x=1)を評価する。
-                # 深度候補は1～5mの5点。actualは最良候補の前後の区間(optNear, optFar)。
-                actual = _gridSearchModule.gridSearch(
-                    smallAIFImage, smallStack, y=1, x=1,
-                    maxKernelSize=3, near=1.0, far=5.0, SamplingNum=5,
-                )
-            finally:
-                _gridSearchSys.settrace(previousTrace)
+            # 【グリッドサーチ実行】実装モジュールのgridSearchをここで直接呼ぶ。
+            # 上で作ったsmallAIFImageとsmallStackを使い、中央(y=1, x=1)を評価する。
+            # 戻り値は近側深度、遠側深度、候補順のMSE配列の3つ。
+            optNear, optFar, MSEResult = _gridSearchModule.gridSearch(
+                smallAIFImage, smallStack, y=1, x=1,
+                maxKernelSize=3, near=1.0, far=5.0, SamplingNum=5,
+            )
+            actual = (optNear, optFar)
+            print(f"実際のMSEResult: {MSEResult}")
+            # 【各深度のMSE確認】関数と同じ候補順で、戻り値のMSEを一覧表示する。
+            depthSamples = np.linspace(1.0, 5.0, 5)
+            assert isinstance(MSEResult, np.ndarray) and MSEResult.shape == (5,)
+            assert np.issubdtype(MSEResult.dtype, np.floating)
+            assert np.all(np.isfinite(MSEResult)) and np.all(MSEResult >= 0.0)
+            print("深度[m] | MSE | ここまでの最良候補[m]")
+            for index, (depth, mse) in enumerate(zip(depthSamples, MSEResult)):
+                bestIndex = int(np.argmin(MSEResult[:index + 1]))
+                print(f"{depth:.1f} | {mse:.12g} | {depthSamples[bestIndex]:.1f}")
+            bestIndex = int(np.argmin(MSEResult))
+            bestDepth = float(depthSamples[bestIndex])
+            bestMSE = float(MSEResult[bestIndex])
             print(f"実際の出力: {actual}")
             # 異なる入力、全候補の評価、既知の最良候補と返却区間を確認する。
             assert not np.array_equal(smallAIFImage, smallStack.img[0])
-            assert [item[0] for item in observed] == [1.0, 2.0, 3.0, 4.0, 5.0]
-            bestDepth, bestMSE = min(observed, key=lambda item: item[1])
+            np.testing.assert_allclose(MSEResult, expectedMSE, rtol=0.0, atol=1e-4)
             print(f"中央画素(1, 1)の最良候補深度: {bestDepth}m、gridSearchの返却区間: {actual}")
             assert bestDepth == targetDepth
             np.testing.assert_allclose(bestMSE, 0.0, rtol=0.0, atol=1e-4)
-            assert all(mse > bestMSE for depth, mse in observed if depth != targetDepth)
+            assert np.all(np.delete(MSEResult, bestIndex) > bestMSE)
             assert type(actual) is tuple and len(actual) == 2
             assert all(type(value) is float for value in actual)
             np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)

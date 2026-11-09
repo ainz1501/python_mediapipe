@@ -57,8 +57,9 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 |---|---|---|---|---|---|
 |optNear|float|-|-|m|黄金分割探索へ渡す近側の候補深度|
 |optFar|float|-|-|m|黄金分割探索へ渡す遠側の候補深度|
+|MSEResult|np.ndarray|(SamplingNum,)|float|-|昇順の各深度候補に対応するMSE。テスト確認用|
 
-戻り値は`optNear, optFar`の順の2つ。深度マップや最適候補そのものの深度、MSE配列は返さない。
+戻り値は`optNear, optFar, MSEResult`の順の3つ。MSEResult[i]はnp.linspace(near, far, SamplingNum)[i]のMSEに対応する。深度マップや最適候補そのものの深度は返さない。
 
 - 最適候補が内部の場合: 直前と直後のサンプルを返す。
 - 最適候補が先頭の場合: 先頭とその直後のサンプルを返す。
@@ -75,7 +76,7 @@ Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。`focalStack.img`
 7. 全K画像の画素値が揃った後、`calcMSE(blurPixels.T, focalPixels.T)`を呼び出し、返されたMSEをMSEResult[i]へ格納する。
 8. `np.argmin(MSEResult)`を呼び出し、最小MSEの候補インデックスoptMSEIdxを取得する。同点の場合は最初のインデックスとなる。
 9. optMSEIdxが先頭・末尾・内部のどれかを判定し、戻り値の規則に従ってoptNear・optFarを取得する。
-10. optNear・optFarをPythonのfloat値として、この順に返す。
+10. optNear・optFarをPythonのfloat値とし、optNear・optFar・MSEResultの順に返す。
 
 Gaussianボケ半径・カーネル生成の詳細はmakeGaussianBlurKernel()へ、対象画素の畳み込みはcalcBlurPixel()へ分離する。MSE計算は既存のcalcMSE()へ任せる。ここでは概要と入出力・呼び出しのみを定め、未確定の補助関数のアルゴリズムは補完しない。
 
@@ -195,7 +196,7 @@ calcMSE()は全要素の平均二乗誤差を計算する。計算式と入力�
 `optimizeDepthMap()`の各画素の処理で、次のように呼び出す。
 
 ```python
-optNear, optFar = gridSearch(
+optNear, optFar, _ = gridSearch(
     AIFImage, focalStack, y, x,
     maxKernelSize=17, near=NEAR_DEPTH, far=FAR_DEPTH,
     SamplingNum=DEPTH_SAMPLING_NUM,
@@ -256,12 +257,13 @@ optNear, optFar = gridSearch(
 - 各sigmaについてa=exp(-1/(2*sigma**2))とし、9倍した正規化Gaussianの角・辺・中央を9*[a*a,a,1]/(1+2*a)**2で独立に計算し、固定値のボケ画像を入力する。対象関数の出力を期待値生成へ流用しない。
 - 呼び出しは中央座標y=1・x=1、maxKernelSize=3、near=1.0、far=5.0、SamplingNum=5として実関数へ直接渡す。near・farは既存APIの型条件に合わせてfloatで指定する。
 - 3ケースとも入力画像が異なること、全候補の評価、唯一の最良候補がそれぞれ1・3・5mであること、そのMSEがatol=1e-4以内で0、区間が(1,2)・(2,4)・(4,5)であること、戻り値の型と入力保持を検証する。
-- `sys.settrace()`で実際の`gridSearch()`内の`calcMSE()`の返却を読み取り専用で観測し、候補深度・生成画素・観測画素・MSE・現時点の最良候補を表示する。差し替えは行わず、finallyで元のトレースへ戻す。
-- 目視では観測開始→実関数実行→finallyで復元→期待値との比較の順を確認する。画像更新の反復や最終的な深度精度の評価は対象外。
+- 小規模テストは3戻り値を直接受け取り、np.linspace(1.0,5.0,5)とMSEResultを同順で一覧表示する。最良候補は返却されたMSE配列のargminから求める。トレースによる内部観測は使用しない。
+- 候補の中央画素の固定期待値[1.0001851980454657,1.0011579098027854,1.0046376702720943,1.0186473152595836,1.1208086804222452]と入力中央画素との差の二乗を期待MSEとし、全5要素をrtol=0.0、atol=1e-4で比較する。配列の型・shape・有限性・非負も検証する。
+- 目視では入力作成→実関数実行→3戻り値の受け取り→深度順の一覧表示→期待値との比較の順を確認する。画像更新の反復や最終的な深度精度の評価は対象外。
 
 ### 本実装で確認する項目
 
-- 個別テスト: Python float値2つをoptNear・optFarの順に返し、near <= optNear < optFar <= farを満たすことを確認する。
+- 個別テスト: Python float値2つをoptNear・optFarの順、その後にMSE配列を返し、near <= optNear < optFar <= farを満たすことを確認する。専用テストとoptimizeDepthMapTest.pyの直接呼び出しも3戻り値、MSE配列の型・shape・有限性・非負を確認する。
 - 正常系: 画像の同じ座標を対象に、末尾条件を省略した場合と同値を明示した場合の出力が一致することを確認する。
 - 端点: 最小MSEの候補が先頭・末尾の場合に、指定された隣接2サンプルを返すことを確認する。内部の最小候補では直前・直後を返すことを確認する。
 - 統合テスト: `optimizeDepthMap()`から呼び出し、取得区間が`goldenSectionSearch()`へ渡ることを確認する。
@@ -280,7 +282,7 @@ optNear, optFar = gridSearch(
 - [ ] 全画像の画素値を格納した後、元の画素値と生成画素値をともに転置してcalcMSE()へ渡している。
 - [ ] 全候補を評価した後に最小MSEのインデックスを取得している。
 - [ ] 最小候補の先頭・末尾・内部に応じて、指定された隣接候補を取り出している。
-- [ ] optNear、optFarをこの順に返している。
+- [ ] optNear、optFar、MSEResultをこの順に返している。
 
 ## 未確定事項
 

@@ -584,8 +584,8 @@ def gridSearch(
     AIFImage: np.ndarray, focalStack: FocalStack, y: int, x: int,
     maxKernelSize: int = 17, near: float = 0.1, far: float = 10.0,
     SamplingNum: int = 100,
-) -> tuple[float, float]:
-    """候補ごとの画素MSEを比較し、最適候補の前後の深度を返す。"""
+) -> tuple[float, float, np.ndarray]:
+    """候補ごとの画素MSEを比較し、最適候補の前後の深度と候補順のMSE配列を返す。"""
     # ===== 入力チェック開始 =====
     if AIFImage is None:
         raise TypeError("AIFImageにNoneは指定できません")
@@ -681,8 +681,8 @@ def gridSearch(
         optNear, optFar = depthSamples[-2], depthSamples[-1]
     else:
         optNear, optFar = depthSamples[optMSEIdx - 1], depthSamples[optMSEIdx + 1]
-    # 処理フロー 10: 近側、遠側の順にPythonのfloat値として返す。
-    return float(optNear), float(optFar)
+    # 処理フロー 10: 近側・遠側のPython float値と候補順のMSE配列を返す。
+    return float(optNear), float(optFar), MSEResult
 
 def goldenSectionSearch(
     optNear: float, optFar: float, AIFImage: np.ndarray,
@@ -847,7 +847,7 @@ def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray
     for y in range(imageHeight):
         for x in range(imageWidth):
             # 処理フロー 3: gridSearch()から最適候補の前後の深度を取得する。
-            optNear, optFar = gridSearch(
+            optNear, optFar, _ = gridSearch(
                 AIFImage, focalStack, y, x,
                 maxKernelSize=17, near=NEAR_DEPTH, far=FAR_DEPTH,
                 SamplingNum=DEPTH_SAMPLING_NUM,

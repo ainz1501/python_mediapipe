@@ -68,10 +68,14 @@ if __name__ == "__main__":
             actual = describe(result)
             print(f"実際の出力: {pformat(actual, sort_dicts=False)}")
             if function is gridSearch and not isinstance(result, str):
-                assert isinstance(result, tuple) and len(result) == 2
-                assert all(type(value) is float for value in result)
+                assert isinstance(result, tuple) and len(result) == 3
+                assert all(type(value) is float for value in result[:2])
+                assert isinstance(result[2], np.ndarray)
+                assert result[2].shape == (inputs.get("SamplingNum", 100),)
+                assert np.issubdtype(result[2].dtype, np.floating)
+                assert np.all(np.isfinite(result[2])) and np.all(result[2] >= 0.0)
                 assert inputs.get("near", 0.1) <= result[0] < result[1] <= inputs.get("far", 10.0)
-                np.testing.assert_allclose(result, expected, rtol=0.0, atol=1e-4)
+                np.testing.assert_allclose(result[:2], expected, rtol=0.0, atol=1e-4)
             elif isinstance(result, np.ndarray):
                 assert actual["型"] == expected["型"] and actual["shape"] == expected["shape"]
                 assert actual["要素型"] == expected["要素型"]
