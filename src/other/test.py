@@ -133,6 +133,7 @@ if __name__ == "__main__":
 if __name__ == "__main__":
     # 今回は3×3・1チャネル・焦点スタック1枚で、実関数を直接呼び出す。
     # 鮮明な輝点画像と、独立に計算したボケ画像を比較する。
+    # 【入力作成①：AIFImage】3×3の鮮明画像を作成し、中央(1, 1)だけ9にする。
     smallAIFImage = np.zeros((1, 3, 3), dtype=float)
     smallAIFImage[0, 1, 1] = 9.0
     beforeAIF = smallAIFImage.copy()
@@ -154,13 +155,16 @@ if __name__ == "__main__":
         print(f"\n[個別テスト {number}] {name}")
         print("対象関数: gridSearch")
         print("概要: 3×3画像・3×3カーネル・焦点スタック1枚で返却区間を確認する")
-        # 既知のボケ画像を入力として準備する。AIF画像のコピーは使わない。
+        # 【入力作成②：focalStackの画像】各ケースの固定画素値で3×3のボケ画像を作る。
+        # AIFImageとは異なる画像を、1枚・1チャネルのshape (1, 1, 3, 3)で用意する。
         corner, edge, center = intensities
         smallStackImages = np.zeros((1, 1, 3, 3), dtype=float)
         smallStackImages[0, 0] = np.array([
             [corner, edge, corner], [edge, center, edge], [corner, edge, corner],
         ])
         beforeStack = smallStackImages.copy()
+        # 【入力作成③：focalStack】ボケ画像と撮影時の光学パラメータをまとめる。
+        # gridSearchの第2引数には、このsmallStackをそのまま渡す。
         smallStack = _gridSearchModule.FocalStack(
             img=smallStackImages,
             focalLength=1.0,
@@ -197,6 +201,9 @@ if __name__ == "__main__":
         try:
             try:
                 _gridSearchSys.settrace(observeSearch)
+                # 【グリッドサーチ実行】実装モジュールのgridSearchをここで直接呼ぶ。
+                # 上で作ったsmallAIFImageとsmallStackを使い、中央(y=1, x=1)を評価する。
+                # 深度候補は1～5mの5点。actualは最良候補の前後の区間(optNear, optFar)。
                 actual = _gridSearchModule.gridSearch(
                     smallAIFImage, smallStack, y=1, x=1,
                     maxKernelSize=3, near=1.0, far=5.0, SamplingNum=5,
