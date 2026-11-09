@@ -13,7 +13,7 @@
 
 実装状態は2026-10-30時点の`src/modules/myCameraCalibration.py`、`src/modules/eightPointAlgorithm.py`、`src/modules/depthFromDefocus.py`との照合結果である。未作成部分の枝は仕様上の予定であり、現在のコードが実際に呼び出していることを示すものではない。
 
-optimizeDepthMap()とその直下の探索2関数は本体あり。2026-11-09にgoldenSectionSearch()の主処理とcalcDepthMSE()の入出力のみの仮置きを追加した。実MSEによる黄金分割探索の精度は未検証である。
+optimizeDepthMap()とその直下の探索2関数は本体あり。2026-11-09にcalcDepthMSE()も実装し、実MSEによる左右の選択・3回反復・上限停止まで数値確認する。実画像の深度精度は未評価。
 
 ## 関数の親子関係
 
@@ -38,7 +38,10 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │   │   ├── calcBlurPixel() [本体あり]
 │       │   │   └── calcMSE() [本体あり・再掲]
 │       │   └── goldenSectionSearch() [本体あり]
-│       │       └── calcDepthMSE() [仮置き]
+│       │       └── calcDepthMSE() [本体あり]
+│       │           ├── makeGaussianBlurKernel() [本体あり・再掲]
+│       │           ├── calcBlurPixel() [本体あり・再掲]
+│       │           └── calcMSE() [本体あり・再掲]
 │       ├── makeGaussianFullKernel() [仮置き]
 │       ├── optimizeAIFImage() [仮置き]
 │       │   ├── makeGaussianBlurKernel() [未作成]
@@ -50,7 +53,7 @@ myExtrinsicParameterCalibration() [本体あり]
 └── recoverRealScaleTranslation() [仮置き]
 ```
 
-gridSearch()の局所カーネル生成・対象画素の畳み込み・MSE計算の枝は同関数の仕様に合わせた。makeGaussianBlurKernel()はoptimizeAIFImage.mdの巨大行列生成と同名だが契約が異なり、同一の公開関数として統一済みという意味ではない。内部のcalcBlurRadius()やGaussianPSF()の呼び出しは未確定のため補完しない。calcDepthMSE()の内部処理は未実装のため、その下の予定の呼び出しは実行済みの枝として描かない。
+gridSearch()とcalcDepthMSE()は既存の局所カーネル生成・画素計算・MSE計算を呼び出す。makeGaussianBlurKernel()はoptimizeAIFImage.mdの巨大行列生成と同名だが契約が異なり、同一の公開関数として統一済みという意味ではない。未確定のcalcBlurRadius()やGaussianPSF()の呼び出しは補完しない。
 
 ## 独自クラスのメソッド
 

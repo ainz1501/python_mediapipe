@@ -789,8 +789,86 @@ def goldenSectionSearch(
 def calcDepthMSE(
     depth: float, AIFImage: np.ndarray, focalStack: FocalStack, y: int, x: int,
 ) -> float:
-    """仮置き: 画素生成とMSE計算は行わず、接続用のfloat値0.0を返す。"""
-    return 0.0
+    """候補深度から対象画素を生成し、全画像・全チャネルのMSEを返す。"""
+    # ===== 入力チェック開始 =====
+    if AIFImage is None:
+        raise TypeError("AIFImageにNoneは指定できません")
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    for name, image, dimensions in (
+        ("AIFImage", AIFImage, 3), ("focalStack.img", focalStack.img, 4),
+    ):
+        if not isinstance(image, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(image.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if image.ndim != dimensions:
+            shape = "(C, H, W)" if dimensions == 3 else "(K, C, H, W)"
+            raise ValueError(f"{name}は{shape}の形状である必要があります")
+        if any(size < 1 for size in image.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(image)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+        if not np.all((image >= 0.0) & (image <= 255.0)):
+            raise ValueError(f"{name}の値は0以上255以下である必要があります")
+    if AIFImage.shape != focalStack.img.shape[1:]:
+        raise ValueError("AIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります")
+    for name in ("focalLength", "apertureDiameter", "pixelSize"):
+        value = getattr(focalStack, name)
+        if not isinstance(value, float):
+            raise TypeError(f"focalStack.{name}はfloat型である必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"focalStack.{name}は有限値である必要があります")
+        if value <= 0.0:
+            raise ValueError(f"focalStack.{name}は0より大きい必要があります")
+    if not isinstance(focalStack.focusDistance, np.ndarray):
+        raise TypeError("focalStack.focusDistanceはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.focusDistance.dtype, np.floating):
+        raise TypeError("focalStack.focusDistanceの要素は浮動小数点型である必要があります")
+    if focalStack.focusDistance.shape != (focalStack.img.shape[0],):
+        raise ValueError("focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります")
+    if not np.all(np.isfinite(focalStack.focusDistance)):
+        raise ValueError("focalStack.focusDistanceの要素は有限値である必要があります")
+    if np.any(focalStack.focusDistance <= 0.0):
+        raise ValueError("focalStack.focusDistanceの要素は0より大きい必要があります")
+    if depth is None:
+        raise TypeError("depthにNoneは指定できません")
+    if not isinstance(depth, (float, np.floating)):
+        raise TypeError("depthは浮動小数点スカラーである必要があります")
+    if not np.isfinite(depth):
+        raise ValueError("depthは有限値である必要があります")
+    if depth <= 0.0:
+        raise ValueError("depthは0より大きい必要があります")
+    for name, value, size in (("y", y, AIFImage.shape[1]), ("x", x, AIFImage.shape[2])):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name}はint型である必要があります")
+        if not 0 <= value < size:
+            axis = "高さH" if name == "y" else "幅W"
+            raise ValueError(f"{name}は0以上画像の{axis}未満である必要があります")
+    if np.any(focalStack.focusDistance <= focalStack.focalLength):
+        raise ValueError("focalStack.focusDistanceはfocalLengthより大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: K・Cを取得し、元画素・生成画素の格納用配列を用意する。
+    K, C = focalStack.img.shape[:2]
+    focalPixels = np.empty((K, C), dtype=float)
+    blurPixels = np.empty((K, C), dtype=float)
+    # 処理フロー 2: 各画像の対象画素の全チャネル値を格納する。
+    for k, image in enumerate(focalStack.img):
+        focalPixels[k] = image[:, y, x]
+        # 処理フロー 3: デフォルト設定を使い、同じ画像の光学値からカーネルを取得する。
+        blurKernel = makeGaussianBlurKernel(
+            depth, focalStack.focalLength, focalStack.focusDistance[k],
+            focalStack.apertureDiameter, focalStack.pixelSize,
+        )
+        # 処理フロー 4: x・yの順に渡し、生成した全チャネル値を格納する。
+        blurPixels[k] = calcBlurPixel(AIFImage, blurKernel, x, y)
+    # 処理フロー 5: 両配列を(C,K)へ転置し、全画像・全チャネルのMSEを取得する。
+    MSE = calcMSE(blurPixels.T, focalPixels.T)
+    # 処理フロー 6: 取得したMSEを返す。
+    return MSE
 
 
 def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray:

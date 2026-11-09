@@ -56,6 +56,13 @@ if __name__ == "__main__":
                 else:
                     assert actual.shape == expected.shape
                     np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+            elif function is gridSearch and isinstance(actual, tuple):
+                # 現在の3戻り値と、独立計算した候補順のMSE配列まで比較する。
+                assert len(actual) == 3 and all(type(value) is float for value in actual[:2])
+                np.testing.assert_allclose(actual[:2], expected[:2], rtol=0.0, atol=1e-4)
+                assert isinstance(actual[2], np.ndarray) and actual[2].shape == (3,)
+                assert np.issubdtype(actual[2].dtype, np.floating)
+                np.testing.assert_allclose(actual[2], expected[2], rtol=0.0, atol=1e-4)
             else:
                 assert actual == expected
             after = pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)
@@ -140,7 +147,8 @@ if __name__ == "__main__":
                        0.5, np.array([1., 2.]), 1.0, 0.125)
     run("統合テスト", "グリッドサーチからの局所カーネル生成", gridSearch,
         {"AIFImage": np.array([[[5., 6.]]]), "focalStack": stack, "y": 0, "x": 1,
-         "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3}, (1.0, 3.0))
+         "maxKernelSize": 3, "near": 1.0, "far": 3.0, "SamplingNum": 3},
+        (1.0, 3.0, np.array([10.0, 2.2035441384018838, 2.2453635274327951], dtype=float)))
 
     # 異常系テスト: 全7引数のNoneと代表的な不適切型1種を独立に入力する。
     for key in base:

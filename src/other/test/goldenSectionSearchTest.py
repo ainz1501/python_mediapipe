@@ -12,7 +12,8 @@ if __name__ == "__main__":
     counts = {"個別テスト": 0, "統合テスト": 0, "異常系テスト": 0}
 
     def makeStack():
-        return FocalStack(np.arange(1, 17, dtype=float).reshape(2, 2, 2, 2),
+        # 同点・初回停止は同一画像の実MSE=0で検証する。関数の差し替えはしない。
+        return FocalStack(np.repeat(np.arange(1, 9, dtype=float).reshape(1, 2, 2, 2), 2, axis=0),
                           0.05, np.array([1., 2.], dtype=float), 0.01, 1.0)
 
     def describe(value):
@@ -29,7 +30,7 @@ if __name__ == "__main__":
         print(f"対象関数: {function.__name__}\n概要: {name}")
         before = pformat({key: describe(value) for key, value in inputs.items()})
         print(f"入力: {before}\n実行コード: {function.__name__}(**inputs)")
-        print("期待条件: 主関数と仮MSEはPython float、深度マップは浮動小数点配列。有限・探索区間内、既知値はrtol=0.0、atol=1e-4。例外は型と日本語メッセージが一致。入力保持")
+        print("期待条件: 主関数とMSEはPython float、深度マップは浮動小数点配列。有限・探索区間内、既知値はrtol=0.0、atol=1e-4。例外は型と日本語メッセージが一致。入力保持")
         print(f"期待出力: {describe(expected)}")
         calls, state = [], []
 
@@ -69,8 +70,8 @@ if __name__ == "__main__":
                 if function is goldenSectionSearch:
                     assert inputs["optNear"] <= actual <= inputs["optFar"]
                 np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
-            if observe:
-                # [1,2]では左点=1.381966...、右点=1.618033...、仮MSEは双方0。
+            if observe is True:
+                # [1,2]では左点=1.381966...、右点=1.618033...、実MSEは双方0。
                 print("中間値の期待出力: 評価深度=[1.381966011250105, 1.618033988749895]、反復回数=1、e3=e4=0、更新区間=[1,1.618033988749895]")
                 print(f"中間値の実際の出力: 評価深度={calls}、終了時={state}")
                 np.testing.assert_allclose(calls, [1.381966011250105, 1.618033988749895], rtol=0.0, atol=1e-4)
@@ -81,6 +82,14 @@ if __name__ == "__main__":
                 left, right = calls
                 assert 1.0 < left < right < 2.0
                 np.testing.assert_allclose((2.0 - left) / (left - 1.0), 1.618033988749895, rtol=0.0, atol=1e-4)
+            elif observe:
+                print(f"中間値の期待条件: 反復回数={observe['count']}、e4<e3={observe['right']}、評価回数={2 * observe['count']}")
+                print(f"中間値の実際の出力: 評価深度={calls}、終了時={state}")
+                assert len(state) == 1 and state[0]["iterationCount"] == observe["count"]
+                assert len(calls) == 2 * observe["count"]
+                assert (state[0]["e4"] < state[0]["e3"]) == observe["right"]
+                assert min(state[0]["e3"], state[0]["e4"]) > inputs["comvergenceTolerance"]
+                assert actual == float(state[0]["Z4"] if observe["right"] else state[0]["Z3"])
             assert before == pformat({key: describe(value) for key, value in inputs.items()})
         except Exception:
             print("出力比較: 不一致\n結果: 不合格")
@@ -100,9 +109,20 @@ if __name__ == "__main__":
     run("個別テスト", "反復上限1の正常境界", goldenSectionSearch, dict(base, maxIteretionLim=1), 1.381966011250105, True)
     # 個別テスト5: 別の探索区間でも、深度を返してMSE=0を返さないことを確認する。
     run("個別テスト", "別区間の内部評価点", goldenSectionSearch, dict(base, optNear=4.9, optFar=5.1, y=1, x=0), 4.976393202250021)
-    # 個別テスト6: 仮置き補助関数へ正常入力を直接渡し、接続用floatの契約だけを確認する。
-    run("個別テスト", "calcDepthMSEの仮置き入出力", calcDepthMSE,
+    # 個別テスト6: 同一画像の実MSE=0とfloat契約を確認する。
+    run("個別テスト", "calcDepthMSEの実計算", calcDepthMSE,
         {"depth": 1.5, "AIFImage": base["AIFImage"], "focalStack": stack, "y": 0, "x": 1}, 0.0)
+    # 個別テスト7〜9: 1画素9をボケ生成し、入力0との差を実計算する。
+    # 合焦距離2の遠方ではMSEが減少、近方では増加する。期待深度は黄金比の式で独立計算した。
+    monotone = FocalStack(np.zeros((1, 1, 1, 1), dtype=float), 1.0, np.array([2.], dtype=float), 8.0, 0.25)
+    realInputs = {"AIFImage": np.array([[[9.]]], dtype=float), "focalStack": monotone, "y": 0, "x": 0,
+                  "comvergenceTolerance": 0.0}
+    run("個別テスト", "右点が小さいMSE・Z4返却・上限単独停止", goldenSectionSearch,
+        dict(realInputs, optNear=3.0, optFar=4.0, maxIteretionLim=1), 3.618033988749895, {"count": 1, "right": True})
+    run("個別テスト", "左点が小さいMSE・Z3返却", goldenSectionSearch,
+        dict(realInputs, optNear=1.1, optFar=1.4, maxIteretionLim=1), 1.2145898033750315, {"count": 1, "right": False})
+    run("個別テスト", "更新区間で3回反復・最終評価点を返す", goldenSectionSearch,
+        dict(realInputs, optNear=3.0, optFar=4.0, maxIteretionLim=3), 3.8541019662496847, {"count": 3, "right": True})
     # 統合テスト1: ゼロ画像でgridSearch()は[0.1,0.2]を返す。対応する左点を全画素へ格納する。
     zeroStack = FocalStack(np.zeros((1, 1, 2, 2), dtype=float), 0.05, np.array([1.], dtype=float), 0.01, 1.0)
     run("統合テスト", "深度更新から黄金分割探索と画素格納", optimizeDepthMap,
@@ -191,7 +211,7 @@ if __name__ == "__main__":
         inputs["focalStack"].focusDistance = value
         run("異常系テスト", "合焦距離の条件違反" + str(value), goldenSectionSearch, inputs, expected)
 
-    print("\n未検証: calcDepthMSEが仮置きのため、MSE大小分岐・複数回反復・反復上限単独終了・実MSE・探索精度。合格数に含めない")
+    print("\n未検証: 実画像の真の最適深度・深度推定精度。合格数に含めない")
     print("\n集計")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")

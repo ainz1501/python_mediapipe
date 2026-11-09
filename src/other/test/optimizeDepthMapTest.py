@@ -126,11 +126,11 @@ if __name__ == "__main__":
     run("個別テスト", "グリッドサーチの末尾引数", gridSearch,
         dict(gridInputs, maxKernelSize=17, near=0.1, far=10.0, SamplingNum=100), (0.1, 0.2))
 
-    # 個別テスト7・8: 仮MSEが同点で初回の左点0.1381966...を返す。
+    # 個別テスト7・8: 正の実MSEが同点で、100反復後に区間下限0.1へ近づく。
     goldenInputs = dict(gridInputs, optNear=0.1, optFar=0.2)
-    run("個別テスト", "黄金分割探索のデフォルト", goldenSectionSearch, goldenInputs, 0.13819660112501053)
+    run("個別テスト", "黄金分割探索のデフォルト", goldenSectionSearch, goldenInputs, 0.1)
     run("個別テスト", "黄金分割探索の末尾引数", goldenSectionSearch,
-        dict(goldenInputs, maxIteretionLim=100, comvergenceTolerance=0.01), 0.13819660112501053)
+        dict(goldenInputs, maxIteretionLim=100, comvergenceTolerance=0.01), 0.1)
 
     # 統合テスト1: 実際の親から呼び出し、深度がカーネル生成へ渡る接続を確認する。
     run("統合テスト", "交互最小化からの深度更新", alternatingMinimization,

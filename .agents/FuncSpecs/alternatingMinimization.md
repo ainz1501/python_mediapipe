@@ -171,8 +171,8 @@ MSE = calcMSE(blurStack, J)
 
 本関数の接続フローを実装する。呼び出し先は以下の仮置きであり、最適化やカーネル生成そのものの精度は検証対象外とする。
 
-- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。optimizeDepthMap()・gridSearch()・goldenSectionSearch()・局所カーネル生成・画素畳み込み・calcMSE()は実装済み。calcDepthMSE()、makeGaussianFullKernel()、optimizeAIFImage()は最小限の仮置きとする。
-- 深度更新は候補深度MSEが仮置きのため各探索区間の初回左点を返す。深度の真値は検証しない。カーネル行列生成の仮置きはshape `(KHW, HW)`のNumPyゼロ配列を返す。AIF更新の仮置きは入力AIF画像のコピー1つを返す。MSEは生成行列と入力行列の平均二乗誤差を実計算する。
+- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。optimizeDepthMap()・gridSearch()・goldenSectionSearch()・calcDepthMSE()・局所カーネル生成・画素畳み込み・calcMSE()は実装済み。makeGaussianFullKernel()、optimizeAIFImage()は最小限の仮置きとする。
+- 深度更新は実MSEによる黄金分割探索の結果を返す。実画像の真値は未評価。カーネル行列生成の仮置きはshape `(KHW, HW)`のゼロ配列を返し、AIF更新の仮置きは入力AIF画像のコピーを返す。MSEは生成行列と入力行列の平均二乗誤差を実計算する。
 - 残る仮置きの最適化やカーネル行列生成の精度は検証しない。実MSEによる反復上限と初回終了は、正常な入力を渡して検証する。
 - 個別テスト7・8では生成値0と入力値1〜8のMSE=25.5が閾値0.01を超え、反復上限40回まで進むことを読み取り専用で観測する。個別テスト10では全要素0の1画素画像でMSE=0となり、初回で終了することを同じ方法で確認する。定数や入出力は差し替えない。
 - チャネルごとの積への変更では、返す深度・AIF画像のshapeと値は変更しない。現在の仮置きカーネルは全要素0のため、公開戻り値だけの一致をボケ生成の非ゼロ計算の合格とはみなさない。Python本体は`A = gaussianFullKernel`とチャネルごとの`blurStack[c] = A @ I[c]`を使用する。

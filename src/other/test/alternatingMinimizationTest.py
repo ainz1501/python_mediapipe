@@ -36,7 +36,7 @@ if __name__ == "__main__":
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（カーネル行列・AIF更新・候補深度MSEは仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（カーネル行列・AIF更新は仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
