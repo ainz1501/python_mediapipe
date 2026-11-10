@@ -169,9 +169,9 @@ MSE = calcMSE(blurStack, J)
 
 ### 段階的実装と検証範囲
 
-本関数の接続フローを実装する。カーネル行列生成とoptimizeAIFImage()の主関数は実装済みであり、後者が呼ぶcalcLipschitz()・FISTA()が仮置きである。
+本関数の接続フローを実装する。カーネル行列生成・optimizeAIFImage()・calcLipschitz()は実装済みであり、FISTA()だけが仮置きである。
 
-- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。optimizeDepthMap()・gridSearch()・goldenSectionSearch()・calcDepthMSE()・局所カーネル生成・画素畳み込み・calcMSE()・makeGaussianFullKernel()・optimizeAIFImage()は実装済み。calcLipschitz()・FISTA()は入出力のみの仮置きとする。
+- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。optimizeDepthMap()・gridSearch()・goldenSectionSearch()・calcDepthMSE()・局所カーネル生成・画素畳み込み・calcMSE()・makeGaussianFullKernel()・optimizeAIFImage()・calcLipschitz()は実装済み。FISTA()は入出力のみの仮置きとする。
 - 深度更新は実MSEによる黄金分割探索の結果を返す。実画像の真値は未評価。カーネル行列生成は重みを実計算し、AIF更新は入力検証・行列化・L取得・FISTA呼び出し・画像復元を行う。現在はFISTA()の仮置きがIのコピーを返すため、更新画像は入力と同じ値になる。MSEは実計算する。
 - AIF最適化の精度は未検証。カーネルの既知値はmakeGaussianFullKernelTest.pyで確認し、親テストでは画像ごとの単位行列になる条件で接続を確認する。撮影条件は焦点距離0.05、開口径0.01、画素幅1.0、合焦距離は画像順に1,2,...とする。
 - 個別テスト7・8ではMSE=40・64がそれぞれ閾値0.01を超え、反復上限40回まで進むことを読み取り専用で観測する。個別テスト10では全要素0の1画素画像でMSE=0となり、初回で終了することを同じ方法で確認する。定数や入出力は差し替えない。

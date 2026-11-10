@@ -77,9 +77,10 @@ if __name__ == "__main__":
                 assert np.all(np.isfinite(actual)) and np.all((0.0 <= actual) & (actual <= 255.0))
                 np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
             else:
-                assert type(actual) is float and actual == expected
+                assert type(actual) is float and np.isfinite(actual)
+                np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
             if observe:
-                print("補助関数の期待入力: calcLipschitz(A,100)、FISTA(J,I,A,1.0,200,1.05)。J=(2,4)、I=(2,2)、A=(4,2)")
+                print("補助関数の期待入力: calcLipschitz(A,100)、FISTA(J,I,A,4.0,200,1.05)。J=(2,4)、I=(2,2)、A=(4,2)")
                 print(f"補助関数の実際の入力: {[(name, {key: describe(value) for key, value in values.items()}) for name, values in observed]}")
                 assert [name for name, _ in observed] == ["calcLipschitz", "FISTA"]
                 lipschitzArgs, fistaArgs = observed[0][1], observed[1][1]
@@ -87,7 +88,8 @@ if __name__ == "__main__":
                 assert lipschitzArgs["powerIterationTimes"] == 100
                 assert fistaArgs["J"] is inputs["focalStack"].allImg
                 assert fistaArgs["A"] is inputs["gaussianFullKernel"]
-                assert fistaArgs["L"] == 1.0 and type(fistaArgs["L"]) is float
+                assert type(fistaArgs["L"]) is float
+                np.testing.assert_allclose(fistaArgs["L"], 4.0, rtol=0.0, atol=1e-4)
                 assert fistaArgs["initialIterationTimes"] == 200
                 assert fistaArgs["iterationMagnification"] == 1.05
                 np.testing.assert_array_equal(fistaArgs["J"], np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]]))
@@ -108,16 +110,15 @@ if __name__ == "__main__":
     # 個別テスト3: 2×2画像を行優先で平坦化し、2チャネルを保って復元する。
     square = makeInputs((1, 2, 2, 2))
     run("個別テスト", "2次元画像とチャネルの復元", optimizeAIFImage, square, square["AIFImage"].copy())
-    # 個別テスト4: 画像0・255とゼロカーネルは入力条件を満たす。
+    # 個別テスト4: 画像0・255を正常な非ゼロカーネルとともに渡す。
     border = makeInputs()
     border["AIFImage"] = np.array([[[0., 255.]], [[255., 0.]]], dtype=float)
     border["focalStack"] = FocalStack(np.repeat(border["AIFImage"][np.newaxis], 2, axis=0),
                                       0.05, np.array([1., 2.], dtype=float), 0.01, 1.0)
-    border["gaussianFullKernel"][:] = 0.
-    run("個別テスト", "画像値境界とゼロカーネル", optimizeAIFImage, border, border["AIFImage"].copy())
-    # 個別テスト5: 仮置きcalcLipschitzのfloatスカラー接続だけを確認し、真のLとは扱わない。
-    run("個別テスト", "calcLipschitzの仮置き入出力", calcLipschitz,
-        {"gaussianFullKernel": base["gaussianFullKernel"], "powerIterationTimes": 100}, 1.0)
+    run("個別テスト", "画像値境界と非ゼロカーネル", optimizeAIFImage, border, border["AIFImage"].copy())
+    # 個別テスト5: A.T @ A=2倍の単位行列なので、実計算でL=4になる。
+    run("個別テスト", "calcLipschitzの実計算と既知L", calcLipschitz,
+        {"gaussianFullKernel": base["gaussianFullKernel"], "powerIterationTimes": 100}, 4.0)
     # 個別テスト6: 仮置きFISTAは(C,HW)のコピーを返す。最適化の精度検証ではない。
     run("個別テスト", "FISTAの仮置き入出力", FISTA,
         {"J": base["focalStack"].allImg, "I": base["AIFImage"].reshape(2, 2),
@@ -143,6 +144,11 @@ if __name__ == "__main__":
             message = f"{key}にNoneは指定できません" if value is None else f"{key}は{kind}型である必要があります"
             run("異常系テスト", key + "の" + repr(value), optimizeAIFImage,
                 dict(base, **{key: value}), "TypeError: " + message)
+
+    # 異常系テスト: ゼロ行列はcalcLipschitzのゼロノルムとして拒否され、親も例外を返す。
+    run("異常系テスト", "ゼロカーネルの計算不能例外が伝播", optimizeAIFImage,
+        dict(base, gaussianFullKernel=np.zeros((4, 2), dtype=float)),
+        "ValueError: wNormは0より大きい必要があります")
 
     # 異常系テスト: 4種類の配列それぞれで要素型・次元・各空軸・有限性・値域を検証する。
     arrays = (("gaussianFullKernel", base["gaussianFullKernel"], "(KHW, HW)"),
@@ -208,7 +214,7 @@ if __name__ == "__main__":
         inputs["focalStack"].focusDistance = value
         run("異常系テスト", "focusDistanceの条件違反" + str(index), optimizeAIFImage, inputs, expected)
 
-    print("\n未検証: calcLipschitzの真のL、FISTAの最適化・制約・200回と210回の反復・精度。補助関数の本実装後に検証する")
+    print("\n未検証: FISTAの最適化・制約・200回と210回の反復・精度。本実装後に検証する。Lの実計算はcalcLipschitzTest.pyで確認する")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")
     print(f"全体: {sum(counts.values())}/{sum(counts.values())}件合格")

@@ -1039,8 +1039,66 @@ def makeGaussianFullKernel(
 
 
 def calcLipschitz(gaussianFullKernel: np.ndarray, powerIterationTimes: int) -> float:
-    """仮置き: 接続用のL=1.0を返す。べき乗法と定数の計算は未実装。"""
-    return 1.0
+    """A.T @ Aのべき乗法で最大固有値を近似し、その2倍を返す。"""
+    # ===== 入力チェック開始 =====
+    if gaussianFullKernel is None:
+        raise TypeError("gaussianFullKernelにNoneは指定できません")
+    if not isinstance(gaussianFullKernel, np.ndarray):
+        raise TypeError("gaussianFullKernelはnp.ndarray型である必要があります")
+    if not np.issubdtype(gaussianFullKernel.dtype, np.floating):
+        raise TypeError("gaussianFullKernelの要素は浮動小数点型である必要があります")
+    if gaussianFullKernel.ndim != 2:
+        raise ValueError("gaussianFullKernelは2次元配列である必要があります")
+    if any(size < 1 for size in gaussianFullKernel.shape):
+        raise ValueError("gaussianFullKernelの行数と列数は1以上である必要があります")
+    if not np.all(np.isfinite(gaussianFullKernel)):
+        raise ValueError("gaussianFullKernelの要素は有限値である必要があります")
+    if np.any(gaussianFullKernel < 0.0):
+        raise ValueError("gaussianFullKernelの値は0以上である必要があります")
+    if powerIterationTimes is None:
+        raise TypeError("powerIterationTimesにNoneは指定できません")
+    if type(powerIterationTimes) is not int:
+        raise TypeError("powerIterationTimesはint型である必要があります")
+    if powerIterationTimes < 1:
+        raise ValueError("powerIterationTimesは1以上である必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: カーネル行列Aを受け取り、列数Nを取得する。
+    A = gaussianFullKernel
+    N = A.shape[1]
+    # 非有限値は直後に例外へ変換する。極小値のアンダーフローは0として検証する。
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        # 処理フロー 2: gramMatrixを1回だけ計算し、有限性を確認する。
+        gramMatrix = A.T @ A
+        if not np.all(np.isfinite(gramMatrix)):
+            raise ValueError("gramMatrixの要素は有限値である必要があります")
+        # 処理フロー 3: 全要素1/Nの初期ベクトルvを用意する。
+        v = np.ones(N, dtype=float) / N
+        # 処理フロー 4: powerIterationTimes回、ベクトル更新と正規化を行う。
+        for _ in range(powerIterationTimes):
+            # 処理フロー 5: gramMatrix @ vでwを求め、有限性を確認する。
+            w = gramMatrix @ v
+            if not np.all(np.isfinite(w)):
+                raise ValueError("wの要素は有限値である必要があります")
+            # 処理フロー 6: 有限かつ非ゼロのL2ノルムを確認してからvを正規化する。
+            wNorm = np.linalg.norm(w)
+            if not np.isfinite(wNorm):
+                raise ValueError("wNormは有限値である必要があります")
+            if wNorm == 0.0:
+                raise ValueError("wNormは0より大きい必要があります")
+            v = w / wNorm
+            if not np.all(np.isfinite(v)):
+                raise ValueError("vの要素は有限値である必要があります")
+        # 処理フロー 7: 反復後のvから最大固有値を近似し、有限性を確認する。
+        maxEigenvalue = v.T @ gramMatrix @ v
+        if not np.isfinite(maxEigenvalue):
+            raise ValueError("maxEigenvalueは有限値である必要があります")
+        # 処理フロー 8: 最大固有値の2倍をLとして求め、有限性を確認する。
+        L = float(2 * maxEigenvalue)
+        if not np.isfinite(L):
+            raise ValueError("Lは有限値である必要があります")
+    # 処理フロー 9: LをPythonのfloat値1つとして返す。
+    return float(L)
 
 
 def FISTA(
