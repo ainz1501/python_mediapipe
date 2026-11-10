@@ -35,14 +35,15 @@ Python
 |---|---|---|---|---|---|
 |depthMap|np.ndarray|(H, W)|float|m|optimizeDepthMap()で得た、各画素のカメラ中心からの深度。全要素が有限かつ0より大きい|
 |focalStack|FocalStack|-|-|属性による|画像と撮影時の光学パラメータを保持する焦点スタック|
+|maxKernelSize|int|-|-|pixel|末尾の省略可能な引数。局所カーネルの一辺。1以上の奇数、boolは拒否。デフォルト17|
 
-引数順はdepthMap・focalStack。Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。focalStack.imgは(K, C, H, W)、depthMapのH・Wはその画像サイズと対応させる。画像を平坦化した配列へ置き換えて入力しない。
+引数順はdepthMap・focalStack・maxKernelSize。Kは画像枚数、Cはチャネル数、H・Wは高さ・幅。focalStack.imgは(K, C, H, W)、depthMapのH・Wはその画像サイズと対応させる。画像を平坦化した配列へ置き換えて入力しない。
 
 光学属性はfocalLength（m）、focusDistance（各画像に対応する(K,)の配列、m）、apertureDiameter（m）、pixelSize（m/pixel）である。
 
 ## ハイパーパラメータ
 
-公開契約はdepthMap・focalStackの2引数とする。[makeGaussianBlurKernel()](makeGaussianBlurKernel.md)のmaxKernelSize・minBlurRadiusは省略し、呼び出し先のデフォルト値を使用する。設定値は呼び出し先のハイパーパラメータ定数で管理し、本関数へ数値17・2や同じ定数を重複して定義しない。
+末尾に`maxKernelSize=17`を設け、[makeGaussianBlurKernel()](makeGaussianBlurKernel.md)へ渡す。既存の2引数呼び出しでは従来どおり17×17を使用する。テストでは`maxKernelSize=3`を指定できる。呼び出し先のデフォルト17は変更しない。minBlurRadiusは引き続き省略し、呼び出し先のデフォルト2を使用する。
 
 ## 戻り値
 
@@ -62,7 +63,7 @@ Python
 2. shape (K * H * W, H * W)のgaussianFullKernelを0で初期化する。
 3. for文で焦点スタック画像のインデックスkを取り出す。
 4. 各画像について、for文で画素座標(y, x)を取り出し、depthMap[y, x]と画像kの光学パラメータを取得する。
-5. `makeGaussianBlurKernel()`へdepthMap[y, x]、focalStack.focalLength、focalStack.focusDistance[k]、focalStack.apertureDiameter、focalStack.pixelSizeの順に渡し、blurKernelを取得する。maxKernelSize・minBlurRadiusは省略し、呼び出し先のデフォルト値を使用する。
+5. `makeGaussianBlurKernel()`へdepthMap[y, x]、focalStack.focalLength、focalStack.focusDistance[k]、focalStack.apertureDiameter、focalStack.pixelSizeの順に渡し、キーワード引数maxKernelSizeで指定サイズを渡してblurKernelを取得する。minBlurRadiusは省略し、呼び出し先のデフォルト値を使用する。
 6. 対象出力画素に対応する、全画像をまとめた行列の行番号`fullRow = k * H * W + y * W + x`を求める。
 7. 局所カーネルの中心位置`r = blurKernel.shape[0] // 2`を取得する。
 8. for文で相対座標v・uをそれぞれ-rからrまで取り出し、処理フロー9・10を行う。
@@ -96,6 +97,7 @@ blurKernel = makeGaussianBlurKernel(
     focalStack.focusDistance[k],
     focalStack.apertureDiameter,
     focalStack.pixelSize,
+    maxKernelSize=maxKernelSize,
 )
 ```
 
@@ -121,6 +123,7 @@ for c in range(C):
 - 日本語例外メッセージは、型違反では「対象名はnp.ndarray型である必要があります」「対象名の要素は浮動小数点型である必要があります」など、有限性違反では「対象名の要素は有限値である必要があります」とする。全条件の具体的なメッセージは専用テストの期待出力と対応させる。
 - 入力チェックを実装する場合、共通規則に従い、型違反・NoneはTypeError、shape・数値条件違反はValueErrorを日本語メッセージ付きで送出する。
 - imageHeight・imageWidth・allImgは計算に使用せず、検証済みのimg.shapeと光学条件を使用する。それらのキャッシュ属性の更新は行わない。
+- maxKernelSizeのNone・型違反・boolは`TypeError: maxKernelSizeはint型である必要があります`、0以下・偶数は`ValueError: maxKernelSizeは1以上の奇数である必要があります`とする。
 
 ## テスト方法
 
@@ -149,6 +152,10 @@ c = 0.0309885884061440418319224399089744302237
 - 個別4: 個別3の深度を2へ変更し、4×4単位行列を期待する。
 - 個別5: 個別3を1画素にし、期待行列は`[[a]]`。
 - 個別6: 個別3のチャネル数を3、画像値を255とし、個別3と同じ行列を期待する。
+- 個別7: 個別3の入力へmaxKernelSize=3を指定する。a=0.1308011838638283、b=0.11543163961422663、c=0.10186806441981629を同じ配置へ当てはめた4×4行列を期待する。
+- 個別8: maxKernelSize=1では4×4単位行列を期待する。個別9: maxKernelSize=17を明示して個別3と同じ既知行列を期待する。
+- 個別1〜6はサイズ省略時の既定17を引き続き検証する。異常系ではサイズのNone・不適切な型1種類・bool・0・負値・正の偶数を独立に確認する。
+- ユーザー指定の表示確認は`src/other/test.py`で、深度1〜9の(3,3)、焦点スタック(1,1,3,3)、焦点距離1、合焦距離2、開口径2、画素幅0.25、maxKernelSize=3を入力し、9×9行列を全要素表示する。この明示指定の表示例だけは共通の行列4以下という制限の対象外とし、数値の既知値比較は専用テストの4×4以下で実施する。
 
 ### 異常系テスト
 
@@ -167,7 +174,7 @@ c = 0.0309885884061440418319224399089744302237
 - [ ] 画像枚数・サイズを取得してから出力行列を用意している。
 - [ ] 各画像・各画素で深度と対応する画像の撮影条件を取り出している。
 - [ ] 局所カーネル生成の後に出力行列へ配置している。
-- [ ] makeGaussianBlurKernel()の設定引数を省略し、呼び出し先のデフォルト値を使用している。
+- [ ] makeGaussianBlurKernel()へmaxKernelSizeを渡し、minBlurRadiusは省略している。既存の2引数呼び出しでは従来のサイズを維持する。
 - [ ] 画像kと対象画素(y, x)からfullRowを直接求めている。
 - [ ] 各相対座標について参照画素の画像内外を判定してから、範囲内の列colへカーネル値を配置している。
 - [ ] カーネルを反転せずに配置し、境界での重みの再正規化を行っていない。

@@ -942,7 +942,9 @@ def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray
     return depthMap
 
 
-def makeGaussianFullKernel(depthMap: np.ndarray, focalStack: FocalStack) -> np.ndarray:
+def makeGaussianFullKernel(
+    depthMap: np.ndarray, focalStack: FocalStack, maxKernelSize: int = 17,
+) -> np.ndarray:
     """各出力画素の局所Gaussian重みを、0も保持するNumPy行列へ配置する。"""
     # ===== 入力チェック開始 =====
     if depthMap is None:
@@ -997,6 +999,10 @@ def makeGaussianFullKernel(depthMap: np.ndarray, focalStack: FocalStack) -> np.n
         raise ValueError("focalStack.focusDistanceの要素は0より大きい必要があります")
     if np.any(focalStack.focusDistance <= focalStack.focalLength):
         raise ValueError("focalStack.focusDistanceの要素はfocalLengthより大きい必要があります")
+    if type(maxKernelSize) is not int:
+        raise TypeError("maxKernelSizeはint型である必要があります")
+    if maxKernelSize <= 0 or maxKernelSize % 2 == 0:
+        raise ValueError("maxKernelSizeは1以上の奇数である必要があります")
     # ===== 入力チェック終了 =====
 
     # 処理フロー 1: depthMap・focalStackを受け取り、画像枚数と高さ・幅を取得する。
@@ -1008,10 +1014,11 @@ def makeGaussianFullKernel(depthMap: np.ndarray, focalStack: FocalStack) -> np.n
         # 処理フロー 4: 各画像の画素座標(y, x)を取り出す。
         for y in range(H):
             for x in range(W):
-                # 処理フロー 5: 深度と画像kの光学条件を渡し、既定設定の局所カーネルを取得する。
+                # 処理フロー 5: 深度・画像kの光学条件・指定サイズを渡し、局所カーネルを取得する。
                 blurKernel = makeGaussianBlurKernel(
                     depthMap[y, x], focalStack.focalLength, focalStack.focusDistance[k],
                     focalStack.apertureDiameter, focalStack.pixelSize,
+                    maxKernelSize=maxKernelSize,
                 )
                 # 処理フロー 6: 画像kと対象画素から出力行列の行番号を求める。
                 fullRow = k * H * W + y * W + x

@@ -96,6 +96,25 @@ if __name__ == "__main__":
     run("個別テスト", "複数チャネル共通の行列と画像値上限",
         {"depthMap": squareDepth, "focalStack": channels}, squareExpected)
 
+    # 個別テスト7: 指定した3×3局所カーネルの既知値を、全出力画素へ配置する。
+    smallCenter = 0.1308011838638283
+    smallAdjacent = 0.11543163961422663
+    smallDiagonal = 0.10186806441981629
+    smallExpected = np.array([
+        [smallCenter, smallAdjacent, smallAdjacent, smallDiagonal],
+        [smallAdjacent, smallCenter, smallDiagonal, smallAdjacent],
+        [smallAdjacent, smallDiagonal, smallCenter, smallAdjacent],
+        [smallDiagonal, smallAdjacent, smallAdjacent, smallCenter],
+    ], dtype=float)
+    run("個別テスト", "局所サイズ3の明示指定",
+        {"depthMap": squareDepth, "focalStack": squareStack, "maxKernelSize": 3}, smallExpected)
+    # 個別テスト8: 最小サイズ1では中心だけのカーネルを使い、単位行列になる。
+    run("個別テスト", "局所サイズ1の境界値",
+        {"depthMap": squareDepth, "focalStack": squareStack, "maxKernelSize": 1}, np.eye(4, dtype=float))
+    # 個別テスト9: 17の明示指定と従来の省略時が同じ既知行列になる。
+    run("個別テスト", "既定サイズ17の明示指定",
+        {"depthMap": squareDepth, "focalStack": squareStack, "maxKernelSize": 17}, squareExpected)
+
     # 統合テスト1: 同じ行列を2チャネルに適用し、独立に手計算したボケ画素値と比較する。
     matrix = run("統合テスト", "行列生成とチャネル別ボケ生成の接続",
                  {"depthMap": base["depthMap"], "focalStack": base["focalStack"]},
@@ -132,6 +151,12 @@ if __name__ == "__main__":
                        "depthMapはnp.ndarray型である必要があります" if key == "depthMap" else
                        "focalStackはFocalStack型である必要があります")
             run("異常系テスト", key + "の" + repr(value), dict(base, **{key: value}), "TypeError: " + message)
+
+    # 異常系テスト: 省略可能でもNone・型違反・boolは拒否し、正の奇数だけ許可する。
+    for value in (None, "不正", True, 0, -1, 2):
+        expected = ("TypeError: maxKernelSizeはint型である必要があります" if type(value) is not int
+                    else "ValueError: maxKernelSizeは1以上の奇数である必要があります")
+        run("異常系テスト", "maxKernelSizeの" + repr(value), dict(base, maxKernelSize=value), expected)
 
     # 異常系テスト: 深度の型、次元、空軸、画像との対応、数値条件を1項目ずつ確認する。
     cases = [("整数要素", np.ones((1, 2), dtype=int), "TypeError: depthMapの要素は浮動小数点型である必要があります"),

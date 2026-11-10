@@ -233,3 +233,33 @@ if __name__ == "__main__":
     print(f"\n個別テスト: {smallPassed}/3件合格")
     print("統合テスト: 0/0件合格\n異常系テスト: 0/0件合格")
     print(f"全体: {smallPassed}/3件合格")
+
+if __name__ == "__main__":
+    # 追加確認: 指定した撮影条件で9×9のぼかしカーネル行列を生成・表示する。
+    # np.arrangeではなくnp.arangeを使用する。深度0を避け、1〜9mを行優先で並べる。
+    depthMap = np.arange(1, 10, dtype=float).reshape(3, 3)
+    # 画像値は行列の生成には使わないが、正常な(1, 1, 3, 3)形式の画像を用意する。
+    focalStack = _gridSearchModule.FocalStack(
+        img=np.arange(1, 10, dtype=float).reshape(1, 1, 3, 3),
+        focusDistance=np.array([2.0], dtype=float),
+        focalLength=1.0,
+        apertureDiameter=2.0,
+        pixelSize=0.25,
+    )
+    print("\n[追加確認] makeGaussianFullKernelの9×9行列")
+    print(f"入力focalStack.img（shape={focalStack.img.shape}）:\n{focalStack.img}")
+    print(f"focusDistance={focalStack.focusDistance}, focalLength={focalStack.focalLength}, "
+          f"apertureDiameter={focalStack.apertureDiameter}, pixelSize={focalStack.pixelSize}")
+    print(f"入力depthMap（shape={depthMap.shape}、単位m）:\n{depthMap}")
+    print("局所ガウスカーネルサイズ: 3×3（デフォルト17×17は変更しない）")
+    print("実行コード: gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack, maxKernelSize=3)")
+
+    # 実際の関数へ直接入力し、出力値を書き換えずに表示する。
+    gaussianFullKernel = _gridSearchModule.makeGaussianFullKernel(depthMap, focalStack, maxKernelSize=3)
+    print(f"出力gaussianFullKernel（shape={gaussianFullKernel.shape}）:")
+    print("行・列の画素順: (0,0), (0,1), (0,2), (1,0), (1,1), (1,2), (2,0), (2,1), (2,2)［y,x］")
+    # 表示設定だけを一時変更し、9×9の全要素を省略せずに表示する。
+    with np.printoptions(threshold=np.inf, linewidth=180, precision=10, suppress=True):
+        print(gaussianFullKernel)
+    assert gaussianFullKernel.shape == (9, 9)
+    print("shape確認: 合格（数値は上の行列を参照）")
