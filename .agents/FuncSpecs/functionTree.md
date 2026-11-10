@@ -42,13 +42,11 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │           ├── makeGaussianBlurKernel() [本体あり・再掲]
 │       │           ├── calcBlurPixel() [本体あり・再掲]
 │       │           └── calcMSE() [本体あり・再掲]
-│       ├── makeGaussianFullKernel() [仮置き]
-│       ├── optimizeAIFImage() [仮置き]
-│       │   ├── makeGaussianBlurKernel() [未作成]
-│       │   │   ├── calcBlurRadius() [未作成]
-│       │   │   └── GaussianPSF() [未作成・再掲]
-│       │   ├── calcLipschitz() [未作成]
-│       │   └── FISTA() [未作成]
+│       ├── makeGaussianFullKernel() [本体あり]
+│       │   └── makeGaussianBlurKernel() [本体あり・局所版・再掲]
+│       ├── optimizeAIFImage() [本体あり・補助関数は仮置き]
+│       │   ├── calcLipschitz() [仮置き]
+│       │   └── FISTA() [仮置き]
 │       └── calcMSE() [本体あり]
 └── recoverRealScaleTranslation() [仮置き]
 ```
@@ -85,7 +83,7 @@ FocalStack [クラス]
 |determineLabelsByAlphaExpansion()|depthFromDefocus.py|[determineLabelsByAlphaExpansion.md](determineLabelsByAlphaExpansion.md)|
 |calcTotalCost()|depthFromDefocus.py|[calcTotalCost.md](calcTotalCost.md)|
 |alternatingMinimization()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|
-|makeGaussianFullKernel()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)（呼び出しのみ。専用仕様書は未作成）|
+|makeGaussianFullKernel()|depthFromDefocus.py|[makeGaussianFullKernel.md](makeGaussianFullKernel.md)|
 |calcMSE()|depthFromDefocus.py|[calcMSE.md](calcMSE.md)|
 |optimizeDepthMap()|depthFromDefocus.py|[optimizeDepthMap.md](optimizeDepthMap.md)|
 |goldenSectionSearch()|depthFromDefocus.py|[goldenSectionSearch.md](goldenSectionSearch.md)|
@@ -93,7 +91,7 @@ FocalStack [クラス]
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
 |calcBlurPixel()|depthFromDefocus.py|[calcBlurPixel.md](calcBlurPixel.md)|
 |局所版makeGaussianBlurKernel()|depthFromDefocus.py|[makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)|
-|optimizeAIFImage()、makeGaussianBlurKernel()、calcBlurRadius()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
+|optimizeAIFImage()、calcLipschitz()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)。補助関数は入出力のみの仮置き|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
 |FocalStackのメソッド|depthFromDefocus.py|[myUniqueClass.md](myUniqueClass.md)|
 

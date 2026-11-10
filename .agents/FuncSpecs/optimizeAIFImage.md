@@ -1,19 +1,19 @@
 # optimizeAIFImage 関数
 
-深度マップから生成したGaussianカーネル行列と入力焦点スタックを使用し、FISTAによってAIF画像を更新する。カーネル行列と更新後のAIF画像を返す。
+生成済みのGaussianカーネル行列と入力焦点スタックを使用し、FISTAによってAIF画像を更新する。カーネル生成は呼び出し元で行い、本関数は更新後のAIF画像1つを返す。
 
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
 ## 実装段階
 
-現在のコードは接続用の仮置きであり、shape `(KHW, HW)`のNumPyゼロ配列と、入力AIF画像のコピーだけを返す。以下のカーネル生成、リプシッツ定数計算、FISTA、詳細な入力検証は未実装である。
+主関数の入力検証と処理フロー1〜6を実装する。calcLipschitz()とFISTA()は同じモジュール内の入出力だけの仮置きを使用する。前者は接続用のL=1.0、後者は内部行列Iのコピーを返す。主関数そのものは仮置きではないが、リプシッツ定数の計算と画像の数値的な最適化は未実装である。
 
 ## 使用外部ライブラリ・モジュール
 
-- NumPy: 画像、深度、カーネル行列および内部行列の表現に使用する。
+- NumPy: 画像、カーネル行列および内部行列の表現に使用する。
   - 呼び出し方: `import numpy as np`
-- カーネルは0を含む全要素を通常のNumPy配列で保持する。SciPyの疎行列専用型は使用しない。
+- カーネルは0を含む全要素を通常のNumPy配列で保持する
 
 ## 使用独自クラス
 
@@ -25,11 +25,13 @@
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|depthMap|np.ndarray|(H, W)|float|直前の深度更新で得た深度マップ|
+|gaussianFullKernel|np.ndarray|(K * H * W, H * W)|float|makeGaussianFullKernel()で生成した、各画像・各画素のボケカーネルをまとめた行列|
 |focalStack|FocalStack|-|-|K枚の画像と撮影時の光学パラメータを保持する焦点スタック|
 |AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
 
 Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の高さ・幅とする。公開入出力の画像は`(C, H, W)`、焦点スタック画像は`(K, C, H, W)`を維持する。
+
+引数順はgaussianFullKernel・focalStack・AIFImageとする。カーネル行列の各行は各画像の出力画素に対応し、各列は参照するAIF画素に対応する。詳細な生成・配置規則は[makeGaussianFullKernel.md](makeGaussianFullKernel.md)に従う。本関数内ではカーネルを再生成しない。浮動小数点の精度は固定しない。
 
 ## ハイパーパラメータ
 
@@ -37,59 +39,34 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 
 |パラメータ名|型|デフォルト値|説明|
 |---|---|---|---|
-|最大カーネルサイズ|未確定|未確定|局所Gaussianカーネルの範囲。対応する定数名・値は未記載|
 |べき乗法の反復回数|int|100|`POWER_ITERATION_TIMES`。リプシッツ定数の近似に使用する|
 |FISTAの初期反復回数|int|200|`FISTA_INITIAL_ITERATION_TIMES`。旧記述の初期反復回数T0に対応する|
 |FISTAの反復回数増加倍率|float|1.05|`FISTA_ITERATION_MAGNIFICATION`。旧記述の倍率alphaに対応する|
 
-既存コードに定義済みの値を記載している。交互最適化の周回数をどのように取得し、増加後の反復回数を整数化するかは未確定とする。
+初期反復回数と反復回数増加倍率はFISTA()へ渡す2つの引数とする。FISTA()は初期反復回数だけ反復した後、その回数へ増加倍率を掛け、小数点以下を切り捨てた回数をもう一度反復する。増加は1度のみで、交互最適化の周回数は取得しない。デフォルトでは200回と210回の2段階、合計410回となる。
 
 ## 戻り値
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|gaussianFullKernel|np.ndarray|(KHW, HW)|float|各画素の局所Gaussianカーネルをまとめた行列。範囲外の0も全て配列要素として保持する|
 |AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
 
-戻り値は`gaussianFullKernel`、`AIFImage`の2つとし、この順で返す。連結済み焦点スタック行列Jは内部で使用するが、戻り値に含めない。
+戻り値は更新後のAIFImage1つ。gaussianFullKernelと連結済み焦点スタック行列Jは入力・内部処理で使用し、戻り値に含めない。親仕様alternatingMinimization.mdと保存済みコードの返却契約に合わせる。
 
 カーネルは数学的には疎行列だが、保存形式は通常の`np.ndarray`とする。親関数では更新画像を`(C, HW)`へ変形し、チャネルごとに`blurStack[c] = gaussianFullKernel @ I[c]`でボケ画像を生成する。
 
 ## 処理フロー
 
 1. `focalStack.img.shape`からK、C、H、Wを取得する。
-2. `makeGaussianBlurKernel()`へ深度マップ、焦点スタック、最大カーネルサイズを渡し、`gaussianFullKernel`を取得する。具体的な引数順序は未確定とする。
+2. 引数の`gaussianFullKernel`を内部行列Aとして使用する。
 3. `J = focalStack.allImg`を取得し、更新前の`AIFImage`を`reshape(C, H * W)`で内部行列Iへ変形する。
-4. `calcLipschitz()`へカーネル行列とべき乗法の反復条件を渡し、リプシッツ定数Lを取得する。具体的な引数順序は未確定とする。
-5. `FISTA()`を使用してAIF画像を更新する。引数順序、反復条件の受け渡し、戻り値の形式は未確定事項に従って実装前に確定する。
-6. `gaussianFullKernel`と、shape `(C, H, W)`の更新後の`AIFImage`をこの順で返す。
+4. `calcLipschitz(A, POWER_ITERATION_TIMES)`を呼び出し、float型のリプシッツ定数Lを取得する。
+5. `FISTA(J, I, A, L, FISTA_INITIAL_ITERATION_TIMES, FISTA_ITERATION_MAGNIFICATION)`を呼び出し、更新後の内部行列Iを取得する。
+6. FISTA()の戻り値(C, HW)を`reshape(C, H, W)`で画像形式へ戻し、更新後のAIFImage1つを返す。画像値域の制約は最適化側で扱い、本関数では追加のクリッピングを行わない。
 
-内部行列はIが`(C, HW)`、Jが`(C, KHW)`、Aが`(KHW, HW)`である。FISTAの数式・手順、カーネル生成、固有値近似の詳細は親の処理フローへ展開しない。
+内部行列はIが`(C, HW)`、Jが`(C, KHW)`、Aが`(KHW, HW)`である。FISTAの数式・手順、固有値近似の詳細は親の処理フローへ展開しない。カーネル生成は本関数の外で行う。
 
 ## 使用関数の呼び出し
-
-### makeGaussianBlurKernel()
-
-深度マップと撮影条件から各画像・各画素に対応するGaussianカーネル行列を作成する。
-
-記述ファイル名: `depthFromDefocus.py`
-専用仕様書: 未作成。既存の詳細は下部の参考内容に保存する。
-
-#### 入力
-
-|入力項目|型|shape|要素の型|説明|
-|---|---|---|---|---|
-|深度マップ|np.ndarray|(H, W)|float|入力のdepthMap|
-|焦点スタック|FocalStack|-|-|画像と光学パラメータ|
-|最大カーネルサイズ|未確定|-|-|局所カーネルの範囲|
-
-#### 出力
-
-|戻り値名|型|shape|要素の型|説明|
-|---|---|---|---|---|
-|gaussianFullKernel|np.ndarray|(KHW, HW)|float|公開戻り値へ渡すカーネル行列|
-
-呼び出しコード: 引数順序とパラメータの正式名が未確定のため、未記入とする。
 
 ### calcLipschitz()
 
@@ -97,6 +74,8 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 
 記述ファイル名: `depthFromDefocus.py`
 専用仕様書: 未作成。既存の詳細は下部の参考内容に保存する。
+
+今回の仮置きは`calcLipschitz(gaussianFullKernel, powerIterationTimes)`として定義し、float型の1.0を返す。真のリプシッツ定数ではなく、アルゴリズム・詳細な入力検証は実装しない。
 
 #### 入力
 
@@ -109,9 +88,11 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|L|未確定|-|-|リプシッツ定数。具体的なスカラー型は未記載|
+|L|float|-|-|FISTA()へ渡すリプシッツ定数|
 
-呼び出しコード: 引数順序と返却型が未確定のため、未記入とする。
+```python
+L = calcLipschitz(A, POWER_ITERATION_TIMES)
+```
 
 ### FISTA()
 
@@ -120,6 +101,8 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 記述ファイル名: `depthFromDefocus.py`
 専用仕様書: 未作成。既存の数式は下部の参考内容に保存する。
 
+今回の仮置きは`FISTA(J, I, A, L, initialIterationTimes, iterationMagnification)`として定義し、I.copy()を返す。2段階の反復・最適化・制約は実装しない。テストのために返却値を調整しない。
+
 #### 入力
 
 |入力項目|型|shape|要素の型|説明|
@@ -127,32 +110,75 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 |焦点スタック内部行列J|np.ndarray|(C, KHW)|float|focalStack.allImg|
 |AIF内部行列I|np.ndarray|(C, HW)|float|更新前のAIF画像を平坦化したもの|
 |カーネル行列A|np.ndarray|(KHW, HW)|float|gaussianFullKernel|
-|反復条件|未確定|-|-|初期反復回数・増加倍率など。具体的な渡し方は未確定|
+|リプシッツ定数L|float|-|-|calcLipschitz()で取得した値|
+|初期反復回数|int|-|-|デフォルト200。最初の段階で反復する回数|
+|反復回数増加倍率|float|-|-|デフォルト1.05。初期反復回数へ1度だけ掛け、次の段階の反復回数を求める|
+
+引数順はJ・I・A・L・初期反復回数・反復回数増加倍率とする。
 
 #### 出力
 
 |出力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|更新されたAIF|未確定|未確定|float|FISTAの直接の戻り値が内部行列か画像配列かを含めて未確定|
+|更新後の内部行列I|np.ndarray|(C, HW)|float|2段階の反復後のAIF内部行列|
 
-呼び出しコード: 引数順序、Lの受け渡し方法、戻り値の形式が未確定のため、未記入とする。
+反復は初期回数の段階と、増加後の回数の段階をそれぞれ1度ずつ行う。2段階目の回数は初期反復回数と増加倍率の積の小数点以下を切り捨てて求める。FISTA()の呼び出しは1回とし、反復の増加をFISTA()内部で扱う。更新画像の値域を満たす制約・正則化も最適化側の責務とする。
+
+```python
+I = FISTA(
+    J, I, A, L,
+    FISTA_INITIAL_ITERATION_TIMES,
+    FISTA_ITERATION_MAGNIFICATION,
+)
+```
 
 ## 呼び出し元での使用例
 
 `alternatingMinimization()`から次のように呼び出す。
 
 ```python
-gaussianFullKernel, AIFImage = optimizeAIFImage(
-    depthMap, focalStack, AIFImage
+gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
+AIFImage = optimizeAIFImage(
+    gaussianFullKernel, focalStack, AIFImage
 )
 ```
 
 ## 前提条件・例外
 
-- 入力画像・深度・カーネルのshapeは上記の引数・戻り値と一致する。
+- 入力画像・カーネルのshapeは上記の引数・戻り値と一致する。深度マップは本関数へ入力しない。
 - 焦点スタックは`FocalStack`であり、画像と光学パラメータの条件は`myUniqueClass.md`を参照する。
-- 本実装時の個別の型・shape・値域チェックと例外メッセージは未確定とする。型・Noneは`TypeError`、shape・数値条件は`ValueError`で日本語メッセージを設定するという共通規則を適用する。
-- 仮置きには詳細な入力検証を追加しない。最適化の出力をクリッピングするなど、未記載の処理は追加しない。
+- 入力検証は主に型とshapeを確認する。以下の値域・有限性の条件も検証する。型違反・NoneはTypeError、shape・数値条件違反はValueErrorを日本語メッセージ付きで送出する。個別のメッセージは実装時に整理する。
+- gaussianFullKernelはfloat要素のnp.ndarray、shape (K * H * W, H * W)、全要素が有限かつ非負とする。
+- AIFImageはfloat要素のnp.ndarray、shape (C, H, W)、全要素が有限かつ0以上255以下とする。
+- focalStackはFocalStackとし、imgはfloat要素のnp.ndarray、shape (K, C, H, W)、各軸1以上とする。allImgはfloat要素のnp.ndarray、shape (C, K * H * W)とする。両画像配列は全要素が有限かつ0以上255以下であることを確認する。
+- K・C・H・WをfocalStack.imgから取得し、AIFImage・gaussianFullKernel・focalStack.allImgのshapeとの対応を検証する。
+- 入力内容の変更は許容する。入力画像・カーネル行列・FocalStackの属性値について、実行前後の値の完全一致は要求しない。ただし入力オブジェクトの型、属性の宣言型、配列の規定shapeを変化させてはならない。浮動小数点の精度は固定せず、要素がfloatであることを条件とする。
+- Iを(C, HW)へ変形する内部処理は許容するが、呼び出し元が渡したAIFImage自体のshapeは(C, H, W)を保つ。
+- 入力の宣言型とshapeは引数表に従う。更新画像の値域は最適化の制約・正則化で扱い、optimizeAIFImage()では追加のクリッピングを行わない。
+- 未実装の補助関数は入出力契約だけの仮置きとし、詳細な入力検証や最適化アルゴリズムは補助関数が別途指定されたときに実装する。
+- 光学属性は使用クラスで定めた宣言型・正値・合焦距離の要素数を確認する。カーネル生成とは異なり、本関数は光学計算を行わず、focusDistanceとfocalLengthの新たな大小条件は追加しない。
+
+### 日本語例外メッセージ
+
+配列名はgaussianFullKernel、AIFImage、focalStack.img、focalStack.allImgを指す。期待shapeはそれぞれ(KHW, HW)、(C, H, W)、(K, C, H, W)、(C, KHW)とする。
+
+|条件|例外|メッセージ|
+|---|---|---|
+|focalStackがNone|TypeError|focalStackにNoneは指定できません|
+|focalStackの型違反|TypeError|focalStackはFocalStack型である必要があります|
+|配列がNone|TypeError|配列名にNoneは指定できません|
+|配列の型違反|TypeError|配列名はnp.ndarray型である必要があります|
+|配列の要素型違反|TypeError|配列名の要素は浮動小数点型である必要があります|
+|配列の次元違反|ValueError|配列名は期待shapeの形状である必要があります|
+|配列の空軸|ValueError|配列名の各軸は1以上である必要があります|
+|配列に非有限値|ValueError|配列名の要素は有限値である必要があります|
+|配列に負値|ValueError|配列名の値は0以上である必要があります|
+|画像配列の255超過|ValueError|配列名の値は255以下である必要があります|
+|AIFImageの画像サイズ不一致|ValueError|AIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります|
+|カーネルの行・列数不一致|ValueError|gaussianFullKernelは画像サイズに対応する(KHW, HW)の形状である必要があります|
+|allImgの行・列数不一致|ValueError|focalStack.allImgは画像サイズに対応する(C, KHW)の形状である必要があります|
+
+光学スカラーの型・正値違反は「focalStack.属性名はfloat型である必要があります」「focalStack.属性名は0より大きい必要があります」とする。focusDistanceの配列型・要素型は上表に従い、shape違反は「focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります」、正値違反は「focalStack.focusDistanceの要素は0より大きい必要があります」とする。
 
 ## テスト方法
 
@@ -163,42 +189,55 @@ gaussianFullKernel, AIFImage = optimizeAIFImage(
 - 各ケースの概要・入力・実行コード・期待条件・期待出力・実際の出力・比較結果・合否を日本語で表示する。
 - 単純な既知計算に使用する行列は行数・列数ともに4以下とする。数値比較は共通規則の`rtol=0.0`、`atol=1e-4`を使用する。
 
-### 仮置き段階の確認
+### 補助関数の仮置きによる接続確認
 
-- 現在は`alternatingMinimizationTest.py`で本関数へ直接入力し、カーネルが`np.ndarray`、shape `(KHW, HW)`、全要素0であることと、AIF画像の値・shape・返却順序を確認する。
-- 仮置きの合格をFISTA・カーネル生成・リプシッツ定数の計算精度の合格とはみなさない。
+- 詳細実装した主関数へ生成済みカーネル行列・focalStack・AIFImageを直接入力する。現在はFISTA()の仮置きがIのコピーを返すため、更新後画像が入力AIF画像と一致することを接続用の期待値として確認する。カーネル行列の生成テストはmakeGaussianFullKernel()へ分離する。
+- calcLipschitz()の1.0とFISTA()のIコピーは仮置きの入出力契約だけを検証し、計算精度の合格とはみなさない。
+- 個別1〜4は横長・縦長・2×2画像、複数画像・チャネル、全画像配列の0・255とゼロカーネルを確認する。基本入力はK=2・C=2・H=1・W=2、焦点スタック画像値1〜8、AIF画像値9〜12である。カーネルは単位行列を画像枚数分縦に並べる。
+- 個別5・6は実装モジュール内の補助関数をそのままimportして仮置きのfloatスカラーと(C, HW)配列を確認する。個別7はカーネル値256を受け付け、画像用255上限を誤適用しないことを確認する。
+- 統合1はsys.settrace()で実際の補助関数の引数を読み取り専用で観測し、A・Jが入力配列そのもの、Iが`[[9,10],[11,12]]`、Jが`[[1,2,5,6],[3,4,7,8]]`、反復条件が100・200・1.05であることを確認する。トレース設定はfinallyで復元する。統合2は実際のmakeGaussianFullKernel()で作った非ゼロ行列を入力する。
+
+### 補助関数の本実装後に残す検証
+
+- 未検証: calcLipschitz()による真のLの算出・近似精度。正式な反復式を確定してから専用仕様書・専用テストを作成する。
+- 未検証: FISTA()の目的関数・正則化・画像値域制約・最適化精度と、200回・210回の2段階反復。専用仕様確定・本実装後に固有テストで確認する。
+- 未検証項目を今回の主関数接続テストの合格数へ含めない。本実装後はIコピーという仮置き限定の期待値も見直す。
 
 ### 本実装後の正常系・統合テスト
 
-- 戻り値の個数・順序、型・shape、親への接続を検証する。
+- 戻り値が更新画像1つで、型・shapeと親への接続が契約を満たすことを検証する。
+- FISTA()へJ・I・A・Lと2つの反復条件が渡り、(C, HW)の戻り値が(C, H, W)へ復元されることを確認する。最適化の2段階の反復回数はFISTA()側の固有テストへ分離し、未実装時は未検証と記録する。
 - 最適化は不変条件で確認し、既知計算は各補助関数の専用テストで検証する。
-- 親関数と`calcMSE()`の入力条件を満たす画像値・カーネル値・有限性を確認するため、条件と具体的なテスト入力を実装前に確定する。
+- 入力画像の0以上255以下・有限性、カーネルの非負・有限性、および各配列のshape対応を確認する。更新画像の値域は最適化側の責務として検証し、本関数へ追加のクリッピングは要求しない。
+- 実行前後で入力オブジェクト・属性の宣言型と各配列のshapeが保たれることを確認する。入力内容の一致や特定の浮動小数点精度との一致は要求しない。
 
 ### 異常系テスト
 
 - None、不適切型の代表1種、shape・値域・要素数などの条件違反を共通規則に従って検証する。
-- 数値境界と日本語例外メッセージの未確定部分は、確認後に具体化する。
+- 画像の負値・255超過・NaN・正負の無限大、カーネルの負値・NaN・正負の無限大を、それぞれ他の入力を正常にして検証する。画像値0・255とカーネル値0は正常系として確認する。
+- 各配列の要素型・次元・空軸、AIFImageのC・H・W、カーネルの行数・列数、allImgの行数・列数の不一致を個別に検証する。
 
 ### 処理フロー目視チェックリスト
 
-- [ ] 焦点スタックの画像サイズを取得してからカーネル生成を呼び出している。
+- [ ] 焦点スタックの画像サイズを取得し、入力されたカーネル行列をAとして使用している。
 - [ ] 連結済みのallImgをJへ取得し、AIF画像を内部行列Iへ変形している。
-- [ ] カーネル生成の完了後にcalcLipschitz()を呼び出している。
+- [ ] 入力されたカーネル行列をcalcLipschitz()へ渡している。
 - [ ] FISTA()を使用して画像を更新している。
-- [ ] カーネル行列と更新後の画像を公開仕様の順に返している。
+- [ ] FISTA()へ初期反復回数・増加倍率を渡し、交互最適化の周回数に応じた増加処理を本関数へ追加していない。
+- [ ] FISTA()から受け取った内部行列を画像形式へ変形し、追加のクリッピングをせず返している。
+- [ ] 更新後の画像1つを返し、カーネル生成処理を呼び出していない。
 
 ## 未確定事項・旧記述との不整合
 
-- 最大カーネルサイズの型・値・定数名、および補助関数の正式な引数名・順序。
-- FISTAへLを渡す方法、FISTAの返却形式、交互最適化の周回数の取得方法、反復回数増加と整数化の扱い。
-- 旧記述の`makeGaussianBlurKernel()`にはAのshapeが`(K, W, H)`となる箇所がある。確定済みの公開戻り値`(KHW, HW)`と整合するよう、専用仕様の作成時に整理する。
+- 下部の旧makeGaussianBlurKernel()の巨大行列生成の記述は本関数の処理対象から外す。現在はmakeGaussianFullKernel()が(KHW, HW)の行列を生成し、本関数へ渡す契約である。
 - 旧記述の`calcLipschitz()`では矩形のAに対する反復式・最大固有値の説明と、後述の理論に相違がある。正式な反復式とLの算出式は確認して確定する。
-- 旧理論ではデータ項の最小化に加えてL1項`g(x)`も記載されている。目的関数、係数、非負条件・255上限の実現方法を確認し、形式整理だけでアルゴリズムを決定しない。
-- 本実装に必要な入力検証・例外・不変条件と具体的なテスト入力。
+- 目的関数・正則化の詳細と画像値域の制約はFISTA()の責務とする。optimizeAIFImage()へ追加のクリッピングは実装しない。補助関数の詳細なアルゴリズムは別途仕様化する。
+- 主関数の入力検証条件と、入力内容の変更を許容し型・shapeを維持する契約は確定済み。個別の日本語例外メッセージと具体的なテスト入力は、確定した条件に基づいて実装時に整理する。最適化の数値的な不変条件はFISTA()の専用仕様へ分離する。
 
 ## 参照先
 
 - [alternatingMinimization.md](alternatingMinimization.md): 公開呼び出しと戻り値の使用方法。
+- [makeGaussianFullKernel.md](makeGaussianFullKernel.md): 入力カーネル行列の生成仕様。
 - [myUniqueClass.md](myUniqueClass.md): FocalStack。
 - [functionTree.md](functionTree.md): 全体の関数構成。
 

@@ -32,18 +32,27 @@ if __name__ == "__main__":
             return tuple(describe(item) for item in value)
         return value
 
+    def inputContract(value):
+        # optimizeAIFImageは入力内容の変更を許すため、型・shapeだけを確認する。
+        if isinstance(value, FocalStack):
+            return (type(value), {key: inputContract(item) for key, item in vars(value).items()})
+        if isinstance(value, np.ndarray):
+            return (type(value), value.shape, np.issubdtype(value.dtype, np.floating))
+        return type(value)
+
     def run(category, name, function, inputs, expected, intermediateExpected=None):
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（AIF更新のみ仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（calcLipschitz・FISTAは仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
-        print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
+        print("期待条件: 型・shape・値・日本語例外が一致。optimizeAIFImageの入力は型・shapeのみ保持、他は入力内容も保持")
         print(f"期待出力: {pformat(expected, sort_dicts=False)}")
         if intermediateExpected is not None:
             print(f"中間値の期待出力: {pformat(intermediateExpected, sort_dicts=False)}")
         original = {key: describe(value) for key, value in inputs.items()}
+        originalContract = {key: inputContract(value) for key, value in inputs.items()}
         try:
             if isinstance(expected, str):
                 try:
@@ -137,7 +146,10 @@ if __name__ == "__main__":
                     assert actual[1] == expected[1]
             else:
                 assert actual == expected
-            np.testing.assert_equal({key: describe(value) for key, value in inputs.items()}, original)
+            if function is optimizeAIFImage:
+                assert {key: inputContract(value) for key, value in inputs.items()} == originalContract
+            else:
+                np.testing.assert_equal({key: describe(value) for key, value in inputs.items()}, original)
         except Exception:
             print("出力比較: 不一致\n結果: 不合格")
             raise
@@ -215,7 +227,7 @@ if __name__ == "__main__":
         {"initialAIFImage": squareInitial, "focalStack": squareStack},
         (depthExpected((2, 2)), describe(squareInitial)), squareExpected)
 
-    # 個別テスト9: 既知の非ゼロ行列を直接渡し、画像1つの返却と入力保持を確認する。
+    # 個別テスト9: 非ゼロ行列を直接渡し、補助関数の仮置きとの接続と入力の型・shapeを確認する。
     run("個別テスト", "AIF更新の単一戻り値契約", optimizeAIFImage,
         {"gaussianFullKernel": np.array([[1., 0.], [0., 1.], [0.5, 0.5], [0.25, 0.75]]),
          "focalStack": stack, "AIFImage": initial}, describe(initial))

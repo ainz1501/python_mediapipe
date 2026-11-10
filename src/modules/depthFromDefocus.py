@@ -1038,13 +1038,88 @@ def makeGaussianFullKernel(
     return gaussianFullKernel
 
 
+def calcLipschitz(gaussianFullKernel: np.ndarray, powerIterationTimes: int) -> float:
+    """仮置き: 接続用のL=1.0を返す。べき乗法と定数の計算は未実装。"""
+    return 1.0
+
+
+def FISTA(
+    J: np.ndarray, I: np.ndarray, A: np.ndarray, L: float,
+    initialIterationTimes: int, iterationMagnification: float,
+) -> np.ndarray:
+    """仮置き: 内部行列Iのコピーを返す。最適化・制約・2段階反復は未実装。"""
+    return I.copy()
+
+
 def optimizeAIFImage(
     gaussianFullKernel: np.ndarray,
     focalStack: FocalStack,
     AIFImage: np.ndarray,
 ) -> np.ndarray:
-    """仮置き: 更新前AIF画像のコピーだけを返す。"""
-    return AIFImage.copy()
+    """生成済みカーネルで補助関数を呼び出し、更新行列を画像形式へ戻す。"""
+    # ===== 入力チェック開始 =====
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    for name, array, dimensions, shape in (
+        ("gaussianFullKernel", gaussianFullKernel, 2, "(KHW, HW)"),
+        ("AIFImage", AIFImage, 3, "(C, H, W)"),
+        ("focalStack.img", focalStack.img, 4, "(K, C, H, W)"),
+        ("focalStack.allImg", focalStack.allImg, 2, "(C, KHW)"),
+    ):
+        if array is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(array, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(array.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if array.ndim != dimensions:
+            raise ValueError(f"{name}は{shape}の形状である必要があります")
+        if any(size < 1 for size in array.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(array)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+        if np.any(array < 0.0):
+            raise ValueError(f"{name}の値は0以上である必要があります")
+        if name != "gaussianFullKernel" and np.any(array > 255.0):
+            raise ValueError(f"{name}の値は255以下である必要があります")
+    k, c, h, w = focalStack.img.shape
+    if AIFImage.shape != (c, h, w):
+        raise ValueError("AIFImageのshapeはfocalStack.imgの(C, H, W)と一致する必要があります")
+    if gaussianFullKernel.shape != (k * h * w, h * w):
+        raise ValueError("gaussianFullKernelは画像サイズに対応する(KHW, HW)の形状である必要があります")
+    if focalStack.allImg.shape != (c, k * h * w):
+        raise ValueError("focalStack.allImgは画像サイズに対応する(C, KHW)の形状である必要があります")
+    for name in ("focalLength", "apertureDiameter", "pixelSize"):
+        value = getattr(focalStack, name)
+        if not isinstance(value, float):
+            raise TypeError(f"focalStack.{name}はfloat型である必要があります")
+        if not value > 0.0:
+            raise ValueError(f"focalStack.{name}は0より大きい必要があります")
+    if not isinstance(focalStack.focusDistance, np.ndarray):
+        raise TypeError("focalStack.focusDistanceはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.focusDistance.dtype, np.floating):
+        raise TypeError("focalStack.focusDistanceの要素は浮動小数点型である必要があります")
+    if focalStack.focusDistance.shape != (k,):
+        raise ValueError("focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります")
+    if not np.all(focalStack.focusDistance > 0.0):
+        raise ValueError("focalStack.focusDistanceの要素は0より大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: focalStack.img.shapeからK、C、H、Wを取得する。
+    K, C, H, W = focalStack.img.shape
+    # 処理フロー 2: 引数のgaussianFullKernelを内部行列Aとして使用する。
+    A = gaussianFullKernel
+    # 処理フロー 3: allImgをJへ取得し、AIF画像を(C, HW)の内部行列Iへ変形する。
+    J = focalStack.allImg
+    I = AIFImage.reshape(C, H * W)
+    # 処理フロー 4: calcLipschitz()へAと反復回数を渡し、Lを取得する。
+    L = calcLipschitz(A, POWER_ITERATION_TIMES)
+    # 処理フロー 5: FISTA()へ内部行列・L・反復条件を渡し、更新後Iを取得する。
+    I = FISTA(J, I, A, L, FISTA_INITIAL_ITERATION_TIMES, FISTA_ITERATION_MAGNIFICATION)
+    # 処理フロー 6: 更新後Iを(C, H, W)へ戻し、追加のクリッピングをせず返す。
+    return I.reshape(C, H, W)
 
 
 def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
