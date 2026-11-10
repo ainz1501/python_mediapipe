@@ -943,10 +943,92 @@ def optimizeDepthMap(AIFImage: np.ndarray, focalStack: FocalStack) -> np.ndarray
 
 
 def makeGaussianFullKernel(depthMap: np.ndarray, focalStack: FocalStack) -> np.ndarray:
-    """仮置き: 0も全て保持するNumPyカーネル行列を返す。"""
-    imageCount, _, imageHeight, imageWidth = focalStack.img.shape
-    pixelCount = imageHeight * imageWidth
-    return np.zeros((imageCount * pixelCount, pixelCount), dtype=float)
+    """各出力画素の局所Gaussian重みを、0も保持するNumPy行列へ配置する。"""
+    # ===== 入力チェック開始 =====
+    if depthMap is None:
+        raise TypeError("depthMapにNoneは指定できません")
+    if not isinstance(depthMap, np.ndarray):
+        raise TypeError("depthMapはnp.ndarray型である必要があります")
+    if not np.issubdtype(depthMap.dtype, np.floating):
+        raise TypeError("depthMapの要素は浮動小数点型である必要があります")
+    if depthMap.ndim != 2:
+        raise ValueError("depthMapは(H, W)の形状である必要があります")
+    if any(size < 1 for size in depthMap.shape):
+        raise ValueError("depthMapの各軸は1以上である必要があります")
+    if not np.all(np.isfinite(depthMap)):
+        raise ValueError("depthMapの要素は有限値である必要があります")
+    if np.any(depthMap <= 0.0):
+        raise ValueError("depthMapの要素は0より大きい必要があります")
+    if focalStack is None:
+        raise TypeError("focalStackにNoneは指定できません")
+    if not isinstance(focalStack, FocalStack):
+        raise TypeError("focalStackはFocalStack型である必要があります")
+    if not isinstance(focalStack.img, np.ndarray):
+        raise TypeError("focalStack.imgはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.img.dtype, np.floating):
+        raise TypeError("focalStack.imgの要素は浮動小数点型である必要があります")
+    if focalStack.img.ndim != 4:
+        raise ValueError("focalStack.imgは(K, C, H, W)の形状である必要があります")
+    if any(size < 1 for size in focalStack.img.shape):
+        raise ValueError("focalStack.imgの各軸は1以上である必要があります")
+    if not np.all(np.isfinite(focalStack.img)):
+        raise ValueError("focalStack.imgの要素は有限値である必要があります")
+    if np.any(focalStack.img < 0.0) or np.any(focalStack.img > 255.0):
+        raise ValueError("focalStack.imgの値は0以上255以下である必要があります")
+    if depthMap.shape != focalStack.img.shape[2:]:
+        raise ValueError("depthMapのshapeはfocalStack.imgの(H, W)と一致する必要があります")
+    for name in ("focalLength", "apertureDiameter", "pixelSize"):
+        value = getattr(focalStack, name)
+        if not isinstance(value, (float, np.floating)):
+            raise TypeError(f"focalStack.{name}は浮動小数点スカラーである必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"focalStack.{name}は有限値である必要があります")
+        if value <= 0.0:
+            raise ValueError(f"focalStack.{name}は0より大きい必要があります")
+    if not isinstance(focalStack.focusDistance, np.ndarray):
+        raise TypeError("focalStack.focusDistanceはnp.ndarray型である必要があります")
+    if not np.issubdtype(focalStack.focusDistance.dtype, np.floating):
+        raise TypeError("focalStack.focusDistanceの要素は浮動小数点型である必要があります")
+    if focalStack.focusDistance.shape != (focalStack.img.shape[0],):
+        raise ValueError("focalStack.focusDistanceは画像枚数Kに一致する(K,)の形状である必要があります")
+    if not np.all(np.isfinite(focalStack.focusDistance)):
+        raise ValueError("focalStack.focusDistanceの要素は有限値である必要があります")
+    if np.any(focalStack.focusDistance <= 0.0):
+        raise ValueError("focalStack.focusDistanceの要素は0より大きい必要があります")
+    if np.any(focalStack.focusDistance <= focalStack.focalLength):
+        raise ValueError("focalStack.focusDistanceの要素はfocalLengthより大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: depthMap・focalStackを受け取り、画像枚数と高さ・幅を取得する。
+    K, _, H, W = focalStack.img.shape
+    # 処理フロー 2: shape (K * H * W, H * W)の行列を0で初期化する。
+    gaussianFullKernel = np.zeros((K * H * W, H * W), dtype=float)
+    # 処理フロー 3: 焦点スタック画像のインデックスkを取り出す。
+    for k in range(K):
+        # 処理フロー 4: 各画像の画素座標(y, x)を取り出す。
+        for y in range(H):
+            for x in range(W):
+                # 処理フロー 5: 深度と画像kの光学条件を渡し、既定設定の局所カーネルを取得する。
+                blurKernel = makeGaussianBlurKernel(
+                    depthMap[y, x], focalStack.focalLength, focalStack.focusDistance[k],
+                    focalStack.apertureDiameter, focalStack.pixelSize,
+                )
+                # 処理フロー 6: 画像kと対象画素から出力行列の行番号を求める。
+                fullRow = k * H * W + y * W + x
+                # 処理フロー 7: 局所カーネルの中心位置を取得する。
+                r = blurKernel.shape[0] // 2
+                # 処理フロー 8: 相対座標v・uをそれぞれ-rからrまで取り出す。
+                for v in range(-r, r + 1):
+                    for u in range(-r, r + 1):
+                        # 処理フロー 9: 参照するAIF画素の座標を求め、画像内外を判定する。
+                        refY, refX = y + v, x + u
+                        if 0 <= refY < H and 0 <= refX < W:
+                            # 処理フロー 10: 画像内の列へ、反転しないカーネルの重みを配置する。
+                            col = refY * W + refX
+                            gaussianFullKernel[fullRow, col] = blurKernel[v + r, u + r]
+                # 処理フロー 11: 境界の再正規化はせず、次の画素・画像へ進む。
+    # 処理フロー 12: 全画像・全画素の配置後、カーネル行列を返す。
+    return gaussianFullKernel
 
 
 def optimizeAIFImage(

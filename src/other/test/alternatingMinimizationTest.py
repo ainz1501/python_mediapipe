@@ -19,7 +19,7 @@ if __name__ == "__main__":
         if images is None:
             images = np.array([[[[1., 2.]], [[3., 4.]]], [[[5., 6.]], [[7., 8.]]]])
         return FocalStack(images, 0.05, np.arange(1, images.shape[0] + 1, dtype=float),
-                          0.01, 0.000005)
+                          0.01, 1.0)
 
     def describe(value):
         # 表示用に型・shape・値を記録するだけで、実際の入出力は加工しない。
@@ -36,7 +36,7 @@ if __name__ == "__main__":
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（カーネル行列・AIF更新は仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（AIF更新のみ仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致し、入力配列が変更されない")
@@ -149,17 +149,17 @@ if __name__ == "__main__":
 
     stack = makeStack()
     initial = np.array([[[9., 10.]], [[11., 12.]]])
-    depth = np.zeros((1, 2))
+    depth = np.ones((1, 2), dtype=float)
 
     # 個別テスト1: 深度更新の実関数へ入力し、型・shape・探索範囲を確認する。
     run("個別テスト", "深度更新の接続と不変条件", optimizeDepthMap,
         {"AIFImage": initial, "focalStack": stack}, depthExpected((1, 2)))
 
-    # 個別テスト2: 生成関数へ深度と焦点スタックを直接渡し、ゼロ行列を確認する。
-    run("個別テスト", "NumPyカーネル生成の仮置き契約", makeGaussianFullKernel,
+    # 個別テスト2: ボケ半径が閾値未満の撮影条件で、2画像分の単位行列を確認する。
+    run("個別テスト", "NumPyカーネル生成の実計算", makeGaussianFullKernel,
         {"depthMap": depth, "focalStack": stack},
         {"型": "ndarray", "shape": (4, 2), "要素型": "float64",
-         "値": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]})
+         "値": [[1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 1.0]]})
 
     # 個別テスト3: 1〜8の二乗和204を全8要素で割り、MSE=25.5を確認する。
     run("個別テスト", "実MSEの既知計算", calcMSE,
@@ -183,11 +183,11 @@ if __name__ == "__main__":
     # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
     # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
     middleExpected = {
-        "MSE": 25.5,
+        "MSE": 40.0,
         "反復回数": 40,
         "I": describe(np.array([[9., 10.], [11., 12.]])),
-        "A": describe(np.zeros((4, 2))),
-        "blurStack": describe(np.zeros((2, 4))),
+        "A": describe(np.array([[1., 0.], [0., 1.], [1., 0.], [0., 1.]])),
+        "blurStack": describe(np.array([[9., 10., 9., 10.], [11., 12., 11., 12.]])),
         "J": describe(np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]])),
         "AIFImage": describe(initial),
         "Iのチャネルshape": [(2,), (2,)],
@@ -201,11 +201,11 @@ if __name__ == "__main__":
     squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
     squareStack = makeStack(np.array([[[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]]))
     squareExpected = {
-        "MSE": 25.5,
+        "MSE": 64.0,
         "反復回数": 40,
         "I": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
-        "A": describe(np.zeros((4, 4))),
-        "blurStack": describe(np.zeros((2, 4))),
+        "A": describe(np.eye(4, dtype=float)),
+        "blurStack": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
         "J": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
         "AIFImage": describe(squareInitial),
         "Iのチャネルshape": [(4,), (4,)],
@@ -223,7 +223,7 @@ if __name__ == "__main__":
     # 個別テスト10: 実MSE=0なら最初の反復で終了することを読み取り専用で観測する。
     zero = np.zeros((1, 1, 1), dtype=float)
     zeroExpected = {"MSE": 0.0, "反復回数": 1,
-                    "I": describe(np.zeros((1, 1))), "A": describe(np.zeros((1, 1))),
+                    "I": describe(np.zeros((1, 1))), "A": describe(np.ones((1, 1))),
                     "blurStack": describe(np.zeros((1, 1))), "J": describe(np.zeros((1, 1))),
                     "AIFImage": describe(zero), "Iのチャネルshape": [(1,)],
                     "blurStackのチャネルshape": [(1,)]}
