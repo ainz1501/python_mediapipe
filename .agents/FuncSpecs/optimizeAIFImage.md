@@ -9,7 +9,7 @@
 
 今回用反復回数の入力と次回用反復回数の返却を追加した。新しい4引数・2戻り値に従って親とFISTA()を接続する。
 
-主関数の入力検証と処理フロー1〜6を実装する。calcLipschitz()はLを実計算し、FISTA()は今回の回数だけ加速更新を行う。calcFISTAUpdate()が入出力だけの仮置きでゼロ解を返すため、画像の最適化精度は未検証である。
+主関数の入力検証と処理フロー1〜6を実装する。calcLipschitz()はLを実計算する。FISTA()もチャネル軸付き3次元入力へ対応し、全チャネルをまとめて1回呼び出す契約で接続する。calcFISTAUpdate()は入出力だけの仮置きであり、画像の最適化精度は未検証である。
 
 ## 使用外部ライブラリ・モジュール
 
@@ -63,12 +63,12 @@ FISTA()へ今回のiterationTimesと倍率定数を渡す。FISTA()は今回の�
 
 1. `focalStack.img.shape`からK、C、H、Wを取得する。
 2. 引数の`gaussianFullKernel`を内部行列Aとして使用する。
-3. `J = focalStack.allImg`を取得し、更新前の`AIFImage`を`reshape(C, H * W)`で内部行列Iへ変形する。
+3. `J = focalStack.allImg.reshape(C, K * H * W, 1)`を取得し、`I = AIFImage.reshape(C, H * W, 1)`としてチャネル軸付き列ベクトルへ変形する。
 4. `calcLipschitz(A, POWER_ITERATION_TIMES)`を呼び出し、float型のリプシッツ定数Lを取得する。
-5. 更新画像格納用のfloat配列updatedAIFImage (C, H, W)を用意する。for文で各チャネルcについて、`Jc = J[c].reshape(K * H * W, 1)`、`Ic = I[c].reshape(H * W, 1)`を取得し、`updatedIc, nextIterationTimes = FISTA(Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)`を呼び出す。`updatedAIFImage[c] = updatedIc.reshape(H, W)`で対象チャネルへ格納する。全チャネルへ同じiterationTimesを渡す。
-6. 全チャネルの処理後、`updatedAIFImage, nextIterationTimes`の順で返す。nextIterationTimesは全チャネルで同じ値となり、チャネル数分の倍率の累積適用は行わない。追加のクリッピングも行わない。
+5. `updatedI, nextIterationTimes = FISTA(J, I, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)`を1回呼び出す。FISTA()内部でチャネルを1つずつ計算し、全チャネルの更新結果(C, HW, 1)と次回用回数1つを受け取る。
+6. `updatedAIFImage = updatedI.reshape(C, H, W)`として画像形式へ復元し、`updatedAIFImage, nextIterationTimes`の順で返す。回数への追加の倍率適用と画像への追加のクリッピングは行わない。
 
-内部行列はIが`(C, HW)`、Jが`(C, KHW)`、Aが`(KHW, HW)`である。FISTAの数式・手順、固有値近似の詳細は親の処理フローへ展開しない。カーネル生成は本関数の外で行う。
+内部配列はIが(C, HW, 1)、Jが(C, KHW, 1)、Aが(KHW, HW)である。FISTA内部ではI[c] (HW, 1)・J[c] (KHW, 1)としてチャネルごとに処理する。公開画像は(C, H, W)、focalStack.allImg自体は(C, KHW)を維持し、shapeを直接書き換えない。
 
 ## 使用関数の呼び出し
 
@@ -111,8 +111,8 @@ L = calcLipschitz(A, POWER_ITERATION_TIMES)
 
 |入力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|焦点スタック列ベクトルJ|np.ndarray|(KHW, 1)|float|focalStack.allImgの対象チャネルを列ベクトルへ変形したもの|
-|AIF列ベクトルI|np.ndarray|(HW, 1)|float|更新前のAIF画像の対象チャネルを列ベクトルへ変形したもの|
+|焦点スタック列ベクトルJ|np.ndarray|(C, KHW, 1)|float|focalStack.allImgへ末尾軸を追加したもの|
+|AIF列ベクトルI|np.ndarray|(C, HW, 1)|float|更新前の全チャネルの画像を列ベクトル化したもの|
 |カーネル行列A|np.ndarray|(KHW, HW)|float|gaussianFullKernel|
 |リプシッツ定数L|float|-|-|calcLipschitz()で取得した値|
 |今回の反復回数|int|-|-|iterationTimes。初回は200、以後は前回返却回数|
@@ -124,20 +124,18 @@ L = calcLipschitz(A, POWER_ITERATION_TIMES)
 
 |出力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|更新後の列ベクトルI|np.ndarray|(HW, 1)|float|今回の反復後の対象チャネルの列ベクトル|
+|更新後の列ベクトルI|np.ndarray|(C, HW, 1)|float|今回の反復後の全チャネルの列ベクトル|
 |nextIterationTimes|int|-|-|倍率適用後の次回用回数|
 
-FISTA()を各チャネルについて1回ずつ呼び出す。全チャネルへ同じ今回の回数を渡し、全チャネル処理後に次回用回数を交互最適化側へ返す。今回の回数をチャネルループ内で更新しない。
+FISTA()を全チャネルをまとめて1回呼び出す。チャネルごとの数値計算と次回用回数の1度だけの算出はFISTA()へ委ねる。
 
 ```python
-updatedAIFImage = np.empty((C, H, W), dtype=float)
-for c in range(C):
-    Jc = J[c].reshape(K * H * W, 1)
-    Ic = I[c].reshape(H * W, 1)
-    updatedIc, nextIterationTimes = FISTA(
-        Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
-    )
-    updatedAIFImage[c] = updatedIc.reshape(H, W)
+J = focalStack.allImg.reshape(C, K * H * W, 1)
+I = AIFImage.reshape(C, H * W, 1)
+updatedI, nextIterationTimes = FISTA(
+    J, I, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
+)
+updatedAIFImage = updatedI.reshape(C, H, W)
 ```
 
 ## 呼び出し元での使用例
@@ -163,7 +161,7 @@ AIFImage, iterationTimes = optimizeAIFImage(
 - focalStackはFocalStackとし、imgはfloat要素のnp.ndarray、shape (K, C, H, W)、各軸1以上とする。allImgはfloat要素のnp.ndarray、shape (C, K * H * W)とする。両画像配列は全要素が有限かつ0以上255以下であることを確認する。
 - K・C・H・WをfocalStack.imgから取得し、AIFImage・gaussianFullKernel・focalStack.allImgのshapeとの対応を検証する。
 - 入力内容の変更は許容する。入力画像・カーネル行列・FocalStackの属性値について、実行前後の値の完全一致は要求しない。ただし入力オブジェクトの型、属性の宣言型、配列の規定shapeを変化させてはならない。浮動小数点の精度は固定せず、要素がfloatであることを条件とする。
-- Iを(C, HW)へ変形する内部処理は許容するが、呼び出し元が渡したAIFImage自体のshapeは(C, H, W)を保つ。
+- Iを(C, HW, 1)へ変形する内部処理は許容するが、呼び出し元が渡したAIFImage自体のshapeは(C, H, W)を保つ。
 - 入力の宣言型とshapeは引数表に従う。更新画像の値域は最適化の制約・正則化で扱い、optimizeAIFImage()では追加のクリッピングを行わない。
 - 未実装の補助関数は入出力契約だけの仮置きとし、詳細な入力検証や最適化アルゴリズムは補助関数が別途指定されたときに実装する。
 - 光学属性は使用クラスで定めた宣言型・正値・合焦距離の要素数を確認する。カーネル生成とは異なり、本関数は光学計算を行わず、focusDistanceとfocalLengthの新たな大小条件は追加しない。
@@ -204,8 +202,9 @@ AIFImage, iterationTimes = optimizeAIFImage(
 - 主関数へ生成済みカーネル行列・focalStack・AIFImage・iterationTimesを直接入力する。現在はcalcFISTAUpdate()の仮置きにより更新画像がゼロ配列となることと、次回用回数を接続用の期待値として確認する。カーネル行列の生成テストはmakeGaussianFullKernel()へ分離する。
 - calcLipschitz()は実計算の既知値を検証する。ゼロ解の確認を最適化精度の合格とはみなさない。
 - 個別1〜4は横長・縦長・2×2画像、複数画像・チャネル、全画像配列の0・255を非ゼロカーネルで確認する。基本入力はK=2・C=2・H=1・W=2、焦点スタック画像値1〜8、AIF画像値9〜12である。カーネルは単位行列を画像枚数分縦に並べる。
-- 個別5・6は実装モジュール内の関数をそのままimportし、実計算のL≈4とFISTA()の(HW, 1)ゼロ解・次回用回数210を確認する。個別7はカーネル値256を受け付け、画像用255上限を誤適用しないことを確認する。ゼロカーネルは異常系で計算不能例外の伝播を確認する。
-- 統合1はsys.settrace()で実際の補助関数の引数を読み取り専用で観測する。calcLipschitz()を1回、FISTA()を2チャネルで各1回の順に呼び出し、Aが入力配列そのものであることを確認する。チャネル0のIc=`[[9],[10]]`・Jc=`[[1],[2],[5],[6]]`、チャネル1のIc=`[[11],[12]]`・Jc=`[[3],[4],[7],[8]]`、共通L≈4、反復条件100・200・1.05を確認する。両チャネルへ今回200回を渡し、次回210回を返す。トレース設定はfinallyで復元する。統合2は実際のmakeGaussianFullKernel()で作った非ゼロ行列を入力する。
+- 個別5・6は実装モジュール内の関数をそのままimportし、実計算のL≈4とFISTA()の(C, HW, 1)ゼロ解・次回用回数210を確認する。個別7はカーネル値256を受け付け、画像用255上限を誤適用しないことを確認する。ゼロカーネルは異常系で計算不能例外の伝播を確認する。
+- 統合1はsys.settrace()で実際の補助関数の引数を読み取り専用で観測する。calcLipschitz()を1回、FISTA()を1回の順に呼び出し、Aが入力配列そのものであることを確認する。I=`[[[9],[10]],[[11],[12]]]`・J=`[[[1],[2],[5],[6]],[[3],[4],[7],[8]]]`、L≈4、反復条件100・200・1.05を確認する。次回210回を返す。トレース設定はfinallyで復元する。統合2は実際のmakeGaussianFullKernel()で作った非ゼロ行列を入力する。
+- 先行作業の個別テスト1では、旧FISTA()が3次元Jを拒否してValueErrorとなった。FISTA()の3次元対応後に専用テスト全89件を最初から実行し、正常な返却・画像復元・次回回数の接続を再確認する。ゼロ画像はcalcFISTAUpdate()の仮置きによる接続用出力であり、最適化精度の合格とは扱わない。
 
 ### 補助関数の本実装後に残す検証
 
@@ -216,7 +215,7 @@ AIFImage, iterationTimes = optimizeAIFImage(
 ### 本実装後の正常系・統合テスト
 
 - 戻り値が画像(C, H, W)・次回用回数intの順の2つであることを確認する。
-- 各チャネルの列ベクトルをFISTA()へ渡し、返却値を対応する画像チャネルへ復元することを確認する。チャネル間で値を混在させず、全チャネルへ同じ今回の回数を渡し、次回用回数へ重複して倍率を適用しないことも確認する。
+- チャネル軸付きの列ベクトルJ・IをFISTA()へ1回渡し、返却値を(C, H, W)へ復元することを確認する。チャネルの並びと値が混在せず、次回用回数への倍率適用がチャネル数によらず1度だけであることを確認する。
 - 最適化は不変条件で確認し、既知計算は各補助関数の専用テストで検証する。
 - 入力画像の0以上255以下・有限性、カーネルの非負・有限性、および各配列のshape対応を確認する。更新画像の値域は最適化側の責務として検証し、本関数へ追加のクリッピングは要求しない。
 - 実行前後で入力オブジェクト・属性の宣言型と各配列のshapeが保たれることを確認する。入力内容の一致や特定の浮動小数点精度との一致は要求しない。
@@ -234,8 +233,8 @@ AIFImage, iterationTimes = optimizeAIFImage(
 - [ ] 入力されたカーネル行列をcalcLipschitz()へ渡している。
 - [ ] FISTA()を使用して画像を更新している。
 - [ ] 引数の今回の反復回数をFISTA()へ渡し、返却された次回用回数へ重複して倍率を掛けていない。
-- [ ] 各チャネルの列ベクトルをFISTA()へ渡し、返却値を対応するチャネルへ復元している。
-- [ ] 全チャネルへ同じ今回の反復回数を渡し、チャネルごとに回数を累積増加させていない。
+- [ ] J・Iへ末尾軸を追加してFISTA()へ1回渡し、全チャネルの返却結果を画像形式へ復元している。
+- [ ] チャネルごとの数値処理をFISTA()へ委ね、次回用回数を本関数内で増やしていない。
 - [ ] 更新画像と次回用回数をこの順で返し、カーネル生成処理を呼び出していない。
 
 ## 未確定事項・旧記述との不整合

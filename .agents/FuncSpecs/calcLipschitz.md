@@ -95,16 +95,15 @@ optimizeAIFImage()は次の順に使用する。
 ```python
 A = gaussianFullKernel
 L = calcLipschitz(A, POWER_ITERATION_TIMES)
-for c in range(C):
-    Jc = J[c].reshape(K * H * W, 1)
-    Ic = I[c].reshape(H * W, 1)
-    updatedIc, nextIterationTimes = FISTA(
-        Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
-    )
-    updatedAIFImage[c] = updatedIc.reshape(H, W)
+J = focalStack.allImg.reshape(C, K * H * W, 1)
+I = AIFImage.reshape(C, H * W, 1)
+updatedI, nextIterationTimes = FISTA(
+    J, I, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
+)
+updatedAIFImage = updatedI.reshape(C, H, W)
 ```
 
-ここでJ・I・updatedAIFImageおよびFISTAの反復条件は親関数が取得・準備した値であり、本関数への入力ではない。Lは1回だけ計算し、各チャネルへ同じ値と今回の反復回数を渡す。
+ここでJ・I・updatedAIFImageおよびFISTAの反復条件は親関数が取得・準備した値であり、本関数への入力ではない。Lは1回だけ計算し、全チャネルをまとめてFISTA()へ1回渡す。
 
 ## 前提条件・例外
 

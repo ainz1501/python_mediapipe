@@ -1119,8 +1119,10 @@ def FISTA(
             raise TypeError(f"{name}はnp.ndarray型である必要があります")
         if not np.issubdtype(array.dtype, np.floating):
             raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
-        if array.ndim != 2:
-            raise ValueError(f"{name}は2次元配列である必要があります")
+        if name == "A" and array.ndim != 2:
+            raise ValueError("Aは2次元配列である必要があります")
+        if name != "A" and array.ndim != 3:
+            raise ValueError(f"{name}はチャネル軸付きの3次元配列である必要があります")
         if any(size < 1 for size in array.shape):
             raise ValueError(f"{name}の各軸は1以上である必要があります")
         if not np.all(np.isfinite(array)):
@@ -1130,12 +1132,14 @@ def FISTA(
         if name != "A" and np.any(array > 255.0):
             raise ValueError(f"{name}の値は255以下である必要があります")
     for name, vector in (("J", J), ("I", I)):
-        if vector.shape[1] != 1:
-            raise ValueError(f"{name}の列数は1である必要があります")
-    if I.shape[0] != A.shape[1]:
-        raise ValueError("Iの行数とAの列数は一致する必要があります")
-    if J.shape[0] != A.shape[0]:
-        raise ValueError("JとAの行数は一致する必要があります")
+        if vector.shape[2] != 1:
+            raise ValueError(f"{name}の末尾軸は1である必要があります")
+    if J.shape[0] != I.shape[0]:
+        raise ValueError("JとIのチャネル数は一致する必要があります")
+    if I.shape[1] != A.shape[1]:
+        raise ValueError("Iの画素数とAの列数は一致する必要があります")
+    if J.shape[1] != A.shape[0]:
+        raise ValueError("Jの連結画素数とAの行数は一致する必要があります")
     for name, value in (("L", L), ("iterationMagnification", iterationMagnification)):
         if value is None:
             raise TypeError(f"{name}にNoneは指定できません")
@@ -1156,7 +1160,7 @@ def FISTA(
     # ===== 入力チェック終了 =====
 
     # 処理フロー 1: 入力行列・L・今回の反復回数と倍率を受け取り、サイズを取得する。
-    pixelCount, columnCount = I.shape
+    channelCount, pixelCount, columnCount = I.shape
     # 処理フロー 2: 初期解・補助点・加速係数を用意する。
     xCurrent = I
     y = xCurrent
@@ -1176,8 +1180,10 @@ def FISTA(
             tNext = (1 + np.sqrt(1 + 4 * t**2)) / 2
             if not np.isfinite(tNext):
                 raise ValueError("tNextは有限値である必要があります")
-            # 処理フロー 7: 前回の解を保持したまま次の補助点を計算する。クリッピングはしない。
-            yNext = xNext + ((t - 1) / tNext) * (xNext - xCurrent)
+            # 処理フロー 7: 前回の解を保持し、共通係数でチャネルごとの補助点を計算する。
+            yNext = np.empty((channelCount, pixelCount, 1), dtype=float)
+            for c in range(channelCount):
+                yNext[c] = xNext[c] + ((t - 1) / tNext) * (xNext[c] - xCurrent[c])
             if not np.all(np.isfinite(yNext)):
                 raise ValueError("yNextの要素は有限値である必要があります")
             # 処理フロー 8: 解・補助点・加速係数を次の状態へ更新する。
@@ -1202,7 +1208,7 @@ def optimizeAIFImage(
     AIFImage: np.ndarray,
     iterationTimes: int,
 ) -> tuple[np.ndarray, int]:
-    """生成済みカーネルで補助関数を呼び出し、更新行列を画像形式へ戻す。"""
+    """全チャネルの列ベクトルをFISTA()へ1回渡し、更新画像と次回用回数を返す。"""
     # ===== 入力チェック開始 =====
     if focalStack is None:
         raise TypeError("focalStackにNoneは指定できません")
@@ -1257,19 +1263,15 @@ def optimizeAIFImage(
     K, C, H, W = focalStack.img.shape
     # 処理フロー 2: 引数のgaussianFullKernelを内部行列Aとして使用する。
     A = gaussianFullKernel
-    # 処理フロー 3: allImgをJへ取得し、AIF画像を(C, HW)の内部行列Iへ変形する。
-    J = focalStack.allImg
-    I = AIFImage.reshape(C, H * W)
+    # 処理フロー 3: Jを(C, KHW, 1)、Iを(C, HW, 1)のチャネル軸付き列ベクトルへ変形する。
+    J = focalStack.allImg.reshape(C, K * H * W, 1)
+    I = AIFImage.reshape(C, H * W, 1)
     # 処理フロー 4: calcLipschitz()へAと反復回数を渡し、Lを取得する。
     L = calcLipschitz(A, POWER_ITERATION_TIMES)
-    # 処理フロー 5: 各チャネルを列ベクトルにしてFISTA()へ同じ今回回数を渡し、更新画像へ格納する。
-    updatedAIFImage = np.empty((C, H, W), dtype=float)
-    for c in range(C):
-        Jc = J[c].reshape(K * H * W, 1)
-        Ic = I[c].reshape(H * W, 1)
-        updatedIc, nextIterationTimes = FISTA(Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)
-        updatedAIFImage[c] = updatedIc.reshape(H, W)
-    # 処理フロー 6: 全チャネルの更新画像と次回用回数を返す。倍率をチャネル数分累積適用しない。
+    # 処理フロー 5: FISTA()を1回呼び出し、全チャネルの更新結果と次回用回数を受け取る。
+    updatedI, nextIterationTimes = FISTA(J, I, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)
+    # 処理フロー 6: 更新結果を(C, H, W)へ復元し、追加の倍率適用・クリッピングなしで返す。
+    updatedAIFImage = updatedI.reshape(C, H, W)
     return updatedAIFImage, nextIterationTimes
 
 

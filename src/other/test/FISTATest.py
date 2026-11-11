@@ -11,8 +11,8 @@ from src.modules.depthFromDefocus import FISTA, FocalStack, calcFISTAUpdate, opt
 
 def makeInputs(iterations=3, magnification=1.5):
     # 実関数へ直接渡す、空でない内部行列を準備する。
-    return {"J": np.array([[1.], [2.], [5.], [6.]], dtype=float),
-            "I": np.array([[9.], [10.]], dtype=float),
+    return {"J": np.array([[[1.], [2.], [5.], [6.]], [[3.], [4.], [7.], [8.]]], dtype=float),
+            "I": np.array([[[9.], [10.]], [[11.], [12.]]], dtype=float),
             "A": np.tile(np.eye(2, dtype=float), (2, 1)), "L": 4.0,
             "iterationTimes": iterations, "iterationMagnification": magnification}
 
@@ -40,6 +40,7 @@ if __name__ == "__main__":
     counts = {"個別テスト": 0, "統合テスト": 0, "異常系テスト": 0}
     source, start = inspect.getsourcelines(FISTA)
     updateLine = start + next(i for i, line in enumerate(source) if line.strip() == "xCurrent = xNext")
+    channelLine = start + next(i for i, line in enumerate(source) if line.strip().startswith("yNext[c] ="))
 
     def run(category, name, function, inputs, expected, observe=False):
         counts[category] += 1
@@ -52,6 +53,7 @@ if __name__ == "__main__":
         before = {key: contract(value) for key, value in inputs.items()}
         records = []
         calls = []
+        visitedChannels = []
 
         def trace(frame, event, argument):
             # 読み取り専用で実補助関数の引数と、状態更新直前の前回解・次回解を観測する。
@@ -61,6 +63,8 @@ if __name__ == "__main__":
             if frame.f_code is FISTA.__code__ and event == "line" and frame.f_lineno == updateLine:
                 records.append({key: frame.f_locals[key].copy() if isinstance(frame.f_locals[key], np.ndarray)
                                 else frame.f_locals[key] for key in ("xCurrent", "xNext", "yNext", "t", "tNext")})
+            if frame.f_code is FISTA.__code__ and event == "line" and frame.f_lineno == channelLine:
+                visitedChannels.append(frame.f_locals["c"])
             return trace
 
         previous = sys.gettrace()
@@ -88,35 +92,34 @@ if __name__ == "__main__":
                 assert np.all(np.isfinite(image)) and np.all((0. <= image) & (image <= 255.))
                 np.testing.assert_allclose(image, goal, rtol=0.0, atol=1e-4)
             if observe:
-                perChannelCount = inputs["iterationTimes"]
-                channelCount = 1 if function is FISTA else inputs["AIFImage"].shape[0]
-                expectedCount = perChannelCount * channelCount
+                expectedCount = inputs["iterationTimes"]
+                channelCount = inputs["I"].shape[0] if function is FISTA else inputs["AIFImage"].shape[0]
                 print(f"更新呼び出し回数: 期待={expectedCount}、実際={len(calls)}")
                 print("加速係数の先頭3個の期待値: [1.618033988749895, 2.193527085331054, 2.749791340120445]")
                 print(f"加速係数の実際値: {[record['tNext'] for record in records]}")
                 print(f"最初の更新引数: {describe(calls[0]['y'])}, stepSize={calls[0]['stepSize']}")
                 print(f"状態更新直前の初回の前回解: {describe(records[0]['xCurrent'])}")
                 assert len(calls) == expectedCount and len(records) == expectedCount
-                initial = inputs["I"] if function is FISTA else inputs["AIFImage"][0].reshape(2, 1)
+                initial = inputs["I"] if function is FISTA else inputs["AIFImage"].reshape(channelCount, 2, 1)
+                expectedJ = inputs["J"] if function is FISTA else inputs["focalStack"].allImg.reshape(channelCount, 4, 1)
                 np.testing.assert_array_equal(calls[0]["y"], initial)
                 np.testing.assert_array_equal(records[0]["xCurrent"], initial)
-                # チャネルごとに加速状態を初期化し、全チャネルへ同じ今回回数を渡す。
-                for c in range(channelCount):
-                    offset = c * perChannelCount
-                    expectedI = initial if function is FISTA else inputs["AIFImage"][c].reshape(2, 1)
-                    expectedJ = inputs["J"] if function is FISTA else inputs["focalStack"].allImg[c].reshape(4, 1)
-                    np.testing.assert_array_equal(calls[offset]["y"], expectedI)
-                    np.testing.assert_array_equal(calls[offset]["J"], expectedJ)
-                    np.testing.assert_array_equal(records[offset]["xCurrent"], expectedI)
-                    assert records[offset]["t"] == 1.0
+                # 全チャネルをまとめて更新し、共通の加速状態を1回だけ初期化する。
+                np.testing.assert_array_equal(calls[0]["J"], expectedJ)
+                assert records[0]["t"] == 1.0
+                expectedChannels = list(range(channelCount)) * expectedCount
+                print(f"補助点更新のチャネル順: 期待={expectedChannels}、実際={visitedChannels}")
+                assert visitedChannels == expectedChannels
                 for call, record in zip(calls, records):
                     assert all(record[key].shape == initial.shape for key in ("xCurrent", "xNext", "yNext"))
                     assert all(np.issubdtype(record[key].dtype, np.floating) for key in ("xCurrent", "xNext", "yNext"))
                     assert all(np.all(np.isfinite(record[key])) for key in record)
                     np.testing.assert_allclose(call["stepSize"], 0.25, rtol=0.0, atol=1e-4)
+                    np.testing.assert_array_equal(call["J"], expectedJ)
+                    np.testing.assert_array_equal(call["A"], inputs.get("A", inputs.get("gaussianFullKernel")))
                     np.testing.assert_allclose(record["yNext"], np.zeros_like(initial), rtol=0.0, atol=1e-4)
-                np.testing.assert_allclose([record["tNext"] for record in records[:min(3, perChannelCount)]],
-                    [1.618033988749895, 2.193527085331054, 2.749791340120445][:min(3, perChannelCount)],
+                np.testing.assert_allclose([record["tNext"] for record in records[:min(3, expectedCount)]],
+                    [1.618033988749895, 2.193527085331054, 2.749791340120445][:min(3, expectedCount)],
                     rtol=0.0, atol=1e-4)
             assert before == {key: contract(value) for key, value in inputs.items()}
         except Exception:
@@ -127,30 +130,36 @@ if __name__ == "__main__":
 
     # 個別テスト1: 3回更新して、3*1.5を切り捨てた4を次回用として返す。
     base = makeInputs()
-    run("個別テスト", "3回の状態更新と次回用4回", FISTA, base, (np.zeros((2, 1), dtype=float), 4), True)
+    run("個別テスト", "3回の状態更新と次回用4回", FISTA, base, (np.zeros((2, 2, 1), dtype=float), 4), True)
     # 個別テスト2: 1回*1.05の切り捨ては1。必ず増えるような補正をしない。
-    run("個別テスト", "最小反復回数と切り捨て", FISTA, makeInputs(1, 1.05), (np.zeros((2, 1), dtype=float), 1), True)
+    run("個別テスト", "最小反復回数と切り捨て", FISTA, makeInputs(1, 1.05), (np.zeros((2, 2, 1), dtype=float), 1), True)
     # 個別テスト3: 今回200回だけ実行し、210回は次回用として返す。
-    first = run("個別テスト", "200回更新・次回210回", FISTA, makeInputs(200, 1.05), (np.zeros((2, 1), dtype=float), 210), True)
+    first = run("個別テスト", "200回更新・次回210回", FISTA, makeInputs(200, 1.05), (np.zeros((2, 2, 1), dtype=float), 210), True)
     # 個別テスト4: 前回の返却回数を実際に入力し、210回更新して220を返す。
-    second = run("個別テスト", "返却210回を次回入力・次回220回", FISTA, makeInputs(first[1], 1.05), (np.zeros((2, 1), dtype=float), 220), True)
+    second = run("個別テスト", "返却210回を次回入力・次回220回", FISTA, makeInputs(first[1], 1.05), (np.zeros((2, 2, 1), dtype=float), 220), True)
     # 個別テスト5: 続けて220回を渡し、次回231回を返す。
-    run("個別テスト", "返却220回を次回入力・次回231回", FISTA, makeInputs(second[1], 1.05), (np.zeros((2, 1), dtype=float), 231))
+    run("個別テスト", "返却220回を次回入力・次回231回", FISTA, makeInputs(second[1], 1.05), (np.zeros((2, 2, 1), dtype=float), 231))
     # 個別テスト6: 単一画素の画像0・255を正常な値域境界として入力する。
     run("個別テスト", "1画素の値域境界", FISTA,
-        {"J": np.array([[255.]], dtype=float), "I": np.array([[0.]], dtype=float),
+        {"J": np.array([[[255.]]], dtype=float), "I": np.array([[[0.]]], dtype=float),
          "A": np.array([[1.]], dtype=float), "L": 2.0, "iterationTimes": 1, "iterationMagnification": 1.5},
-        (np.zeros((1, 1), dtype=float), 1))
+        (np.zeros((1, 1, 1), dtype=float), 1))
     # 個別テスト7: AからLを再計算せず、渡された正のLを使用する。
     run("個別テスト", "ゼロカーネルと指定L", FISTA, dict(base, A=np.zeros((4, 2), dtype=float)),
-        (np.zeros((2, 1), dtype=float), 4))
+        (np.zeros((2, 2, 1), dtype=float), 4))
     # 個別テスト8: 1より僅かに大きい倍率でも切り捨てを許可する。
     run("個別テスト", "倍率の正常な下側境界", FISTA,
-        makeInputs(3, float(np.nextafter(1., 2.))), (np.zeros((2, 1), dtype=float), 3))
+        makeInputs(3, float(np.nextafter(1., 2.))), (np.zeros((2, 2, 1), dtype=float), 3))
     # 個別テスト9: 未実装補助関数の入出力接続だけを直接確認し、正しい勾配更新とは扱わない。
     run("個別テスト", "calcFISTAUpdateの仮置き入出力", calcFISTAUpdate,
-        {"y": np.array([[-10.], [300.]], dtype=float), "A": np.eye(2, dtype=float),
-         "J": np.ones((2, 1), dtype=float), "stepSize": 0.5}, np.zeros((2, 1), dtype=float))
+        {"y": np.array([[[-10.], [300.]], [[20.], [40.]]], dtype=float), "A": np.eye(2, dtype=float),
+         "J": np.ones((2, 2, 1), dtype=float), "stepSize": 0.5}, np.zeros((2, 2, 1), dtype=float))
+
+    # 個別テスト10: 3チャネルでも今回3回・次回4回であり、倍率を累積適用しない。
+    threeChannels = dict(base, J=np.arange(1, 13, dtype=float).reshape(3, 4, 1),
+                         I=np.arange(9, 15, dtype=float).reshape(3, 2, 1))
+    run("個別テスト", "3チャネルでも共通の反復回数", FISTA, threeChannels,
+        (np.zeros((3, 2, 1), dtype=float), 4), True)
 
     # 統合テスト1: 実親関数で画像復元し、次回用回数とともに返す。
     stack = FocalStack(np.arange(1, 9, dtype=float).reshape(2, 2, 1, 2),
@@ -171,9 +180,13 @@ if __name__ == "__main__":
     # 異常系テスト: 各行列の型・次元・空軸・非有限値・値域を1項目ずつ違反させる。
     for key in ("J", "I", "A"):
         array = base[key]
+        dimensionMessage = ("Aは2次元配列である必要があります" if key == "A" else
+                            f"{key}はチャネル軸付きの3次元配列である必要があります")
         cases = [("整数要素", array.astype(int), f"TypeError: {key}の要素は浮動小数点型である必要があります"),
-                 ("次元", array[np.newaxis], f"ValueError: {key}は2次元配列である必要があります")]
-        for axis in range(2):
+                 ("次元", array[np.newaxis], "ValueError: " + dimensionMessage)]
+        if key != "A":
+            cases.append(("旧2次元入力", array[0], "ValueError: " + dimensionMessage))
+        for axis in range(array.ndim):
             shape = list(array.shape)
             shape[axis] = 0
             cases.append((f"空軸{axis}", np.empty(shape, dtype=float), f"ValueError: {key}の各軸は1以上である必要があります"))
@@ -187,10 +200,11 @@ if __name__ == "__main__":
             run("異常系テスト", key + "の" + detail, FISTA, dict(base, **{key: values}), expected)
     # 異常系テスト: 対応するチャネル数・行数・列数の不一致を確認する。
     for key, values, message in (
-        ("J", np.ones((4, 2), dtype=float), "Jの列数は1である必要があります"),
-        ("I", np.ones((2, 2), dtype=float), "Iの列数は1である必要があります"),
-        ("I", np.ones((3, 1), dtype=float), "Iの行数とAの列数は一致する必要があります"),
-        ("J", np.ones((3, 1), dtype=float), "JとAの行数は一致する必要があります"),
+        ("J", np.ones((2, 4, 2), dtype=float), "Jの末尾軸は1である必要があります"),
+        ("I", np.ones((2, 2, 2), dtype=float), "Iの末尾軸は1である必要があります"),
+        ("J", np.ones((1, 4, 1), dtype=float), "JとIのチャネル数は一致する必要があります"),
+        ("I", np.ones((2, 3, 1), dtype=float), "Iの画素数とAの列数は一致する必要があります"),
+        ("J", np.ones((2, 3, 1), dtype=float), "Jの連結画素数とAの行数は一致する必要があります"),
     ):
         run("異常系テスト", "shape対応の違反: " + key, FISTA, dict(base, **{key: values}), "ValueError: " + message)
     # 異常系テスト: スカラーの有限性・下限・反復回数の型を確認する。

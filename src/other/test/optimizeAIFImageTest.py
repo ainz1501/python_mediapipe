@@ -87,24 +87,24 @@ if __name__ == "__main__":
                 assert type(actual) is float and np.isfinite(actual)
                 np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
             if observe:
-                print("補助関数の期待入力: calcLipschitz(A,100)の後、各チャネルでFISTA(Jc,Ic,A,4.0,200,1.05)。Jc=(4,1)、Ic=(2,1)、A=(4,2)。倍率をチャネル数分累積しない")
+                print("補助関数の期待入力: calcLipschitz(A,100)の後、FISTA(J,I,A,4.0,200,1.05)を1回。J=(2,4,1)、I=(2,2,1)、A=(4,2)")
                 print(f"補助関数の実際の入力: {[(name, {key: describe(value) for key, value in values.items()}) for name, values in observed]}")
-                assert [name for name, _ in observed] == ["calcLipschitz", "FISTA", "FISTA"]
+                assert [name for name, _ in observed] == ["calcLipschitz", "FISTA"]
                 lipschitzArgs = observed[0][1]
                 assert lipschitzArgs["gaussianFullKernel"] is inputs["gaussianFullKernel"]
                 assert lipschitzArgs["powerIterationTimes"] == 100
-                for c, (_, fistaArgs) in enumerate(observed[1:]):
-                    assert fistaArgs["A"] is inputs["gaussianFullKernel"]
-                    assert type(fistaArgs["L"]) is float
-                    np.testing.assert_allclose(fistaArgs["L"], 4.0, rtol=0.0, atol=1e-4)
-                    assert fistaArgs["iterationTimes"] == 200
-                    assert fistaArgs["iterationMagnification"] == 1.05
-                    expectedJ = np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]])[c].reshape(4, 1)
-                    expectedI = np.array([[9., 10.], [11., 12.]])[c].reshape(2, 1)
-                    print(f"チャネル{c}の期待Jc: {expectedJ.tolist()}、期待Ic: {expectedI.tolist()}")
-                    np.testing.assert_array_equal(fistaArgs["J"], expectedJ)
-                    np.testing.assert_array_equal(fistaArgs["I"], expectedI)
-                    assert fistaArgs["A"].shape == (4, 2)
+                fistaArgs = observed[1][1]
+                assert fistaArgs["A"] is inputs["gaussianFullKernel"]
+                assert type(fistaArgs["L"]) is float
+                np.testing.assert_allclose(fistaArgs["L"], 4.0, rtol=0.0, atol=1e-4)
+                assert fistaArgs["iterationTimes"] == 200
+                assert fistaArgs["iterationMagnification"] == 1.05
+                expectedJ = np.array([[[1.], [2.], [5.], [6.]], [[3.], [4.], [7.], [8.]]])
+                expectedI = np.array([[[9.], [10.]], [[11.], [12.]]])
+                print(f"期待J: {expectedJ.tolist()}、期待I: {expectedI.tolist()}")
+                np.testing.assert_array_equal(fistaArgs["J"], expectedJ)
+                np.testing.assert_array_equal(fistaArgs["I"], expectedI)
+                assert fistaArgs["A"].shape == (4, 2)
             assert before == {key: contract(value) for key, value in inputs.items()}
         except Exception:
             print("出力比較: 不一致\n結果: 不合格")
@@ -131,9 +131,9 @@ if __name__ == "__main__":
         {"gaussianFullKernel": base["gaussianFullKernel"], "powerIterationTimes": 100}, 4.0)
     # 個別テスト6: 実FISTAと仮置きcalcFISTAUpdateを接続し、ゼロ解と次回用回数を確認する。
     run("個別テスト", "FISTAの2戻り値接続", FISTA,
-        {"J": base["focalStack"].allImg[0].reshape(4, 1), "I": base["AIFImage"][0].reshape(2, 1),
+        {"J": base["focalStack"].allImg.reshape(2, 4, 1), "I": base["AIFImage"].reshape(2, 2, 1),
          "A": base["gaussianFullKernel"], "L": 1.0, "iterationTimes": 200, "iterationMagnification": 1.05},
-        (np.zeros((2, 1), dtype=float), 210))
+        (np.zeros((2, 2, 1), dtype=float), 210))
 
     # 個別テスト7: カーネルの条件は有限・非負であり、画像値255の上限を適用しない。
     run("個別テスト", "カーネルには画像値上限を適用しない", optimizeAIFImage,
