@@ -63,7 +63,10 @@ if __name__ == "__main__":
                 assert np.issubdtype(depth.dtype, np.floating)
                 assert np.all(np.isfinite(depth)) and np.all((0.1 <= depth) & (depth <= 10.0))
                 if isinstance(result, tuple):
-                    assert describe(result[1]) == expected[1]
+                    imageGoal = expected[1]
+                    assert isinstance(result[1], np.ndarray) and result[1].shape == imageGoal["shape"]
+                    assert np.issubdtype(result[1].dtype, np.floating)
+                    assert np.all(np.isfinite(result[1])) and np.all((0. <= result[1]) & (result[1] <= 255.))
             elif function is goldenSectionSearch and not isinstance(result, str):
                 np.testing.assert_allclose(result, expected, rtol=0.0, atol=1e-4)
             elif function is gridSearch and not isinstance(result, str):
@@ -135,7 +138,8 @@ if __name__ == "__main__":
     # 統合テスト1: 実際の親から呼び出し、深度がカーネル生成へ渡る接続を確認する。
     run("統合テスト", "交互最小化からの深度更新", alternatingMinimization,
         {"initialAIFImage": image, "focalStack": stack},
-        (depthExpected((1, 2)), describe(np.zeros_like(image))))
+        (depthExpected((1, 2)), {"型": "ndarray", "shape": (1, 1, 2),
+                               "条件": "np.isfinite(AIFImage).all() and np.all((0 <= AIFImage) & (AIFImage <= 255))、浮動小数点要素"}))
 
     # 異常系テスト1〜4: 公開2引数のNoneと代表的な不適切型1種類を確認する。
     invalid = [

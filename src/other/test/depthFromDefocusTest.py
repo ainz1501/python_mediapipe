@@ -56,7 +56,10 @@ if __name__ == "__main__":
             # 全画素の深度は表示を保持し、真値の代わりに探索範囲の不変条件で検証する。
             values = np.asarray(actualOutput["depthMap"])
             matches = np.all(np.isfinite(values)) and np.all((0.1 <= values) & (values <= 10.0))
-            matches = matches and all(actualOutput[key] == value for key, value in expectedOutput.items() if key != "depthMap")
+            images = np.asarray(actualOutput["AIFImage"])
+            matches = matches and np.all(np.isfinite(images)) and np.all((0. <= images) & (images <= 255.))
+            matches = matches and all(actualOutput[key] == value for key, value in expectedOutput.items()
+                                      if key not in ("depthMap", "AIFImage"))
         else:
             matches = actualOutput == expectedOutput
         if not matches:
@@ -167,7 +170,7 @@ if __name__ == "__main__":
                 [[35.0, 65.0], [95.0, 125.0]],
             ]
         )
-        # 実関数と仮置きcalcFISTAUpdateを接続し、深度マップとAIF画像を取得する。
+        # 実関数の深度更新とAIF最適化を接続し、深度マップとAIF画像を取得する。
         depthMap, AIFImage = alternatingMinimization(
             initialAIFImage,
             validFocalStack,
@@ -191,7 +194,7 @@ if __name__ == "__main__":
         testCounts["個別テスト"],
         "alternatingMinimization",
         "alternatingMinimizationの出力契約",
-        "実関数と仮置き補助関数の接続で、戻り値数、型、次元を確認します。",
+        "実関数同士の接続で、戻り値数、型、次元を確認します。",
         "initialAIFImageのshape=(3, 2, 2)、FocalStackのインスタンス",
         "depthMap, AIFImage = alternatingMinimization(initialAIFImage, validFocalStack)",
         "深度は2次元、AIF画像は3次元のnp.ndarrayを返す",
@@ -206,12 +209,12 @@ if __name__ == "__main__":
     def testIntegratedFlow():
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
-        # ゼロ画像は仮置きcalcFISTAUpdateの接続値であり、最適解の真値ではない。
-        expectedAIFImage = np.zeros((3, 2, 2), dtype=float)
+        # 任意の画像での最適解を推測せず、仕様の型・shape・有限性・値域を確認する。
         require(actualDepthMap.shape == (2, 2), "depthMapのshapeが異なります")
         require(np.issubdtype(actualDepthMap.dtype, np.floating), "depthMapの要素は浮動小数点型です")
         require(np.all(np.isfinite(actualDepthMap)) and np.all((0.1 <= actualDepthMap) & (actualDepthMap <= 10.0)), "depthMapは探索範囲内の有限値である必要があります")
-        np.testing.assert_array_equal(actualAIFImage, expectedAIFImage)
+        require(isinstance(actualAIFImage, np.ndarray) and actualAIFImage.shape == (3, 2, 2), "AIFImageの型・shapeが異なります")
+        require(np.issubdtype(actualAIFImage.dtype, np.floating) and np.all(np.isfinite(actualAIFImage)), "AIFImageは有限な浮動小数点配列である必要があります")
         # 実際の戻り値が深度と画像値の不変条件を満たすことを確認する。
         require(np.all(actualDepthMap >= 0.0), "depthMapに負の値が含まれています")
         require(np.all(actualAIFImage >= 0.0), "AIFImageに負の値が含まれています")
@@ -243,11 +246,7 @@ if __name__ == "__main__":
             "depthMap": "np.isfinite(depthMap).all() and np.all((0.1 <= depthMap) & (depthMap <= 10.0))",
             "AIFImageの型": "ndarray",
             "AIFImageのshape": (3, 2, 2),
-            "AIFImage": [
-                [[0.0, 0.0], [0.0, 0.0]],
-                [[0.0, 0.0], [0.0, 0.0]],
-                [[0.0, 0.0], [0.0, 0.0]],
-            ],
+            "AIFImage": "np.isfinite(AIFImage).all() and np.all((0 <= AIFImage) & (AIFImage <= 255))",
         },
         testIntegratedFlow,
     )

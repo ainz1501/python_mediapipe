@@ -1102,8 +1102,68 @@ def calcLipschitz(gaussianFullKernel: np.ndarray, powerIterationTimes: int) -> f
 
 
 def calcFISTAUpdate(y: np.ndarray, A: np.ndarray, J: np.ndarray, stepSize: float) -> np.ndarray:
-    """仮置き: 接続用のゼロ解を返す。勾配更新・近接演算・入力検証は未実装。"""
-    return np.zeros_like(y, dtype=float)
+    """各チャネルの勾配ステップを0〜255へ投影し、入力と独立した次の解を返す。"""
+    # ===== 入力チェック開始 =====
+    for name, array in (("y", y), ("A", A), ("J", J)):
+        if array is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(array, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(array.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if name == "A" and array.ndim != 2:
+            raise ValueError("Aは2次元配列である必要があります")
+        if name != "A" and array.ndim != 3:
+            raise ValueError(f"{name}はチャネル軸付きの3次元配列である必要があります")
+        if any(size < 1 for size in array.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(array)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+        if name != "y" and np.any(array < 0.0):
+            raise ValueError(f"{name}の値は0以上である必要があります")
+        if name == "J" and np.any(array > 255.0):
+            raise ValueError("Jの値は255以下である必要があります")
+    for name, vector in (("y", y), ("J", J)):
+        if vector.shape[2] != 1:
+            raise ValueError(f"{name}の末尾軸は1である必要があります")
+    if y.shape[0] != J.shape[0]:
+        raise ValueError("yとJのチャネル数は一致する必要があります")
+    if y.shape[1] != A.shape[1]:
+        raise ValueError("yの画素数とAの列数は一致する必要があります")
+    if J.shape[1] != A.shape[0]:
+        raise ValueError("Jの連結画素数とAの行数は一致する必要があります")
+    if stepSize is None:
+        raise TypeError("stepSizeにNoneは指定できません")
+    if not isinstance(stepSize, (float, np.floating)):
+        raise TypeError("stepSizeは浮動小数点スカラーである必要があります")
+    if not np.isfinite(stepSize):
+        raise ValueError("stepSizeは有限値である必要があります")
+    if stepSize <= 0.0:
+        raise ValueError("stepSizeは0より大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: チャネル数を取得し、入力とメモリを共有しない出力配列を用意する。
+    C = y.shape[0]
+    xNext = np.empty(y.shape, dtype=float)
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        # 処理フロー 2: チャネルを1つずつ取り出し、残差から近接演算までを繰り返す。
+        for c in range(C):
+            # 処理フロー 3: 対象チャネルの残差を求め、有限性を確認する。
+            residual = A @ y[c] - J[c]
+            if not np.all(np.isfinite(residual)):
+                raise ValueError("residualの要素は有限値である必要があります")
+            # 処理フロー 4: 転置カーネルと残差から勾配を求め、有限性を確認する。
+            gradient = 2 * A.T @ residual
+            if not np.all(np.isfinite(gradient)):
+                raise ValueError("gradientの要素は有限値である必要があります")
+            # 処理フロー 5: 勾配ステップ後の候補を求め、投影前に有限性を確認する。
+            candidate = y[c] - stepSize * gradient
+            if not np.all(np.isfinite(candidate)):
+                raise ValueError("candidateの要素は有限値である必要があります")
+            # 処理フロー 6: 候補を0〜255へ投影し、対象チャネルの出力位置へ格納する。
+            xNext[c] = np.clip(candidate, 0, 255)
+    # 処理フロー 7: 全チャネルの処理後、新しい出力配列を返す。
+    return xNext
 
 
 def FISTA(

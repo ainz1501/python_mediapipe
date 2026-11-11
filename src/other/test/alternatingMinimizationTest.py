@@ -40,11 +40,19 @@ if __name__ == "__main__":
             return (type(value), value.shape, np.issubdtype(value.dtype, np.floating))
         return type(value)
 
+    def checkImage(actual, expected):
+        # 画像の型・shapeは厳密に、浮動小数点の既知値は共通の許容誤差で比較する。
+        assert actual["型"] == expected["型"] and actual["shape"] == expected["shape"]
+        assert np.issubdtype(np.dtype(actual["要素型"]), np.floating)
+        values = np.asarray(actual["値"])
+        assert np.all(np.isfinite(values)) and np.all((0. <= values) & (values <= 255.))
+        np.testing.assert_allclose(values, expected["値"], rtol=0.0, atol=1e-4)
+
     def run(category, name, function, inputs, expected, intermediateExpected=None):
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（calcFISTAUpdateのみ仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（実際の勾配・近接演算を使用）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致。optimizeAIFImageの入力は型・shapeのみ保持、他は入力内容も保持")
@@ -125,7 +133,10 @@ if __name__ == "__main__":
                     # 全反復の内部行列を比較する。観測のみで入出力には介入しない。
                     for record in observed:
                         for key, value in record.items():
-                            np.testing.assert_equal(value, observed[0][key])
+                            if isinstance(value, np.ndarray):
+                                np.testing.assert_allclose(value, observed[0][key], rtol=0.0, atol=1e-4)
+                            else:
+                                np.testing.assert_equal(value, observed[0][key])
                     middle = observed[0]
                     for key in ("I", "A", "blurStack", "J"):
                         assert isinstance(middle[key], np.ndarray)
@@ -143,7 +154,7 @@ if __name__ == "__main__":
                             np.testing.assert_allclose(value, expectedValue["値"], rtol=0.0, atol=1e-4)
                         else:
                             np.testing.assert_equal(shown[key], intermediateExpected[key])
-                # MSEは実計算のスカラー型、他は残る仮置きとの接続契約も確認する。
+                # MSEは実計算のスカラー型、他は画像・深度の公開契約も確認する。
                 if function is calcMSE:
                     assert type(actual) is float
                 actual = describe(actual)
@@ -157,7 +168,11 @@ if __name__ == "__main__":
                 assert np.issubdtype(np.dtype(depthShown["要素型"]), np.floating)
                 assert np.all(np.isfinite(values)) and np.all((0.1 <= values) & (values <= 10.0))
                 if isinstance(actual, tuple):
-                    assert actual[1] == expected[1]
+                    checkImage(actual[1], expected[1])
+            elif function is optimizeAIFImage and not isinstance(actual, str):
+                assert type(actual) is tuple and len(actual) == 2
+                assert type(actual[1]) is int and actual[1] == expected[1]
+                checkImage(actual[0], expected[0])
             else:
                 assert actual == expected
             if function is optimizeAIFImage:
@@ -176,6 +191,7 @@ if __name__ == "__main__":
     stack = makeStack()
     initial = np.array([[[9., 10.]], [[11., 12.]]])
     depth = np.ones((1, 2), dtype=float)
+    meanImage = np.array([[[3., 4.]], [[5., 6.]]])
 
     # 個別テスト1: 深度更新の実関数へ入力し、型・shape・探索範囲を確認する。
     run("個別テスト", "深度更新の接続と不変条件", optimizeDepthMap,
@@ -193,60 +209,59 @@ if __name__ == "__main__":
 
     # 個別テスト4: 反復本体へ初期画像を直接渡し、深度とAIFの既知出力を比較する。
     run("個別テスト", "反復本体の接続と戻り値", alternatingMinimization,
-        {"initialAIFImage": initial, "focalStack": stack}, (depthExpected((1, 2)), describe(np.zeros_like(initial))))
+        {"initialAIFImage": initial, "focalStack": stack}, (depthExpected((1, 2)), describe(meanImage)))
 
     # 個別テスト5: 値域の境界0と255を含む1画像・1チャネルで形状と値を確認する。
     border = np.array([[[0., 255.]]])
     borderStack = makeStack(border[np.newaxis])
     run("個別テスト", "画像値の両端と単一チャネル", alternatingMinimization,
-        {"initialAIFImage": border, "focalStack": borderStack}, (depthExpected((1, 2)), describe(np.zeros_like(border))))
+        {"initialAIFImage": border, "focalStack": borderStack}, (depthExpected((1, 2)), describe(border)))
 
     # 個別テスト6: dtype=floatのAIF画像を本体へ入力し、保持される値と型を確認する。
     single = np.array(initial, dtype=float)
     run("個別テスト", "floatのAIF入力", alternatingMinimization,
-        {"initialAIFImage": single, "focalStack": stack}, (depthExpected((1, 2)), describe(np.zeros_like(single))))
+        {"initialAIFImage": single, "focalStack": stack}, (depthExpected((1, 2)), describe(meanImage)))
 
     # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
     # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
     middleExpected = {
-        "MSE": 25.5,
+        "MSE": 4.0,
         "反復回数": 40,
-        "I": describe(np.zeros((2, 2), dtype=float)),
+        "I": describe(np.array([[3., 4.], [5., 6.]])),
         "A": describe(np.array([[1., 0.], [0., 1.], [1., 0.], [0., 1.]])),
-        "blurStack": describe(np.zeros((2, 4), dtype=float)),
+        "blurStack": describe(np.array([[3., 4., 3., 4.], [5., 6., 5., 6.]])),
         "J": describe(np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]])),
-        "AIFImage": describe(np.zeros_like(initial)),
+        "AIFImage": describe(meanImage),
         "Iのチャネルshape": [(2,), (2,)],
         "blurStackのチャネルshape": [(4,), (4,)],
     }
     run("個別テスト", "チャネル別ボケ生成の内部shape・値・MSEへの接続", alternatingMinimization,
         {"initialAIFImage": initial, "focalStack": stack},
-        (depthExpected((1, 2)), describe(np.zeros_like(initial))), middleExpected)
+        (depthExpected((1, 2)), describe(meanImage)), middleExpected)
 
-    # 個別テスト8: 高さ・幅の両方が2の画像で、内部shapeと仮置きのゼロ接続を確認する。
-    # 非ゼロ値での更新後の画素順序は、calcFISTAUpdateの詳細実装後に検証する。
+    # 個別テスト8: 1画像・単位カーネルの既知解で、非ゼロ画素の並びと初回終了を確認する。
     squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
     squareStack = makeStack(np.array([[[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]]))
     squareExpected = {
-        "MSE": 25.5,
-        "反復回数": 40,
-        "I": describe(np.zeros((2, 4), dtype=float)),
+        "MSE": 0.0,
+        "反復回数": 1,
+        "I": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
         "A": describe(np.eye(4, dtype=float)),
-        "blurStack": describe(np.zeros((2, 4), dtype=float)),
+        "blurStack": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
         "J": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
-        "AIFImage": describe(np.zeros_like(squareInitial)),
+        "AIFImage": describe(squareStack.img[0]),
         "Iのチャネルshape": [(4,), (4,)],
         "blurStackのチャネルshape": [(4,), (4,)],
     }
-    run("個別テスト", "2×2画像の内部shapeとゼロ接続", alternatingMinimization,
+    run("個別テスト", "2×2画像の非ゼロ画素順序と初回終了", alternatingMinimization,
         {"initialAIFImage": squareInitial, "focalStack": squareStack},
-        (depthExpected((2, 2)), describe(np.zeros_like(squareInitial))), squareExpected)
+        (depthExpected((2, 2)), describe(squareStack.img[0])), squareExpected)
 
-    # 個別テスト9: 非ゼロ行列を直接渡し、補助関数の仮置きとの接続と入力の型・shapeを確認する。
+    # 個別テスト9: 正規方程式の既知解[82/35,154/35]・[152/35,224/35]と比較する。
     run("個別テスト", "AIF更新画像と次回用回数の契約", optimizeAIFImage,
         {"gaussianFullKernel": np.array([[1., 0.], [0., 1.], [0.5, 0.5], [0.25, 0.75]]),
          "focalStack": stack, "AIFImage": initial, "iterationTimes": 200},
-        (describe(np.zeros_like(initial)), 210))
+        (describe(np.array([[[82. / 35, 154. / 35]], [[152. / 35, 224. / 35]]])), 210))
 
     # 個別テスト10: 実MSE=0なら最初の反復で終了することを読み取り専用で観測する。
     zero = np.zeros((1, 1, 1), dtype=float)
@@ -263,7 +278,7 @@ if __name__ == "__main__":
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])
     run("統合テスト", "Depth from Defocusからの接続", depthFromDefocus,
         {"focalStack": makeStack(images)},
-        (depthExpected((1, 2)), describe(np.zeros((1, 1, 2), dtype=float))))
+        (depthExpected((1, 2)), describe(np.full((1, 1, 2), 127.5))))
 
     # 異常系テスト1〜4: 各引数のNoneと代表的な不適切型1種を直接入力する。
     invalid = [

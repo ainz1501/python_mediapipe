@@ -136,7 +136,7 @@ if __name__ == "__main__":
     initial = np.array([[[9., 10.]], [[11., 12.]]], dtype=float)
     run("統合テスト", "実Lの計算からFISTA第4引数への接続", optimizeAIFImage,
         {"gaussianFullKernel": stacked, "focalStack": stack, "AIFImage": initial, "iterationTimes": 200},
-        (np.zeros_like(initial), 210), observe=True)
+        (np.array([[[3., 4.]], [[5., 6.]]]), 210), observe=True)
 
     # 異常系テスト: 行列のNone・型・要素型・次元・空軸・数値条件を個別に不正にする。
     cases = [("None", None, "TypeError: gaussianFullKernelにNoneは指定できません"),
@@ -173,7 +173,7 @@ if __name__ == "__main__":
         run("異常系テスト", name, calcLipschitz,
             {"gaussianFullKernel": array, "powerIterationTimes": 100}, expected)
 
-    print("\n未検証: calcFISTAUpdateが仮置きのため、勾配・近接演算・最適化精度は対象外")
+    print("\n未検証: 任意の画像での最適化精度・収束。小規模な勾配・投影の計算は専用テストで確認する")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")
     print(f"全体: {sum(counts.values())}/{sum(counts.values())}件合格")

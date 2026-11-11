@@ -112,40 +112,43 @@ if __name__ == "__main__":
         print("出力比較: 一致\n結果: 合格")
 
     base = makeInputs()
-    # 個別テスト1: 仮置き更新のゼロ解を画像形式へ戻し、次回用210回も受け取る。
-    run("個別テスト", "横長画像と次回用回数の返却", optimizeAIFImage, base, (np.zeros_like(base["AIFImage"]), 210))
+    # 個別テスト1: 対応画素の平均[3,4]・[5,6]を画像へ戻し、次回用210回も受け取る。
+    meanImage = np.array([[[3., 4.]], [[5., 6.]]])
+    run("個別テスト", "横長画像と次回用回数の返却", optimizeAIFImage, base, (meanImage, 210))
     # 個別テスト2: 縦長画像でも高さ・幅を取り違えずに復元する。
     vertical = makeInputs((2, 2, 2, 1))
-    run("個別テスト", "縦長画像の復元", optimizeAIFImage, vertical, (np.zeros_like(vertical["AIFImage"]), 210))
+    run("個別テスト", "縦長画像の復元", optimizeAIFImage, vertical, (meanImage.reshape(2, 2, 1), 210))
     # 個別テスト3: 2×2画像を行優先で平坦化し、2チャネルを保って復元する。
     square = makeInputs((1, 2, 2, 2))
-    run("個別テスト", "2次元画像とチャネルの復元", optimizeAIFImage, square, (np.zeros_like(square["AIFImage"]), 210))
+    run("個別テスト", "2次元画像とチャネルの復元", optimizeAIFImage, square,
+        (np.array([[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]), 210))
     # 個別テスト4: 画像0・255を正常な非ゼロカーネルとともに渡す。
     border = makeInputs()
     border["AIFImage"] = np.array([[[0., 255.]], [[255., 0.]]], dtype=float)
     border["focalStack"] = FocalStack(np.repeat(border["AIFImage"][np.newaxis], 2, axis=0),
                                       0.05, np.array([1., 2.], dtype=float), 0.01, 1.0)
-    run("個別テスト", "画像値境界と非ゼロカーネル", optimizeAIFImage, border, (np.zeros_like(border["AIFImage"]), 210))
+    run("個別テスト", "画像値境界と非ゼロカーネル", optimizeAIFImage, border, (border["AIFImage"].copy(), 210))
     # 個別テスト5: A.T @ A=2倍の単位行列なので、実計算でL=4になる。
     run("個別テスト", "calcLipschitzの実計算と既知L", calcLipschitz,
         {"gaussianFullKernel": base["gaussianFullKernel"], "powerIterationTimes": 100}, 4.0)
-    # 個別テスト6: 実FISTAと仮置きcalcFISTAUpdateを接続し、ゼロ解と次回用回数を確認する。
+    # 個別テスト6: 二乗残差のL=4を渡し、実勾配更新の平均画像と次回用回数を確認する。
     run("個別テスト", "FISTAの2戻り値接続", FISTA,
         {"J": base["focalStack"].allImg.reshape(2, 4, 1), "I": base["AIFImage"].reshape(2, 2, 1),
-         "A": base["gaussianFullKernel"], "L": 1.0, "iterationTimes": 200, "iterationMagnification": 1.05},
-        (np.zeros((2, 2, 1), dtype=float), 210))
+         "A": base["gaussianFullKernel"], "L": 4.0, "iterationTimes": 200, "iterationMagnification": 1.05},
+        (meanImage.reshape(2, 2, 1), 210))
 
     # 個別テスト7: カーネルの条件は有限・非負であり、画像値255の上限を適用しない。
     run("個別テスト", "カーネルには画像値上限を適用しない", optimizeAIFImage,
-        dict(base, gaussianFullKernel=np.full((4, 2), 256., dtype=float)), (np.zeros_like(base["AIFImage"]), 210))
+        dict(base, gaussianFullKernel=np.full((4, 2), 256., dtype=float), AIFImage=np.zeros((2, 1, 2))),
+        (np.array([[[7. / 1024, 7. / 1024]], [[11. / 1024, 11. / 1024]]]), 210))
 
     # 統合テスト1: 実補助関数へ渡る行列・定数と、主関数での画像復元を観測する。
     run("統合テスト", "内部行列・L・反復条件の実引数接続", optimizeAIFImage,
-        base, (np.zeros_like(base["AIFImage"]), 210), observe=True)
+        base, (meanImage, 210), observe=True)
     # 統合テスト2: 実生成した非ゼロカーネルを主関数へ直接渡す。
     generated = makeInputs()
     generated["gaussianFullKernel"] = makeGaussianFullKernel(np.ones((1, 2), dtype=float), generated["focalStack"])
-    run("統合テスト", "実カーネル生成からAIF更新への接続", optimizeAIFImage, generated, (np.zeros_like(generated["AIFImage"]), 210))
+    run("統合テスト", "実カーネル生成からAIF更新への接続", optimizeAIFImage, generated, (meanImage, 210))
 
     # 異常系テスト1〜6: 全引数へNoneと不適切な型1種類を独立に入力する。
     for key in base:
@@ -228,7 +231,7 @@ if __name__ == "__main__":
         inputs["focalStack"].focusDistance = value
         run("異常系テスト", "focusDistanceの条件違反" + str(index), optimizeAIFImage, inputs, expected)
 
-    print("\n未検証: calcFISTAUpdateの実勾配・投影・精度。ゼロ解は仮置きの接続値であり、最適解ではない")
+    print("\n未検証: 任意の画像での最適化精度・収束。小規模な既知解との一致とは区別する")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")
     print(f"全体: {sum(counts.values())}/{sum(counts.values())}件合格")

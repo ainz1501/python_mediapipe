@@ -104,7 +104,7 @@ depthMap, AIFImage = alternatingMinimization(initialAIFImage, focalStack)
 ### 個別テスト
 
 - `initAIFImage()`の実関数が3次元の`np.ndarray`を返すことを確認する。
-- 実際の`alternatingMinimization()`が、2次元の深度マップと3次元のAIF画像を`np.ndarray`として返すことを確認する。FISTA()の制御フローは実装済みだが、calcFISTAUpdate()は接続用のゼロ行列を返す仮置きである。現在のAIF出力はゼロ画像と比較し、最適化精度の合格とは扱わない。
+- 実際のalternatingMinimization()が2次元の深度マップと3次元のAIF画像をnp.ndarrayとして返すことを確認する。FISTA()・calcFISTAUpdate()は実装済みで、実勾配・近接演算を使用する。専用統合テストの実画像相当の入力では、ゼロ画像との比較を廃止し、AIFの浮動小数点要素・shape (3,2,2)・有限性・全値0以上255以下、深度の浮動小数点要素・shape (2,2)・有限性・探索範囲を確認する。全画素の実際の出力は表示し、未知の最適解を推測して期待値にしない。実画像の精度・収束評価は未検証とする。
 - 各関数が返す配列が空でないことを確認する。
 
 ### 統合テスト
