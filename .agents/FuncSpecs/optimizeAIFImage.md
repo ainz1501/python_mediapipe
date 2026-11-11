@@ -1,13 +1,15 @@
 # optimizeAIFImage 関数
 
-生成済みのGaussianカーネル行列と入力焦点スタックを使用し、FISTAによってAIF画像を更新する。カーネル生成は呼び出し元で行い、本関数は更新後のAIF画像1つを返す。
+生成済みのGaussianカーネル行列と入力焦点スタックを使用し、受け取った反復回数でFISTAによってAIF画像を更新する。更新画像と、次回用に倍率を適用した反復回数を返す。
 
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
 ## 実装段階
 
-主関数の入力検証と処理フロー1〜6を実装する。calcLipschitz()はべき乗法でLを実計算する。FISTA()は同じモジュール内の入出力だけの仮置きで、内部行列Iのコピーを返す。画像の数値的な最適化は未実装である。
+今回用反復回数の入力と次回用反復回数の返却を追加した。新しい4引数・2戻り値に従って親とFISTA()を接続する。
+
+主関数の入力検証と処理フロー1〜6を実装する。calcLipschitz()はLを実計算し、FISTA()は今回の回数だけ加速更新を行う。calcFISTAUpdate()が入出力だけの仮置きでゼロ解を返すため、画像の最適化精度は未検証である。
 
 ## 使用外部ライブラリ・モジュール
 
@@ -28,14 +30,15 @@
 |gaussianFullKernel|np.ndarray|(K * H * W, H * W)|float|makeGaussianFullKernel()で生成した、各画像・各画素のボケカーネルをまとめた行列|
 |focalStack|FocalStack|-|-|K枚の画像と撮影時の光学パラメータを保持する焦点スタック|
 |AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
+|iterationTimes|int|-|-|今回FISTA()で実行する反復回数。交互最適化側が保持する|
 
 Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の高さ・幅とする。公開入出力の画像は`(C, H, W)`、焦点スタック画像は`(K, C, H, W)`を維持する。
 
-引数順はgaussianFullKernel・focalStack・AIFImageとする。カーネル行列の各行は各画像の出力画素に対応し、各列は参照するAIF画素に対応する。詳細な生成・配置規則は[makeGaussianFullKernel.md](makeGaussianFullKernel.md)に従う。本関数内ではカーネルを再生成しない。浮動小数点の精度は固定しない。
+引数順はgaussianFullKernel・focalStack・AIFImage・iterationTimesとする。カーネル行列の各行は各画像の出力画素、各列は参照するAIF画素に対応する。詳細は[makeGaussianFullKernel.md](makeGaussianFullKernel.md)に従い、カーネルを再生成しない。floatの精度は固定しない。
 
 ## ハイパーパラメータ
 
-記述箇所: `depthFromDefocus.py`のモジュール定数。公開関数の引数には追加しない。
+記述箇所: depthFromDefocus.pyのモジュール定数。反復回数iterationTimesは公開引数で受け取る。初期値だけ交互最適化側で定数から設定する。
 
 |パラメータ名|型|デフォルト値|説明|
 |---|---|---|---|
@@ -43,15 +46,16 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 |FISTAの初期反復回数|int|200|`FISTA_INITIAL_ITERATION_TIMES`。旧記述の初期反復回数T0に対応する|
 |FISTAの反復回数増加倍率|float|1.05|`FISTA_ITERATION_MAGNIFICATION`。旧記述の倍率alphaに対応する|
 
-初期反復回数と反復回数増加倍率はFISTA()へ渡す2つの引数とする。FISTA()は初期反復回数だけ反復した後、その回数へ増加倍率を掛け、小数点以下を切り捨てた回数をもう一度反復する。増加は1度のみで、交互最適化の周回数は取得しない。デフォルトでは200回と210回の2段階、合計410回となる。
+FISTA()へ今回のiterationTimesと倍率定数を渡す。FISTA()は今回の回数だけ更新し、倍率を1度適用して切り捨てたnextIterationTimesを返す。本関数はこの回数をそのまま呼び出し元へ返す。毎回200へ初期化せず、増加後の回数による追加実行も行わない。
 
 ## 戻り値
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
+|nextIterationTimes|int|-|-|次の交互最適化の周回でFISTA()へ渡す回数|
 
-戻り値は更新後のAIFImage1つ。gaussianFullKernelと連結済み焦点スタック行列Jは入力・内部処理で使用し、戻り値に含めない。親仕様alternatingMinimization.mdと保存済みコードの返却契約に合わせる。
+戻り値は`AIFImage, nextIterationTimes`の順の2つ。カーネル行列・焦点スタック内部行列は返さない。
 
 カーネルは数学的には疎行列だが、保存形式は通常の`np.ndarray`とする。親関数では更新画像を`(C, HW)`へ変形し、チャネルごとに`blurStack[c] = gaussianFullKernel @ I[c]`でボケ画像を生成する。
 
@@ -61,8 +65,8 @@ Kは焦点スタックの画像枚数、Cはチャネル数、H・Wは画像の�
 2. 引数の`gaussianFullKernel`を内部行列Aとして使用する。
 3. `J = focalStack.allImg`を取得し、更新前の`AIFImage`を`reshape(C, H * W)`で内部行列Iへ変形する。
 4. `calcLipschitz(A, POWER_ITERATION_TIMES)`を呼び出し、float型のリプシッツ定数Lを取得する。
-5. `FISTA(J, I, A, L, FISTA_INITIAL_ITERATION_TIMES, FISTA_ITERATION_MAGNIFICATION)`を呼び出し、更新後の内部行列Iを取得する。
-6. FISTA()の戻り値(C, HW)を`reshape(C, H, W)`で画像形式へ戻し、更新後のAIFImage1つを返す。画像値域の制約は最適化側で扱い、本関数では追加のクリッピングを行わない。
+5. 更新画像格納用のfloat配列updatedAIFImage (C, H, W)を用意する。for文で各チャネルcについて、`Jc = J[c].reshape(K * H * W, 1)`、`Ic = I[c].reshape(H * W, 1)`を取得し、`updatedIc, nextIterationTimes = FISTA(Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)`を呼び出す。`updatedAIFImage[c] = updatedIc.reshape(H, W)`で対象チャネルへ格納する。全チャネルへ同じiterationTimesを渡す。
+6. 全チャネルの処理後、`updatedAIFImage, nextIterationTimes`の順で返す。nextIterationTimesは全チャネルで同じ値となり、チャネル数分の倍率の累積適用は行わない。追加のクリッピングも行わない。
 
 内部行列はIが`(C, HW)`、Jが`(C, KHW)`、Aが`(KHW, HW)`である。FISTAの数式・手順、固有値近似の詳細は親の処理フローへ展開しない。カーネル生成は本関数の外で行う。
 
@@ -99,37 +103,41 @@ L = calcLipschitz(A, POWER_ITERATION_TIMES)
 カーネル行列、現在のAIF画像、入力焦点スタックを使用してAIF画像を更新する。
 
 記述ファイル名: `depthFromDefocus.py`
-専用仕様書: 未作成。既存の数式は下部の参考内容に保存する。
+専用仕様書: [FISTA.md](FISTA.md)。反復・更新式と次回用回数の計算は同仕様書に従う。
 
-今回の仮置きは`FISTA(J, I, A, L, initialIterationTimes, iterationMagnification)`として定義し、I.copy()を返す。2段階の反復・最適化・制約は実装しない。テストのために返却値を調整しない。
+`FISTA(J, I, A, L, iterationTimes, iterationMagnification)`として、更新行列と次回用回数の2つを返す。詳細はFISTA.mdに従う。未実装のcalcFISTAUpdate()は入出力だけの仮置きとする。
 
 #### 入力
 
 |入力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|焦点スタック内部行列J|np.ndarray|(C, KHW)|float|focalStack.allImg|
-|AIF内部行列I|np.ndarray|(C, HW)|float|更新前のAIF画像を平坦化したもの|
+|焦点スタック列ベクトルJ|np.ndarray|(KHW, 1)|float|focalStack.allImgの対象チャネルを列ベクトルへ変形したもの|
+|AIF列ベクトルI|np.ndarray|(HW, 1)|float|更新前のAIF画像の対象チャネルを列ベクトルへ変形したもの|
 |カーネル行列A|np.ndarray|(KHW, HW)|float|gaussianFullKernel|
 |リプシッツ定数L|float|-|-|calcLipschitz()で取得した値|
-|初期反復回数|int|-|-|デフォルト200。最初の段階で反復する回数|
-|反復回数増加倍率|float|-|-|デフォルト1.05。初期反復回数へ1度だけ掛け、次の段階の反復回数を求める|
+|今回の反復回数|int|-|-|iterationTimes。初回は200、以後は前回返却回数|
+|反復回数増加倍率|float|-|-|既定1.05。今回の回数に1度だけ掛け、次回用回数を求める|
 
-引数順はJ・I・A・L・初期反復回数・反復回数増加倍率とする。
+引数順はJ・I・A・L・今回の反復回数・反復回数増加倍率とする。
 
 #### 出力
 
 |出力項目|型|shape|要素の型|説明|
 |---|---|---|---|---|
-|更新後の内部行列I|np.ndarray|(C, HW)|float|2段階の反復後のAIF内部行列|
+|更新後の列ベクトルI|np.ndarray|(HW, 1)|float|今回の反復後の対象チャネルの列ベクトル|
+|nextIterationTimes|int|-|-|倍率適用後の次回用回数|
 
-反復は初期回数の段階と、増加後の回数の段階をそれぞれ1度ずつ行う。2段階目の回数は初期反復回数と増加倍率の積の小数点以下を切り捨てて求める。FISTA()の呼び出しは1回とし、反復の増加をFISTA()内部で扱う。更新画像の値域を満たす制約・正則化も最適化側の責務とする。
+FISTA()を各チャネルについて1回ずつ呼び出す。全チャネルへ同じ今回の回数を渡し、全チャネル処理後に次回用回数を交互最適化側へ返す。今回の回数をチャネルループ内で更新しない。
 
 ```python
-I = FISTA(
-    J, I, A, L,
-    FISTA_INITIAL_ITERATION_TIMES,
-    FISTA_ITERATION_MAGNIFICATION,
-)
+updatedAIFImage = np.empty((C, H, W), dtype=float)
+for c in range(C):
+    Jc = J[c].reshape(K * H * W, 1)
+    Ic = I[c].reshape(H * W, 1)
+    updatedIc, nextIterationTimes = FISTA(
+        Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
+    )
+    updatedAIFImage[c] = updatedIc.reshape(H, W)
 ```
 
 ## 呼び出し元での使用例
@@ -138,8 +146,8 @@ I = FISTA(
 
 ```python
 gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
-AIFImage = optimizeAIFImage(
-    gaussianFullKernel, focalStack, AIFImage
+AIFImage, iterationTimes = optimizeAIFImage(
+    gaussianFullKernel, focalStack, AIFImage, iterationTimes
 )
 ```
 
@@ -150,6 +158,7 @@ AIFImage = optimizeAIFImage(
 - 入力検証は主に型とshapeを確認する。以下の値域・有限性の条件も検証する。型違反・NoneはTypeError、shape・数値条件違反はValueErrorを日本語メッセージ付きで送出する。個別のメッセージは実装時に整理する。
 - gaussianFullKernelはfloat要素のnp.ndarray、shape (K * H * W, H * W)、全要素が有限かつ非負とする。
 - 全要素0のカーネルや、Lの計算途中に非有限値・ゼロノルムが発生する場合はcalcLipschitz()がValueErrorを送出する。主関数は例外を置換せず伝播する。
+- iterationTimesは1以上のintとし、None・型違反・bool・0以下はFISTA()の日本語例外をそのまま伝播する。
 - AIFImageはfloat要素のnp.ndarray、shape (C, H, W)、全要素が有限かつ0以上255以下とする。
 - focalStackはFocalStackとし、imgはfloat要素のnp.ndarray、shape (K, C, H, W)、各軸1以上とする。allImgはfloat要素のnp.ndarray、shape (C, K * H * W)とする。両画像配列は全要素が有限かつ0以上255以下であることを確認する。
 - K・C・H・WをfocalStack.imgから取得し、AIFImage・gaussianFullKernel・focalStack.allImgのshapeとの対応を検証する。
@@ -192,22 +201,22 @@ AIFImage = optimizeAIFImage(
 
 ### 補助関数の仮置きによる接続確認
 
-- 詳細実装した主関数へ生成済みカーネル行列・focalStack・AIFImageを直接入力する。現在はFISTA()の仮置きがIのコピーを返すため、更新後画像が入力AIF画像と一致することを接続用の期待値として確認する。カーネル行列の生成テストはmakeGaussianFullKernel()へ分離する。
-- calcLipschitz()は実計算の既知値を検証する。FISTA()のIコピーは仮置きの入出力契約だけを検証し、最適化精度の合格とはみなさない。
+- 主関数へ生成済みカーネル行列・focalStack・AIFImage・iterationTimesを直接入力する。現在はcalcFISTAUpdate()の仮置きにより更新画像がゼロ配列となることと、次回用回数を接続用の期待値として確認する。カーネル行列の生成テストはmakeGaussianFullKernel()へ分離する。
+- calcLipschitz()は実計算の既知値を検証する。ゼロ解の確認を最適化精度の合格とはみなさない。
 - 個別1〜4は横長・縦長・2×2画像、複数画像・チャネル、全画像配列の0・255を非ゼロカーネルで確認する。基本入力はK=2・C=2・H=1・W=2、焦点スタック画像値1〜8、AIF画像値9〜12である。カーネルは単位行列を画像枚数分縦に並べる。
-- 個別5・6は実装モジュール内の補助関数をそのままimportし、実計算のL≈4と仮置きの(C, HW)配列を確認する。個別7はカーネル値256を受け付け、画像用255上限を誤適用しないことを確認する。ゼロカーネルは異常系で計算不能例外の伝播を確認する。
-- 統合1はsys.settrace()で実際の補助関数の引数を読み取り専用で観測し、A・Jが入力配列そのもの、Iが`[[9,10],[11,12]]`、Jが`[[1,2,5,6],[3,4,7,8]]`、L≈4、反復条件が100・200・1.05であることを確認する。トレース設定はfinallyで復元する。統合2は実際のmakeGaussianFullKernel()で作った非ゼロ行列を入力する。
+- 個別5・6は実装モジュール内の関数をそのままimportし、実計算のL≈4とFISTA()の(HW, 1)ゼロ解・次回用回数210を確認する。個別7はカーネル値256を受け付け、画像用255上限を誤適用しないことを確認する。ゼロカーネルは異常系で計算不能例外の伝播を確認する。
+- 統合1はsys.settrace()で実際の補助関数の引数を読み取り専用で観測する。calcLipschitz()を1回、FISTA()を2チャネルで各1回の順に呼び出し、Aが入力配列そのものであることを確認する。チャネル0のIc=`[[9],[10]]`・Jc=`[[1],[2],[5],[6]]`、チャネル1のIc=`[[11],[12]]`・Jc=`[[3],[4],[7],[8]]`、共通L≈4、反復条件100・200・1.05を確認する。両チャネルへ今回200回を渡し、次回210回を返す。トレース設定はfinallyで復元する。統合2は実際のmakeGaussianFullKernel()で作った非ゼロ行列を入力する。
 
 ### 補助関数の本実装後に残す検証
 
 - calcLipschitz()の既知値・反復・例外条件はcalcLipschitzTest.pyで検証する。Lは有限回のべき乗法による近似値であり、厳密な最大固有値の保証とは区別する。
-- 未検証: FISTA()の目的関数・正則化・画像値域制約・最適化精度と、200回・210回の2段階反復。専用仕様確定・本実装後に固有テストで確認する。
-- 未検証項目を今回の主関数接続テストの合格数へ含めない。本実装後はIコピーという仮置き限定の期待値も見直す。
+- 今回用の回数だけの実行と次回用回数の算出はFISTATest.pyで検証する。未検証: calcFISTAUpdate()の実勾配・近接演算・最適化精度。
+- 未検証項目を今回の接続テストの合格数へ含めない。補助関数の本実装後はゼロ解という仮置き限定の期待値も見直す。
 
 ### 本実装後の正常系・統合テスト
 
-- 戻り値が更新画像1つで、型・shapeと親への接続が契約を満たすことを検証する。
-- FISTA()へJ・I・A・Lと2つの反復条件が渡り、(C, HW)の戻り値が(C, H, W)へ復元されることを確認する。最適化の2段階の反復回数はFISTA()側の固有テストへ分離し、未実装時は未検証と記録する。
+- 戻り値が画像(C, H, W)・次回用回数intの順の2つであることを確認する。
+- 各チャネルの列ベクトルをFISTA()へ渡し、返却値を対応する画像チャネルへ復元することを確認する。チャネル間で値を混在させず、全チャネルへ同じ今回の回数を渡し、次回用回数へ重複して倍率を適用しないことも確認する。
 - 最適化は不変条件で確認し、既知計算は各補助関数の専用テストで検証する。
 - 入力画像の0以上255以下・有限性、カーネルの非負・有限性、および各配列のshape対応を確認する。更新画像の値域は最適化側の責務として検証し、本関数へ追加のクリッピングは要求しない。
 - 実行前後で入力オブジェクト・属性の宣言型と各配列のshapeが保たれることを確認する。入力内容の一致や特定の浮動小数点精度との一致は要求しない。
@@ -224,9 +233,10 @@ AIFImage = optimizeAIFImage(
 - [ ] 連結済みのallImgをJへ取得し、AIF画像を内部行列Iへ変形している。
 - [ ] 入力されたカーネル行列をcalcLipschitz()へ渡している。
 - [ ] FISTA()を使用して画像を更新している。
-- [ ] FISTA()へ初期反復回数・増加倍率を渡し、交互最適化の周回数に応じた増加処理を本関数へ追加していない。
-- [ ] FISTA()から受け取った内部行列を画像形式へ変形し、追加のクリッピングをせず返している。
-- [ ] 更新後の画像1つを返し、カーネル生成処理を呼び出していない。
+- [ ] 引数の今回の反復回数をFISTA()へ渡し、返却された次回用回数へ重複して倍率を掛けていない。
+- [ ] 各チャネルの列ベクトルをFISTA()へ渡し、返却値を対応するチャネルへ復元している。
+- [ ] 全チャネルへ同じ今回の反復回数を渡し、チャネルごとに回数を累積増加させていない。
+- [ ] 更新画像と次回用回数をこの順で返し、カーネル生成処理を呼び出していない。
 
 ## 未確定事項・旧記述との不整合
 

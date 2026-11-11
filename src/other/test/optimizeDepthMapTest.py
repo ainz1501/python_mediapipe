@@ -135,7 +135,7 @@ if __name__ == "__main__":
     # 統合テスト1: 実際の親から呼び出し、深度がカーネル生成へ渡る接続を確認する。
     run("統合テスト", "交互最小化からの深度更新", alternatingMinimization,
         {"initialAIFImage": image, "focalStack": stack},
-        (depthExpected((1, 2)), describe(image)))
+        (depthExpected((1, 2)), describe(np.zeros_like(image))))
 
     # 異常系テスト1〜4: 公開2引数のNoneと代表的な不適切型1種類を確認する。
     invalid = [

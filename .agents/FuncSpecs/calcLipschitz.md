@@ -95,14 +95,16 @@ optimizeAIFImage()は次の順に使用する。
 ```python
 A = gaussianFullKernel
 L = calcLipschitz(A, POWER_ITERATION_TIMES)
-I = FISTA(
-    J, I, A, L,
-    FISTA_INITIAL_ITERATION_TIMES,
-    FISTA_ITERATION_MAGNIFICATION,
-)
+for c in range(C):
+    Jc = J[c].reshape(K * H * W, 1)
+    Ic = I[c].reshape(H * W, 1)
+    updatedIc, nextIterationTimes = FISTA(
+        Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION,
+    )
+    updatedAIFImage[c] = updatedIc.reshape(H, W)
 ```
 
-ここでJ・IおよびFISTAの反復条件は親関数が取得・準備した値であり、本関数への入力ではない。
+ここでJ・I・updatedAIFImageおよびFISTAの反復条件は親関数が取得・準備した値であり、本関数への入力ではない。Lは1回だけ計算し、各チャネルへ同じ値と今回の反復回数を渡す。
 
 ## 前提条件・例外
 
@@ -186,7 +188,7 @@ I = FISTA(
 
 ### 統合テスト
 
-optimizeAIFImage()へ空でない2画像・2チャネルの焦点スタックとAIF画像、個別2の4×2行列を渡す。POWER_ITERATION_TIMES=100で算出したL≈4がFISTA()の第4引数へ渡ることを確認する。FISTA()は仮置きのため画像出力は入力と同じ値となるが、最適化精度・制約・200回と210回の反復は未検証とし、FISTA()の本実装後に検証する。親のゼロカーネル正常系は異常系へ移し、計算不能例外の伝播を確認する。
+optimizeAIFImage()へ空でない2画像・2チャネルの焦点スタックとAIF画像、個別2の4×2行列、今回の反復回数200を渡す。POWER_ITERATION_TIMES=100で算出したL≈4がFISTA()の第4引数へ渡ることを確認する。画像出力はcalcFISTAUpdate()の仮置きによりゼロとなり、次回用回数210とともに返す。実際の200回の更新と210の引き継ぎはFISTATest.pyで確認する。最適化精度と制約の実計算は補助関数の詳細実装後に検証する。親のゼロカーネル正常系は異常系へ移し、計算不能例外の伝播を確認する。
 
 ## 処理フロー目視チェックリスト
 
@@ -202,7 +204,7 @@ optimizeAIFImage()へ空でない2画像・2チャネルの焦点スタックと
 
 ## 未確定事項・旧記述との不整合
 
-主要な入力条件・計算不能時の例外・入力保持は確定済み。日本語例外メッセージと途中計算の異常系データは上記へ整理した。FISTA()本体の精度・制約・反復回数の検証は引き続き別作業とする。
+主要な入力条件・計算不能時の例外・入力保持は確定済み。日本語例外メッセージと途中計算の異常系データは上記へ整理した。FISTA()の反復回数は専用テストで検証し、実際の最適化精度・制約の計算はcalcFISTAUpdate()の詳細実装後に検証する。
 
 親仕様の旧反復式・固有値評価式に関する不整合は、ユーザー追記の参考内容に基づく本処理フローで解消する。Lの係数は2とし、FISTA側もこの定義に対応するデータ項を使用する必要がある。
 

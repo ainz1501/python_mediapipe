@@ -44,9 +44,10 @@ myExtrinsicParameterCalibration() [本体あり]
 │       │           └── calcMSE() [本体あり・再掲]
 │       ├── makeGaussianFullKernel() [本体あり]
 │       │   └── makeGaussianBlurKernel() [本体あり・局所版・再掲]
-│       ├── optimizeAIFImage() [本体あり・FISTAは仮置き]
+│       ├── optimizeAIFImage() [本体あり・calcFISTAUpdateは仮置き]
 │       │   ├── calcLipschitz() [本体あり]
-│       │   └── FISTA() [仮置き]
+│       │   └── FISTA() [本体あり]
+│       │       └── calcFISTAUpdate() [仮置き]
 │       └── calcMSE() [本体あり]
 └── recoverRealScaleTranslation() [仮置き]
 ```
@@ -91,7 +92,9 @@ FocalStack [クラス]
 |gridSearch()|depthFromDefocus.py|[gridSearch.md](gridSearch.md)|
 |calcBlurPixel()|depthFromDefocus.py|[calcBlurPixel.md](calcBlurPixel.md)|
 |局所版makeGaussianBlurKernel()|depthFromDefocus.py|[makeGaussianBlurKernel.md](makeGaussianBlurKernel.md)|
-|optimizeAIFImage()、FISTA()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)。FISTAは入出力のみの仮置き|
+|optimizeAIFImage()|depthFromDefocus.py|[optimizeAIFImage.md](optimizeAIFImage.md)|
+|FISTA()|depthFromDefocus.py|[FISTA.md](FISTA.md)|
+|calcFISTAUpdate()|depthFromDefocus.py|[calcFISTAUpdate.md](calcFISTAUpdate.md)。入出力のみの仮置き|
 |calcLipschitz()|depthFromDefocus.py|[calcLipschitz.md](calcLipschitz.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
 |FocalStackのメソッド|depthFromDefocus.py|[myUniqueClass.md](myUniqueClass.md)|

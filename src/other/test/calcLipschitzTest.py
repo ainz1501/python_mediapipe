@@ -65,10 +65,15 @@ if __name__ == "__main__":
             print(f"実際の出力: {describe(actual)}")
             if isinstance(expected, str):
                 assert actual == expected
-            elif isinstance(expected, np.ndarray):
-                assert isinstance(actual, np.ndarray) and actual.shape == expected.shape
-                assert np.issubdtype(actual.dtype, np.floating)
-                np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
+            elif isinstance(expected, (np.ndarray, tuple)):
+                image, goal = actual, expected
+                if isinstance(expected, tuple):
+                    assert type(actual) is tuple and len(actual) == 2
+                    assert type(actual[1]) is int and actual[1] == expected[1]
+                    image, goal = actual[0], expected[0]
+                assert isinstance(image, np.ndarray) and image.shape == goal.shape
+                assert np.issubdtype(image.dtype, np.floating)
+                np.testing.assert_allclose(image, goal, rtol=0.0, atol=1e-4)
             else:
                 assert type(actual) is float and np.isfinite(actual) and actual > 0.0
                 np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-4)
@@ -130,7 +135,8 @@ if __name__ == "__main__":
     stack = FocalStack(images, 0.05, np.array([1., 2.], dtype=float), 0.01, 1.0)
     initial = np.array([[[9., 10.]], [[11., 12.]]], dtype=float)
     run("統合テスト", "実Lの計算からFISTA第4引数への接続", optimizeAIFImage,
-        {"gaussianFullKernel": stacked, "focalStack": stack, "AIFImage": initial}, initial.copy(), observe=True)
+        {"gaussianFullKernel": stacked, "focalStack": stack, "AIFImage": initial, "iterationTimes": 200},
+        (np.zeros_like(initial), 210), observe=True)
 
     # 異常系テスト: 行列のNone・型・要素型・次元・空軸・数値条件を個別に不正にする。
     cases = [("None", None, "TypeError: gaussianFullKernelにNoneは指定できません"),
@@ -167,7 +173,7 @@ if __name__ == "__main__":
         run("異常系テスト", name, calcLipschitz,
             {"gaussianFullKernel": array, "powerIterationTimes": 100}, expected)
 
-    print("\n未検証: FISTAは仮置きのため最適化精度・値域制約・2段階反復は対象外")
+    print("\n未検証: calcFISTAUpdateが仮置きのため、勾配・近接演算・最適化精度は対象外")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")
     print(f"全体: {sum(counts.values())}/{sum(counts.values())}件合格")

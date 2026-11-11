@@ -31,12 +31,14 @@
 |AIFImage|np.ndarray|(C, H, W)|float|全画素が合焦しているAIF (All-In-Focus) 画像|
 
 ## 処理フロー
+
+今回の反復回数受け渡しの変更は仕様のみ。保存済みコードと既存テストの旧契約は、実装時に更新する。初期化はこの関数の呼び出しごとに1度行い、次回用回数は同じ交互最適化の周回間で保持する。
 1. `AIFImage`に`initialAIFImage`を代入し、`focalStack.img.shape`からK、C、H、Wを取得する。
-2. `J`にshape `(C, KHW)`の`focalStack.allImg`を代入する。
+2. `J`にshape `(C, KHW)`の`focalStack.allImg`を代入し、`iterationTimes = FISTA_INITIAL_ITERATION_TIMES`として初回のFISTA反復回数を1度だけ初期化する。
 3. 処理フロー4から8を最大`epoch`回繰り返す。
 4. `optimizeDepthMap(AIFImage, focalStack)`を呼び出し、`depthMap`を取得する。
 5. `makeGaussianFullKernel(depthMap, focalStack)`を呼び出し、`gaussianFullKernel`を取得する。
-6. `optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage)`を呼び出し、更新後の`AIFImage`を受け取る。
+6. `AIFImage, iterationTimes = optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage, iterationTimes)`を呼び出し、更新画像と次回用反復回数を受け取る。iterationTimesは次の周回へ保持し、毎回初期化しない。倍率の適用はFISTA()内だけで行い、ここでは重複して増やさない。
 7. 更新後の`AIFImage`を`reshape(C, H * W)`で内部行列`I`へ変形し、`A = gaussianFullKernel`とする。shape `(C, KHW)`の`blurStack`を作成し、各チャネル`c`について`blurStack[c] = A @ I[c]`を計算する。
 8. `calcMSE(blurStack, J)`を呼び出して`MSE`を取得し、`MSE <= goalMSE`の場合は繰り返しを終了する。
 9. 終了条件を満たした場合または反復上限に達した場合に、最後に取得した`depthMap`と`AIFImage`をこの順に返す。
@@ -98,7 +100,7 @@ gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
 
 ### `optimizeAIFImage`
 
-生成済みのGaussianカーネル行列、焦点スタック、更新前のAIF画像を使用して、AIF画像を更新する。カーネル生成は本関数の呼び出し前に行い、戻り値には含めない。
+生成済みGaussianカーネル行列、焦点スタック、更新前のAIF画像、今回のFISTA反復回数を渡す。更新画像と倍率適用後の次回用回数を受け取る。カーネル生成は呼び出し前に行う。
 
 記述ファイル名: `depthFromDefocus.py`
 仕様書: `optimizeAIFImage.md`
@@ -110,20 +112,22 @@ gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
 |gaussianFullKernel|np.ndarray|(KHW, HW)|float|直前のmakeGaussianFullKernel()で生成したカーネル行列|
 |focalStack|FocalStack|-|-|入力画像と撮影時の光学パラメータを保持する焦点スタック|
 |AIFImage|np.ndarray|(C, H, W)|float|更新前のAIF画像|
+|iterationTimes|int|-|-|今回FISTA()で実行する反復回数|
 
 #### 出力
 
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |AIFImage|np.ndarray|(C, H, W)|float|更新後のAIF画像|
+|nextIterationTimes|int|-|-|倍率を1度適用して切り捨てた次回用回数|
 
 ```python
-AIFImage = optimizeAIFImage(
-    gaussianFullKernel, focalStack, AIFImage
+AIFImage, iterationTimes = optimizeAIFImage(
+    gaussianFullKernel, focalStack, AIFImage, iterationTimes
 )
 ```
 
-戻り値は更新後のAIF画像1つ。`gaussianFullKernel`は`makeGaussianFullKernel()`から取得したものを引き続き使用する。焦点スタックの連結行列`J`は戻り値へ含めず、既に取得した`focalStack.allImg`を使用する。
+戻り値は更新画像・次回用回数の順の2つ。次回用回数をiterationTimesへ保存し、次の周回の入力に使用する。初期回数はFISTA_INITIAL_ITERATION_TIMES、倍率はFISTA_ITERATION_MAGNIFICATIONで管理する。カーネルとJは従来どおり使用する。alternatingMinimization()の公開戻り値は深度マップ・AIF画像の2つのままとし、内部で保持する回数は含めない。
 
 受け取り後のボケ画像生成は次のように行う。
 
@@ -169,21 +173,21 @@ MSE = calcMSE(blurStack, J)
 
 ### 段階的実装と検証範囲
 
-本関数の接続フローを実装する。カーネル行列生成・optimizeAIFImage()・calcLipschitz()は実装済みであり、FISTA()だけが仮置きである。
+本関数の接続フローを実装する。カーネル行列生成・optimizeAIFImage()・calcLipschitz()・FISTA()は実装済みであり、calcFISTAUpdate()だけが入出力のみの仮置きである。
 
-- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。optimizeDepthMap()・gridSearch()・goldenSectionSearch()・calcDepthMSE()・局所カーネル生成・画素畳み込み・calcMSE()・makeGaussianFullKernel()・optimizeAIFImage()・calcLipschitz()は実装済み。FISTA()は入出力のみの仮置きとする。
-- 深度更新は実MSEによる黄金分割探索の結果を返す。実画像の真値は未評価。カーネル行列生成は重みを実計算し、AIF更新は入力検証・行列化・L取得・FISTA呼び出し・画像復元を行う。現在はFISTA()の仮置きがIのコピーを返すため、更新画像は入力と同じ値になる。MSEは実計算する。
+- 本関数の反復・呼び出し・NumPy行列との積・MSE判定を実装している。FISTA()は指定回数の更新と次回用回数の計算を行い、calcFISTAUpdate()は接続用のゼロ行列を返す。最適化の実計算は未検証とする。
+- 深度更新は実MSEによる黄金分割探索の結果を返す。実画像の真値は未評価。AIF更新は入力検証・行列化・L取得・FISTA呼び出し・画像復元を行う。現在の更新画像は補助関数の仮置きにより全要素0となる。MSEは実計算する。このゼロ画像を最適解とは扱わない。
 - AIF最適化の精度は未検証。カーネルの既知値はmakeGaussianFullKernelTest.pyで確認し、親テストでは画像ごとの単位行列になる条件で接続を確認する。撮影条件は焦点距離0.05、開口径0.01、画素幅1.0、合焦距離は画像順に1,2,...とする。
-- 個別テスト7・8ではMSE=40・64がそれぞれ閾値0.01を超え、反復上限40回まで進むことを読み取り専用で観測する。個別テスト10では全要素0の1画素画像でMSE=0となり、初回で終了することを同じ方法で確認する。定数や入出力は差し替えない。
+- 個別テスト7・8ではMSE=25.5が閾値0.01を超え、反復上限40回まで進むことを読み取り専用で観測する。初回の反復回数200、次回210、その次220、231の引き継ぎと、その後も各回でfloor(前回数*1.05)となることを確認する。個別テスト10では全要素0の1画素画像でMSE=0となり、初回で終了する。定数や入出力は差し替えない。
 - Python本体は`A = gaussianFullKernel`とチャネルごとの`blurStack[c] = A @ I[c]`を使用する。公開戻り値の確認に加え、非ゼロ行列とボケ生成値も直接検証する。
 
 ### 個別テスト
 
 - `optimizeDepthMap()`へ正常入力を直接渡し、深度の型・shape・全要素の有限性と0.1以上10以下の探索範囲を確認する。
 - `makeGaussianFullKernel()`へ正の深度マップと正常な焦点スタックを直接渡し、戻り値が`np.ndarray`、shape `(KHW, HW)`、浮動小数点要素であり、2画像分の単位行列と一致することを確認する。
-- 個別テスト9では`optimizeAIFImage()`へカーネル`[[1, 0], [0, 1], [0.5, 0.5], [0.25, 0.75]]`、正常な焦点スタック、AIF画像を直接渡し、入力の型・shapeと画像配列1つの返却を確認する。FISTA()の仮置きにより出力は入力AIF画像と同じ値になるが、入力内容の保持は要求しない。
+- 個別テスト9では`optimizeAIFImage()`へカーネル`[[1, 0], [0, 1], [0.5, 0.5], [0.25, 0.75]]`、正常な焦点スタック、AIF画像、反復回数200を直接渡す。戻り値はゼロ画像と次回用回数210の2つとする。画像の型・shapeと返却順序を確認する。
 - `calcMSE()`へゼロの生成行列と入力値1〜8を渡し、二乗和204/8=25.5とPythonのfloat型を確認する。詳細な既知値と例外はcalcMSETest.pyで検証する。
-- 焦点スタック画像を`[[[[1.0, 2.0]], [[3.0, 4.0]]], [[[5.0, 6.0]], [[7.0, 8.0]]]]`、初期AIFを`[[[9.0, 10.0]], [[11.0, 12.0]]]`とする。深度は型・shape・有限性と探索範囲で検証し、AIFは同じ初期画像の既知値と比較する。戻り値の順序と入力保持も確認する。
+- 焦点スタック画像を`[[[[1.0, 2.0]], [[3.0, 4.0]]], [[[5.0, 6.0]], [[7.0, 8.0]]]]`、初期AIFを`[[[9.0, 10.0]], [[11.0, 12.0]]]`とする。深度は型・shape・有限性と探索範囲で検証し、AIFは同じshapeのゼロ画像と比較する。戻り値の順序と入力保持も確認する。
 - 単一画像・単一チャネルの`[[[0.0, 255.0]]]`、dtype=floatの初期AIFでも契約を満たすことを確認する。
 
 ### IとblurStackの検証条件
@@ -194,11 +198,11 @@ MSE = calcMSE(blurStack, J)
 - `AIFImage`・`I`・`A`がボケ生成によって変更されないことを確認する。
 - `calcMSE()`へ渡す`blurStack`と`J`の型・shapeが一致することを確認する。MSEの計算自体は`calcMSE.md`の専用テストで検証する。
 
-K=2、C=2、H=1、W=2の非ゼロ計算の既知値は次のとおり。全ての行列は行数・列数ともに4以下とする。
+K=2、C=2、H=1、W=2の現在の接続用既知値は次のとおり。カーネルは非ゼロ、更新後の画像は仮置きによりゼロとなる。全ての行列は行数・列数ともに4以下とする。
 
 ```python
-AIFImage = np.array([[[9.0, 10.0]], [[11.0, 12.0]]])
-expectedI = np.array([[9.0, 10.0], [11.0, 12.0]])
+AIFImage = np.zeros((2, 1, 2), dtype=float)
+expectedI = np.zeros((2, 2), dtype=float)
 A = np.array([
     [1.0, 0.0],
     [0.0, 1.0],
@@ -206,17 +210,17 @@ A = np.array([
     [0.0, 1.0],
 ])
 expectedBlurStack = np.array([
-    [9.0, 10.0, 9.0, 10.0],
-    [11.0, 12.0, 11.0, 12.0],
+    [0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0],
 ])
 ```
 
 |対象|期待shape|期待値|
 |---|---|---|
-|I[0]|(2,)|`[9.0, 10.0]`|
-|I[1]|(2,)|`[11.0, 12.0]`|
-|A @ I[0]|(4,)|`[9.0, 10.0, 9.0, 10.0]`|
-|A @ I[1]|(4,)|`[11.0, 12.0, 11.0, 12.0]`|
+|I[0]|(2,)|`[0.0, 0.0]`|
+|I[1]|(2,)|`[0.0, 0.0]`|
+|A @ I[0]|(4,)|`[0.0, 0.0, 0.0, 0.0]`|
+|A @ I[1]|(4,)|`[0.0, 0.0, 0.0, 0.0]`|
 |blurStack|(2, 4)|`expectedBlurStack`|
 
 この非ゼロ行列は上記撮影条件で実際のmakeGaussianFullKernel()が返す既知値である。補助関数の差し替えは行わない。Gaussianの非自明な重み・境界の検証は専用テストで別途行う。
@@ -224,11 +228,11 @@ expectedBlurStack = np.array([
 `I`・`blurStack`は公開戻り値へ追加せず、専用テストの個別テスト7・8で`sys.settrace()`を使用して実関数のローカル変数を読み取り専用で観測する。`makeGaussianFullKernel()`の返却直後のカーネルと`optimizeAIFImage()`の返却直後の画像、`calcMSE()`へ渡す時点の`I`・`A`・`blurStack`・`J`・`AIFImage`をコピーして比較し、入力や戻り値、呼び出し先関数を差し替えない。AIF更新へ渡すカーネルとボケ生成に使うAが同じ配列であることも確認する。観測前のトレース設定は`finally`で復元する。
 
 - 個別テスト7は上記の既知値を比較する。`A`が転置されずshape `(4, 2)`であること、各チャネルのshapeと値、MSEへ実際に渡す行列との対応を確認する。
-- 個別テスト8はK=1、C=2、H=W=2とし、初期AIFを`[[[9.0, 10.0], [11.0, 12.0]], [[13.0, 14.0], [15.0, 16.0]]]`とする。期待する`I`と`blurStack`は`[[9.0, 10.0, 11.0, 12.0], [13.0, 14.0, 15.0, 16.0]]`、`A`は4×4の単位行列とし、行優先の画素順序とチャネル保持を確認する。
+- 個別テスト8はK=1、C=2、H=W=2とし、初期AIFを`[[[9.0, 10.0], [11.0, 12.0]], [[13.0, 14.0], [15.0, 16.0]]]`とする。期待する`I`と`blurStack`はshape `(2, 4)`のゼロ行列、`A`は4×4の単位行列とする。非ゼロ値による更新後の画素順序検証はcalcFISTAUpdate()の詳細実装後に行う。
 
 ### 統合テスト
 
-- 画像`[[[[0.0, 0.0]]], [[[255.0, 255.0]]]]`の実際の`FocalStack`を`depthFromDefocus()`へ渡す。深度は型・shape・有限性と0.1以上10以下で検証し、AIF画像は既知の`[[[255.0, 255.0]]]`と比較する。
+- 画像`[[[[0.0, 0.0]]], [[[255.0, 255.0]]]]`の実際の`FocalStack`を`depthFromDefocus()`へ渡す。深度は型・shape・有限性と0.1以上10以下で検証し、AIF画像は仮置きによる`[[[0.0, 0.0]]]`と比較する。
 - 初期AIF作成・ラベル決定から本関数への接続を確認するが、深度推定・AIF最適化の精度検証とは区別する。
 
 ### 異常系テスト

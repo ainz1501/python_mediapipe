@@ -44,7 +44,7 @@ if __name__ == "__main__":
         counts[category] += 1
         print(f"\n[{category} {counts[category]}] {name}")
         print(f"対象関数: {function.__name__}")
-        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（FISTAのみ仮置き）")
+        print(f"概要: {name}の実出力を既知値または深度の不変条件と比較する（calcFISTAUpdateのみ仮置き）")
         print(f"入力: {pformat({key: describe(value) for key, value in inputs.items()}, sort_dicts=False)}")
         print(f"実行コード: {function.__name__}(**inputs)")
         print("期待条件: 型・shape・値・日本語例外が一致。optimizeAIFImageの入力は型・shapeのみ保持、他は入力内容も保持")
@@ -64,6 +64,8 @@ if __name__ == "__main__":
                 observedMSE = []
                 kernelBefore = []
                 imageBefore = []
+                receivedIterations = []
+                returnedIterations = []
 
                 def observe(frame, event, argument):
                     # 読み取り専用の観測。モック置換、ローカル変数への代入、戻り値の変更はしない。
@@ -72,12 +74,16 @@ if __name__ == "__main__":
                     if frame.f_code is makeGaussianFullKernel.__code__ and event == "return":
                         kernelBefore.append(argument.copy())
                     if frame.f_code is optimizeAIFImage.__code__ and event == "call":
+                        receivedIterations.append(frame.f_locals["iterationTimes"])
                         assert frame.f_locals["gaussianFullKernel"] is frame.f_back.f_locals["gaussianFullKernel"]
                         np.testing.assert_array_equal(frame.f_locals["gaussianFullKernel"], kernelBefore[-1])
                     if frame.f_code is optimizeAIFImage.__code__ and event == "return":
-                        imageBefore.append(argument.copy())
+                        assert type(argument) is tuple and len(argument) == 2 and type(argument[1]) is int
+                        imageBefore.append(argument[0].copy())
+                        returnedIterations.append(argument[1])
                     if frame.f_code is calcMSE.__code__ and event == "call":
                         values = frame.f_back.f_locals
+                        assert values["iterationTimes"] == returnedIterations[-1]
                         # 完成したblurStackがMSEへ渡る時点で、配列をコピーして記録する。
                         record = {key: values[key].copy() for key in ("I", "A", "blurStack", "J", "AIFImage")}
                         record["Iのチャネルshape"] = [row.shape for row in values["I"]]
@@ -108,6 +114,14 @@ if __name__ == "__main__":
                     print(f"各反復のMSEの実際の出力: {observedMSE}")
                     assert len(observed) == expectedCount
                     np.testing.assert_allclose(observedMSE, [expectedMSE] * expectedCount, rtol=0.0, atol=1e-4)
+                    # 前の返却回数を次の入力へ引き継ぎ、倍率を重複して適用しないことを確認する。
+                    expectedIterations = [200]
+                    for _ in range(expectedCount):
+                        expectedIterations.append(int(np.floor(expectedIterations[-1] * 1.05)))
+                    print(f"今回回数の期待値: {expectedIterations[:-1]}、実際: {receivedIterations}")
+                    print(f"次回用回数の期待値: {expectedIterations[1:]}、実際: {returnedIterations}")
+                    assert receivedIterations == expectedIterations[:-1]
+                    assert returnedIterations == expectedIterations[1:]
                     # 全反復の内部行列を比較する。観測のみで入出力には介入しない。
                     for record in observed:
                         for key, value in record.items():
@@ -179,58 +193,60 @@ if __name__ == "__main__":
 
     # 個別テスト4: 反復本体へ初期画像を直接渡し、深度とAIFの既知出力を比較する。
     run("個別テスト", "反復本体の接続と戻り値", alternatingMinimization,
-        {"initialAIFImage": initial, "focalStack": stack}, (depthExpected((1, 2)), describe(initial)))
+        {"initialAIFImage": initial, "focalStack": stack}, (depthExpected((1, 2)), describe(np.zeros_like(initial))))
 
     # 個別テスト5: 値域の境界0と255を含む1画像・1チャネルで形状と値を確認する。
     border = np.array([[[0., 255.]]])
     borderStack = makeStack(border[np.newaxis])
     run("個別テスト", "画像値の両端と単一チャネル", alternatingMinimization,
-        {"initialAIFImage": border, "focalStack": borderStack}, (depthExpected((1, 2)), describe(border)))
+        {"initialAIFImage": border, "focalStack": borderStack}, (depthExpected((1, 2)), describe(np.zeros_like(border))))
 
     # 個別テスト6: dtype=floatのAIF画像を本体へ入力し、保持される値と型を確認する。
     single = np.array(initial, dtype=float)
     run("個別テスト", "floatのAIF入力", alternatingMinimization,
-        {"initialAIFImage": single, "focalStack": stack}, (depthExpected((1, 2)), describe(single)))
+        {"initialAIFImage": single, "focalStack": stack}, (depthExpected((1, 2)), describe(np.zeros_like(single))))
 
     # 個別テスト7: 実関数へ入力し、2チャネルと非正方カーネルの内部shape・全値を観測する。
     # Iは各行を同じチャネルの画素として保持し、Aは転置せず(4,2)の向きで使用する。
     middleExpected = {
-        "MSE": 40.0,
+        "MSE": 25.5,
         "反復回数": 40,
-        "I": describe(np.array([[9., 10.], [11., 12.]])),
+        "I": describe(np.zeros((2, 2), dtype=float)),
         "A": describe(np.array([[1., 0.], [0., 1.], [1., 0.], [0., 1.]])),
-        "blurStack": describe(np.array([[9., 10., 9., 10.], [11., 12., 11., 12.]])),
+        "blurStack": describe(np.zeros((2, 4), dtype=float)),
         "J": describe(np.array([[1., 2., 5., 6.], [3., 4., 7., 8.]])),
-        "AIFImage": describe(initial),
+        "AIFImage": describe(np.zeros_like(initial)),
         "Iのチャネルshape": [(2,), (2,)],
         "blurStackのチャネルshape": [(4,), (4,)],
     }
     run("個別テスト", "チャネル別ボケ生成の内部shape・値・MSEへの接続", alternatingMinimization,
         {"initialAIFImage": initial, "focalStack": stack},
-        (depthExpected((1, 2)), describe(initial)), middleExpected)
+        (depthExpected((1, 2)), describe(np.zeros_like(initial))), middleExpected)
 
-    # 個別テスト8: 高さ・幅の両方が2の画像で、チャネル別の行優先の平坦化を確認する。
+    # 個別テスト8: 高さ・幅の両方が2の画像で、内部shapeと仮置きのゼロ接続を確認する。
+    # 非ゼロ値での更新後の画素順序は、calcFISTAUpdateの詳細実装後に検証する。
     squareInitial = np.array([[[9., 10.], [11., 12.]], [[13., 14.], [15., 16.]]])
     squareStack = makeStack(np.array([[[[1., 2.], [3., 4.]], [[5., 6.], [7., 8.]]]]))
     squareExpected = {
-        "MSE": 64.0,
+        "MSE": 25.5,
         "反復回数": 40,
-        "I": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
+        "I": describe(np.zeros((2, 4), dtype=float)),
         "A": describe(np.eye(4, dtype=float)),
-        "blurStack": describe(np.array([[9., 10., 11., 12.], [13., 14., 15., 16.]])),
+        "blurStack": describe(np.zeros((2, 4), dtype=float)),
         "J": describe(np.array([[1., 2., 3., 4.], [5., 6., 7., 8.]])),
-        "AIFImage": describe(squareInitial),
+        "AIFImage": describe(np.zeros_like(squareInitial)),
         "Iのチャネルshape": [(4,), (4,)],
         "blurStackのチャネルshape": [(4,), (4,)],
     }
-    run("個別テスト", "2×2画像のチャネル別平坦化順序", alternatingMinimization,
+    run("個別テスト", "2×2画像の内部shapeとゼロ接続", alternatingMinimization,
         {"initialAIFImage": squareInitial, "focalStack": squareStack},
-        (depthExpected((2, 2)), describe(squareInitial)), squareExpected)
+        (depthExpected((2, 2)), describe(np.zeros_like(squareInitial))), squareExpected)
 
     # 個別テスト9: 非ゼロ行列を直接渡し、補助関数の仮置きとの接続と入力の型・shapeを確認する。
-    run("個別テスト", "AIF更新の単一戻り値契約", optimizeAIFImage,
+    run("個別テスト", "AIF更新画像と次回用回数の契約", optimizeAIFImage,
         {"gaussianFullKernel": np.array([[1., 0.], [0., 1.], [0.5, 0.5], [0.25, 0.75]]),
-         "focalStack": stack, "AIFImage": initial}, describe(initial))
+         "focalStack": stack, "AIFImage": initial, "iterationTimes": 200},
+        (describe(np.zeros_like(initial)), 210))
 
     # 個別テスト10: 実MSE=0なら最初の反復で終了することを読み取り専用で観測する。
     zero = np.zeros((1, 1, 1), dtype=float)
@@ -247,7 +263,7 @@ if __name__ == "__main__":
     images = np.array([[[[0., 0.]]], [[[255., 255.]]]])
     run("統合テスト", "Depth from Defocusからの接続", depthFromDefocus,
         {"focalStack": makeStack(images)},
-        (depthExpected((1, 2)), describe(np.array([[[255., 255.]]]))))
+        (depthExpected((1, 2)), describe(np.zeros((1, 1, 2), dtype=float))))
 
     # 異常系テスト1〜4: 各引数のNoneと代表的な不適切型1種を直接入力する。
     invalid = [

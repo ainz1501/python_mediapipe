@@ -1101,19 +1101,107 @@ def calcLipschitz(gaussianFullKernel: np.ndarray, powerIterationTimes: int) -> f
     return float(L)
 
 
+def calcFISTAUpdate(y: np.ndarray, A: np.ndarray, J: np.ndarray, stepSize: float) -> np.ndarray:
+    """仮置き: 接続用のゼロ解を返す。勾配更新・近接演算・入力検証は未実装。"""
+    return np.zeros_like(y, dtype=float)
+
+
 def FISTA(
     J: np.ndarray, I: np.ndarray, A: np.ndarray, L: float,
-    initialIterationTimes: int, iterationMagnification: float,
-) -> np.ndarray:
-    """仮置き: 内部行列Iのコピーを返す。最適化・制約・2段階反復は未実装。"""
-    return I.copy()
+    iterationTimes: int, iterationMagnification: float,
+) -> tuple[np.ndarray, int]:
+    """指定回数だけ加速更新し、最終解と倍率適用後の次回用回数を返す。"""
+    # ===== 入力チェック開始 =====
+    for name, array in (("J", J), ("I", I), ("A", A)):
+        if array is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(array, np.ndarray):
+            raise TypeError(f"{name}はnp.ndarray型である必要があります")
+        if not np.issubdtype(array.dtype, np.floating):
+            raise TypeError(f"{name}の要素は浮動小数点型である必要があります")
+        if array.ndim != 2:
+            raise ValueError(f"{name}は2次元配列である必要があります")
+        if any(size < 1 for size in array.shape):
+            raise ValueError(f"{name}の各軸は1以上である必要があります")
+        if not np.all(np.isfinite(array)):
+            raise ValueError(f"{name}の要素は有限値である必要があります")
+        if np.any(array < 0.0):
+            raise ValueError(f"{name}の値は0以上である必要があります")
+        if name != "A" and np.any(array > 255.0):
+            raise ValueError(f"{name}の値は255以下である必要があります")
+    for name, vector in (("J", J), ("I", I)):
+        if vector.shape[1] != 1:
+            raise ValueError(f"{name}の列数は1である必要があります")
+    if I.shape[0] != A.shape[1]:
+        raise ValueError("Iの行数とAの列数は一致する必要があります")
+    if J.shape[0] != A.shape[0]:
+        raise ValueError("JとAの行数は一致する必要があります")
+    for name, value in (("L", L), ("iterationMagnification", iterationMagnification)):
+        if value is None:
+            raise TypeError(f"{name}にNoneは指定できません")
+        if not isinstance(value, (float, np.floating)):
+            raise TypeError(f"{name}は浮動小数点スカラーである必要があります")
+        if not np.isfinite(value):
+            raise ValueError(f"{name}は有限値である必要があります")
+    if L <= 0.0:
+        raise ValueError("Lは0より大きい必要があります")
+    if iterationTimes is None:
+        raise TypeError("iterationTimesにNoneは指定できません")
+    if type(iterationTimes) is not int:
+        raise TypeError("iterationTimesはint型である必要があります")
+    if iterationTimes < 1:
+        raise ValueError("iterationTimesは1以上である必要があります")
+    if iterationMagnification <= 1.0:
+        raise ValueError("iterationMagnificationは1より大きい必要があります")
+    # ===== 入力チェック終了 =====
+
+    # 処理フロー 1: 入力行列・L・今回の反復回数と倍率を受け取り、サイズを取得する。
+    pixelCount, columnCount = I.shape
+    # 処理フロー 2: 初期解・補助点・加速係数を用意する。
+    xCurrent = I
+    y = xCurrent
+    t = 1.0
+    with np.errstate(over="ignore", invalid="ignore", under="ignore", divide="ignore"):
+        # 処理フロー 3: Lの逆数を求め、有限性を確認する。
+        stepSize = np.divide(1.0, L)
+        if not np.isfinite(stepSize):
+            raise ValueError("stepSizeは有限値である必要があります")
+        # 処理フロー 4: 今回の反復回数だけ、次の解・加速係数・補助点を更新する。
+        for _ in range(iterationTimes):
+            # 処理フロー 5: calcFISTAUpdate()から次の解を取得し、有限性を確認する。
+            xNext = calcFISTAUpdate(y, A, J, stepSize)
+            if not np.all(np.isfinite(xNext)):
+                raise ValueError("xNextの要素は有限値である必要があります")
+            # 処理フロー 6: 次の加速係数を計算し、有限性を確認する。
+            tNext = (1 + np.sqrt(1 + 4 * t**2)) / 2
+            if not np.isfinite(tNext):
+                raise ValueError("tNextは有限値である必要があります")
+            # 処理フロー 7: 前回の解を保持したまま次の補助点を計算する。クリッピングはしない。
+            yNext = xNext + ((t - 1) / tNext) * (xNext - xCurrent)
+            if not np.all(np.isfinite(yNext)):
+                raise ValueError("yNextの要素は有限値である必要があります")
+            # 処理フロー 8: 解・補助点・加速係数を次の状態へ更新する。
+            xCurrent = xNext
+            y = yNext
+            t = tNext
+        # 処理フロー 9: 倍率を1度適用し、有限性を確認してから切り捨てで整数化する。
+        try:
+            nextIterationValue = iterationTimes * iterationMagnification
+        except OverflowError:
+            raise ValueError("反復回数と倍率の積は有限値である必要があります") from None
+        if not np.isfinite(nextIterationValue):
+            raise ValueError("反復回数と倍率の積は有限値である必要があります")
+        nextIterationTimes = int(np.floor(nextIterationValue))
+    # 処理フロー 10: 最後の解と次回用反復回数を、この順の2つで返す。
+    return xCurrent, nextIterationTimes
 
 
 def optimizeAIFImage(
     gaussianFullKernel: np.ndarray,
     focalStack: FocalStack,
     AIFImage: np.ndarray,
-) -> np.ndarray:
+    iterationTimes: int,
+) -> tuple[np.ndarray, int]:
     """生成済みカーネルで補助関数を呼び出し、更新行列を画像形式へ戻す。"""
     # ===== 入力チェック開始 =====
     if focalStack is None:
@@ -1174,10 +1262,15 @@ def optimizeAIFImage(
     I = AIFImage.reshape(C, H * W)
     # 処理フロー 4: calcLipschitz()へAと反復回数を渡し、Lを取得する。
     L = calcLipschitz(A, POWER_ITERATION_TIMES)
-    # 処理フロー 5: FISTA()へ内部行列・L・反復条件を渡し、更新後Iを取得する。
-    I = FISTA(J, I, A, L, FISTA_INITIAL_ITERATION_TIMES, FISTA_ITERATION_MAGNIFICATION)
-    # 処理フロー 6: 更新後Iを(C, H, W)へ戻し、追加のクリッピングをせず返す。
-    return I.reshape(C, H, W)
+    # 処理フロー 5: 各チャネルを列ベクトルにしてFISTA()へ同じ今回回数を渡し、更新画像へ格納する。
+    updatedAIFImage = np.empty((C, H, W), dtype=float)
+    for c in range(C):
+        Jc = J[c].reshape(K * H * W, 1)
+        Ic = I[c].reshape(H * W, 1)
+        updatedIc, nextIterationTimes = FISTA(Jc, Ic, A, L, iterationTimes, FISTA_ITERATION_MAGNIFICATION)
+        updatedAIFImage[c] = updatedIc.reshape(H, W)
+    # 処理フロー 6: 全チャネルの更新画像と次回用回数を返す。倍率をチャネル数分累積適用しない。
+    return updatedAIFImage, nextIterationTimes
 
 
 def calcMSE(blurStack: np.ndarray, allImg: np.ndarray) -> float:
@@ -1272,16 +1365,17 @@ def alternatingMinimization(
     # 処理フロー 1: 初期AIF画像を代入し、焦点スタックからK、C、H、Wを取得する。
     AIFImage = initialAIFImage
     imageCount, channelCount, imageHeight, imageWidth = focalStack.img.shape
-    # 処理フロー 2: Jにshape (C, KHW)の焦点スタック連結行列を代入する。
+    # 処理フロー 2: `J`にshape `(C, KHW)`の`focalStack.allImg`を代入し、`iterationTimes = FISTA_INITIAL_ITERATION_TIMES`として初回のFISTA反復回数を1度だけ初期化する。
     J = focalStack.allImg
+    iterationTimes = FISTA_INITIAL_ITERATION_TIMES
     # 処理フロー 3: 処理フロー4から8を最大EPOCH回繰り返す。
     for _ in range(EPOCH):
         # 処理フロー 4: optimizeDepthMap()から更新した深度マップを取得する。
         depthMap = optimizeDepthMap(AIFImage, focalStack)
         # 処理フロー 5: makeGaussianFullKernel()を呼び出し、カーネル行列を取得する。
         gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack)
-        # 処理フロー 6: optimizeAIFImage()を呼び出し、更新後AIF画像を受け取る。
-        AIFImage = optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage)
+        # 処理フロー 6: optimizeAIFImage()から更新画像と次回用回数を受け取り、次の周回へ保持する。
+        AIFImage, iterationTimes = optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage, iterationTimes)
         # 処理フロー 7-1: AIF画像を平坦化し、元の向きのカーネルとblurStackを用意する。
         I = AIFImage.reshape(channelCount, imageHeight * imageWidth)
         A = gaussianFullKernel

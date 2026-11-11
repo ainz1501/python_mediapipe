@@ -167,7 +167,7 @@ if __name__ == "__main__":
                 [[35.0, 65.0], [95.0, 125.0]],
             ]
         )
-        # 仮置き関数を実行し、深度マップとAIF画像の2つの戻り値を取得する。
+        # 実関数と仮置きcalcFISTAUpdateを接続し、深度マップとAIF画像を取得する。
         depthMap, AIFImage = alternatingMinimization(
             initialAIFImage,
             validFocalStack,
@@ -191,7 +191,7 @@ if __name__ == "__main__":
         testCounts["個別テスト"],
         "alternatingMinimization",
         "alternatingMinimizationの出力契約",
-        "仮置き関数の戻り値数、型、次元を確認します。",
+        "実関数と仮置き補助関数の接続で、戻り値数、型、次元を確認します。",
         "initialAIFImageのshape=(3, 2, 2)、FocalStackのインスタンス",
         "depthMap, AIFImage = alternatingMinimization(initialAIFImage, validFocalStack)",
         "深度は2次元、AIF画像は3次元のnp.ndarrayを返す",
@@ -206,14 +206,8 @@ if __name__ == "__main__":
     def testIntegratedFlow():
         # 実際の関数へ既知のFocalStackを入力し、戻り値を直接取得する。
         actualDepthMap, actualAIFImage = depthFromDefocus(validFocalStack)
-        # AIFは既知画像と比較し、深度は真値未検証のためshape・型・探索範囲で検証する。
-        expectedAIFImage = np.array(
-            [
-                [[20.0, 50.0], [80.0, 110.0]],
-                [[30.0, 60.0], [90.0, 120.0]],
-                [[40.0, 70.0], [100.0, 130.0]],
-            ]
-        )
+        # ゼロ画像は仮置きcalcFISTAUpdateの接続値であり、最適解の真値ではない。
+        expectedAIFImage = np.zeros((3, 2, 2), dtype=float)
         require(actualDepthMap.shape == (2, 2), "depthMapのshapeが異なります")
         require(np.issubdtype(actualDepthMap.dtype, np.floating), "depthMapの要素は浮動小数点型です")
         require(np.all(np.isfinite(actualDepthMap)) and np.all((0.1 <= actualDepthMap) & (actualDepthMap <= 10.0)), "depthMapは探索範囲内の有限値である必要があります")
@@ -250,9 +244,9 @@ if __name__ == "__main__":
             "AIFImageの型": "ndarray",
             "AIFImageのshape": (3, 2, 2),
             "AIFImage": [
-                [[20.0, 50.0], [80.0, 110.0]],
-                [[30.0, 60.0], [90.0, 120.0]],
-                [[40.0, 70.0], [100.0, 130.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
             ],
         },
         testIntegratedFlow,
