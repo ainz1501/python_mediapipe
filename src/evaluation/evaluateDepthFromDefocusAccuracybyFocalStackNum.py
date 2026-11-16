@@ -9,7 +9,9 @@ import numpy as np
 from PIL import Image
 
 
+# resolve()で絶対パスにし、parents[0]=evaluation、[1]=src、[2]=プロジェクト直下を取得する。
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# スクリプトを直接実行した場合もsrc.modulesをimportできるよう、モジュール検索先へ追加する。
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
