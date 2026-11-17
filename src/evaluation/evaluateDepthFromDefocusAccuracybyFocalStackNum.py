@@ -170,6 +170,7 @@ def preparePNGImage(AIFImage: np.ndarray) -> np.ndarray:
     if not np.all(np.isfinite(AIFImage)) or np.any(AIFImage < 0) or np.any(AIFImage > 255):
         raise ValueError("AIFImageは有限かつ0以上255以下にしてください")
     # ===== 入力チェック終了 =====
+    # (3, H, W)のfloat配列を(H, W, 3)のuint8配列へ変換
     return np.transpose(AIFImage, (1, 2, 0)).astype(np.uint8)
 
 
@@ -192,7 +193,7 @@ def iterEstimates(fullFocalStack: FocalStack, outputDirectory: Path):
         selectedFocalStack = selectFocalStack(fullFocalStack, K)
         # 処理フロー 12: depthMap, AIFImage = depthFromDefocus(selectedFocalStack)を呼び出す。
         depthMap, AIFImage = depthFromDefocus(selectedFocalStack)
-        # 処理フロー 13: 現在のKからCSV・PNGの保存先パスを作成する。
+        # 処理フロー 13: 現在のKからCSV・PNGの保存先パスを作成する。depthMap_K0002.csv, AIFImage_K0002.png など
         depthMapPath, AIFImagePath = getOutputPaths(outputDirectory, K)
         yield K, depthMap, AIFImage, depthMapPath, AIFImagePath
 
@@ -204,7 +205,7 @@ def evaluateDepthFromDefocusAccuracybyFocalStackNum() -> None:
     outputDirectory.mkdir(parents=True, exist_ok=True)
     # 処理フロー 2: 全画像の名前を番号順に取得し、連番と追加ファイルの有無を確認する。
     entries = list(inputDirectory.iterdir())
-    if any(not entry.is_file() for entry in entries):
+    if any(not entry.is_file() for entry in entries): # entryがディレクトリ（フォルダ）を指す場合にエラー
         raise ValueError("入力ディレクトリには画像とparams.json以外を置かないでください")
     imageFileNames = validateImageFileNames([entry.name for entry in entries])
     # 処理フロー 3-4: 画像をRGBへ変換し、(N, H, W, 3)へまとめる。

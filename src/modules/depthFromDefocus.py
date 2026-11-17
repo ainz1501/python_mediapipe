@@ -4,7 +4,7 @@ import numpy as np
 GOAL_MSE = 0.01
 EPOCH = 40
 NEAR_DEPTH = 0.1
-FAR_DEPTH = 10.0
+FAR_DEPTH = 5.0
 DEPTH_SAMPLING_NUM = 100
 GOLDEN_SECTION_MAX_ITERATION = 100
 GOLDEN_SECTION_TOLERANCE = 0.01
@@ -162,8 +162,9 @@ def calcPixelGradientStrength(
         # 処理フロー 4: 各画素と3×3カーネルの相対座標を取り出す。
         for y in range(imageHeight):
             for x in range(imageWidth):
-                horizontal = 0.0
-                vertical = 0.0
+                horizontal = 0.0 # 水平勾配の初期化
+                vertical = 0.0 # 垂直勾配の初期化
+                # 3×3カーネルの相対座標(-1, -1)～(1, 1)を走査する。
                 for v in range(-1, 2):
                     for u in range(-1, 2):
                         referenceY = y + v
@@ -211,14 +212,14 @@ def makeGaussianWeight(mu: float) -> np.ndarray:
     coordinateX, coordinateY = np.meshgrid(coordinates, coordinates, indexing="xy")
     # 処理フロー 4: 正規化係数を省いたGaussian関数を計算する。
     # 先にmuで割り、極小muの二乗による0除算を避ける。遠方の重み0は許容する。
-    with np.errstate(over="ignore", under="ignore"):
+    with np.errstate(over="ignore", under="ignore"): # オーバーフローとアンダーフローを許容する
         scaledX = coordinateX / mu
         scaledY = coordinateY / mu
         weights = np.exp(-0.5 * (scaledX**2 + scaledY**2))
     # 処理フロー 5: 正規化前の重みの総和を求める。
     totalWeight = np.sum(weights)
     # 処理フロー 6: 各要素を総和で割って正規化する。
-    with np.errstate(under="ignore"):
+    with np.errstate(under="ignore"): # アンダーフローのみ許容する
         gaussianWeight = weights / totalWeight
     # 処理フロー 7: shape (patchSize, patchSize)のGaussian重みを返す。
     return gaussianWeight
@@ -345,6 +346,7 @@ def determineLabelsByAlphaExpansion(
     # 処理フロー 4: 初期ラベルの総コストをcurrentCostとして取得する。
     currentCost = calcTotalCost(dataCost, labelMap, smoothnessWeight)
     while n + 1 < labelCount:
+        print(f"Now label {n + 1} of {labelCount - 1}")  # デバッグ用の進捗表示
         # 処理フロー 5: 候補が存在する場合、現在のラベルマップを複製する。
         temporaryLabelMap = labelMap.copy()
         for y in range(imageHeight):
@@ -656,6 +658,7 @@ def gridSearch(
     imageCount, channelCount = focalStack.img.shape[:2]
     # 処理フロー 3: 各候補を取り出し、画素値の内部行列を用意する。
     for i, depth in enumerate(depthSamples):
+        print(f"Now depth index {i + 1} of {SamplingNum}")  # デバッグ用の進捗表示
         focalPixels = np.empty((imageCount, channelCount), dtype=focalStack.img.dtype)
         blurPixels = np.empty((imageCount, channelCount), dtype=AIFImage.dtype)
         # 処理フロー 4: 各画像の対象画素の全チャネル値を格納する。
@@ -670,8 +673,8 @@ def gridSearch(
             # 処理フロー 6: 対象画素の畳み込み結果を画像順に格納する。
             blurPixels[k] = calcBlurPixel(AIFImage, blurKernel, x, y)
         # 処理フロー 7: 全画像の画素行列を転置し、候補のMSEを保存する。
-        MSE = calcMSE(blurPixels.T, focalPixels.T)
-        MSEResult[i] = MSE
+        mse = calcMSE(blurPixels.T, focalPixels.T)
+        MSEResult[i] = mse
     # 処理フロー 8: 最小MSEの候補を取得する。同点では先頭を選ぶ。
     optMSEIdx = int(np.argmin(MSEResult))
     # 処理フロー 9: 先頭・末尾・内部に応じて近側と遠側の候補を選ぶ。
@@ -763,6 +766,7 @@ def goldenSectionSearch(
     # 処理フロー 3: 黄金比を求める。
     phi = (1.0 + np.sqrt(5.0)) / 2.0
     while True:
+        print(f"Golden Section Search Iteration {iterationCount + 1}")  # デバッグ用の進捗表示
         # 処理フロー 4: 現在の区間で左側の評価点Z3を求める。
         # (Z2 + phi * Z1)/(1 + phi)の同値式で、積の桁あふれを避ける。
         Z3 = Z1 + (Z2 - Z1) / (1.0 + phi)
@@ -1232,6 +1236,7 @@ def FISTA(
             raise ValueError("stepSizeは有限値である必要があります")
         # 処理フロー 4: 今回の反復回数だけ、次の解・加速係数・補助点を更新する。
         for _ in range(iterationTimes):
+            print(f"FISTA iteration: {_ + 1}/{iterationTimes}")
             # 処理フロー 5: calcFISTAUpdate()から次の解を取得し、有限性を確認する。
             xNext = calcFISTAUpdate(y, A, J, stepSize)
             if not np.all(np.isfinite(xNext)):
@@ -1432,6 +1437,7 @@ def alternatingMinimization(
     iterationTimes = FISTA_INITIAL_ITERATION_TIMES
     # 処理フロー 3: 処理フロー4から8を最大EPOCH回繰り返す。
     for _ in range(EPOCH):
+        print(f"Now epoch: {_ + 1}/{EPOCH}")
         # 処理フロー 4: optimizeDepthMap()から更新した深度マップを取得する。
         depthMap = optimizeDepthMap(AIFImage, focalStack)
         # 処理フロー 5: makeGaussianFullKernel()を呼び出し、カーネル行列を取得する。
