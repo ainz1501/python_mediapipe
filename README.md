@@ -1,5 +1,138 @@
 # 更新履歴
 
+## v6.0.0（2026-11-16）
+
+- `v5.2.3`以降のコミット済みコード（2026-10-27〜2026-11-16）をまとめた更新。評価コードと関数別テストファイルの新規追加に伴い、メジャーバージョンを更新。
+
+### `src/modules/depthFromDefocus.py`
+
+- `FocalStack.img`を`(K, C, H, W)`へ統一し、高さ・幅を画像shapeから取得。`getFlattenedImage`で指定画像を`(C, HW)`へ変形し、`makeAllImage`で`(C, KHW)`へ結合。
+- `initAIFImage`で画像ごとのデータコストとラベルを求め、選択画像の同一座標から全チャネルを取り出して`(C, H, W)`の初期AIF画像を生成。
+- `calcPixelGradientStrength`のSobel勾配、`makeGaussianWeight`の正規化Gaussian重み、`calcGaussianWeightedSharpness`の局所集約、`calcDataCost`の正規化と`(K, H, W)`のコスト格納を実装。
+- `determineLabelsByAlphaExpansion`でラベル0から候補を順に比較し、`calcTotalCost`のデータ項と右・下の近傍平滑化項を含む総コストが減少する更新を採用。
+- `makeGaussianBlurKernel`で光学条件からボケ半径と正規化局所カーネルを生成。既定の最大サイズは17、最小ボケ半径の閾値は2pixelとし、小さい半径では中心だけが1のカーネルを返す。`calcBlurPixel`の局所積和と`calcMSE`の平均二乗誤差計算を実装。
+- `gridSearch`の深度候補評価と`goldenSectionSearch`の区間探索、`calcDepthMSE`の候補深度による画素生成・MSE集約、`optimizeDepthMap`の画素ごとの深度更新を実装。`gridSearch`は近側・遠側の深度と候補順のMSE配列を返す。
+- `makeGaussianFullKernel`で局所カーネルを`(KHW, HW)`のNumPy配列へ配置。ゼロ要素も保持し、境界外を除外して再正規化しない。局所カーネルの最大サイズ指定を追加し、SciPy依存を削除。
+- `calcLipschitz`でべき乗法による最大固有値の近似からステップ幅用の値を算出。`calcFISTAUpdate`でチャネルごとの残差・勾配・更新候補を計算し、画素値を0〜255へ投影。
+- `FISTA`で`(C, HW, 1)`の内部配列を用いた反復更新を実装。`optimizeAIFImage`は更新結果を画像へ戻し、`(C, H, W)`のAIF画像と次回用反復回数を返す。`alternatingMinimization`で深度更新・カーネル生成・AIF更新・チャネル別ボケ生成・MSE判定を接続し、反復回数を次の周回へ引き継ぐ。
+- `depthFromDefocus`は深度マップ`(H, W)`、AIF画像`(C, H, W)`の順に返す。各処理の入力検証と日本語の処理フローコメントを整備。
+
+### `src/modules/myCameraCalibration.py`
+
+- `depthFromDefocus`の戻り値を`depthMap, aifImage`の順で受け取るよう修正し、動作確認用の焦点スタックを4次元入力へ変更。
+- `recoverRealScaleTranslation`は単位並進をコピーして返す仮置きのまま。実長スケールの並進復元は未完成。
+
+### `src/evaluation/evaluateDepthFromDefocusAccuracybyFocalStackNum.py`
+
+- 番号順のJPEGと`params.json`を読み込み、RGB画像を`(N, 3, H, W)`のfloat配列へ変換して`FocalStack`を生成する評価コードを追加。`.jpg`と`.JPG`を受け付け、欠番・重複・命名規則外のファイルを拒否。
+- 使用枚数を2枚から全枚数まで増やし、先頭K枚で深度推定を実行。深度を`depthMap_K0002.csv`形式、AIF画像をRGB・uint8へ変換して`AIFImage_K0002.png`形式で`data/outputs/evaluation/`配下へ保存する処理を実装。
+- 各試行の入力条件と保存先を表示し、例外が発生した場合は後続の枚数の処理を停止。実画像全体の評価は未完成。
+
+### `src/other/test.py`
+
+- 実装モジュールの`gridSearch`を直接呼ぶ小規模テストを追加し、鮮明画像とボケ画像を別々に用意して、深度1〜5mの5候補のMSEと返却区間を比較。
+- `makeGaussianFullKernel`へ3×3の局所カーネルサイズを指定し、生成した9×9行列の全要素と画素順序を表示する確認処理を追加。
+
+### `src/other/test/FocalStackTest.py`
+
+- 4次元入力、画像平坦化、全画像結合を確認する専用テストを追加・更新。
+
+### `src/other/test/depthFromDefocusTest.py`
+
+- 初期AIF生成と交互最適化の接続、戻り値順序を確認する専用テストを追加・更新。
+
+### `src/other/test/initAIFImageTest.py`
+
+- ラベルに対応する同一座標の全チャネル選択を確認する専用テストを追加・更新。
+
+### `src/other/test/calcDataCostTest.py`
+
+- 画像正規化と画像順のデータコスト格納を確認する専用テストを追加・更新。
+
+### `src/other/test/calcPixelGradientStrengthTest.py`
+
+- Sobel勾配と各中間値を確認する専用テストを追加・更新。
+
+### `src/other/test/calcGaussianWeightedSharpnessTest.py`
+
+- Gaussian重み付きの局所集約を確認する専用テストを追加・更新。
+
+### `src/other/test/makeGaussianWeightTest.py`
+
+- Gaussian重みの既知値・対称性・正規化を確認する専用テストを追加・更新。
+
+### `src/other/test/determineLabelsByAlphaExpansionTest.py`
+
+- 候補ラベルの比較と総コストが減少する更新を確認する専用テストを追加・更新。
+
+### `src/other/test/calcTotalCostTest.py`
+
+- データ項と右・下の近傍平滑化項を確認する専用テストを追加・更新。
+
+### `src/other/test/makeGaussianBlurKernelTest.py`
+
+- ボケ半径の閾値、Gaussianカーネルの正規化を確認する専用テストを追加・更新。
+
+### `src/other/test/calcBlurPixelTest.py`
+
+- 局所積和、画像境界、チャネル分離を確認する専用テストを追加・更新。
+
+### `src/other/test/calcMSETest.py`
+
+- 既知入力の平均二乗誤差と値域条件を確認する専用テストを追加・更新。
+
+### `src/other/test/gridSearchTest.py`
+
+- 候補順のMSE配列、最良候補と返却区間を確認する専用テストを追加・更新。
+
+### `src/other/test/goldenSectionSearchTest.py`
+
+- 探索区間の更新、停止条件、実MSEとの接続を確認する専用テストを追加・更新。
+
+### `src/other/test/calcDepthMSETest.py`
+
+- 候補深度での画素生成とMSE集約を確認する専用テストを追加・更新。
+
+### `src/other/test/optimizeDepthMapTest.py`
+
+- 画素ごとの深度探索と探索範囲を確認する専用テストを追加・更新。
+
+### `src/other/test/makeGaussianFullKernelTest.py`
+
+- 局所重みの行列配置、画像境界、画素順序を確認する専用テストを追加・更新。
+
+### `src/other/test/calcLipschitzTest.py`
+
+- べき乗法の既知値と有限性を確認する専用テストを追加・更新。
+
+### `src/other/test/calcFISTAUpdateTest.py`
+
+- 既知の勾配更新、上下限投影、中間値、入力保持を確認する専用テストを追加・更新。
+
+### `src/other/test/FISTATest.py`
+
+- 加速反復の既知軌跡、範囲外の補助点、例外伝播を確認する専用テストを追加・更新。
+
+### `src/other/test/optimizeAIFImageTest.py`
+
+- 画像復元、画素順序、次回用反復回数を確認する専用テストを追加・更新。
+
+### `src/other/test/alternatingMinimizationTest.py`
+
+- 深度・AIF更新の接続、MSEによる終了、反復回数の引き継ぎを確認する専用テストを追加・更新。
+
+### `src/other/test/evaluation/evaluateDepthFromDefocusAccuracybyFocalStackNum.py`
+
+- RGB・軸順・float変換、先頭K枚の選択、K=2・3の実推定、PNG用変換、保存予定パス、入力保持、異常系を確認する読み取り専用テストを追加。
+
+### 動作確認
+
+- 2026-11-11のコミット`73af51f`に対応する保存済み結果では、構文・importチェックと23スイートの1097/1097件が合格。結果は`data/test_results/<対象名>/v5.2.3_73af51f_20261111_143402.txt`へ保存済み。
+- 2026-11-16のブランチ変更記録では、枚数別評価コードの構文・importチェックと専用テスト94/94件（個別10、統合2、異常系82）が合格。テスト時の依存モジュールには未コミット変更が含まれ、対象仕様の書き込み禁止に従い結果txtは未保存。
+- 今回はREADMEのみを更新し、Pythonテストは再実行していない。上記は記録された各時点の結果であり、現在の未コミット変更の合格を示すものではない。
+- 未検証: CSV・PNGの実保存・上書き、保存を含む評価コード全体の実行、ファイル破損などのI/O異常系、実画像の正解深度による精度評価、任意の入力での最適化精度・収束。有限回のべき乗法による値は厳密な上界を保証しない。
+- 実画像1920×1280・K=2では、密な全体カーネル行列1個に約96.6TB（1要素8バイト）が必要となるため、実画像全体の推定は未実行。実画像を処理できる計算方式の検討が残る。
+
 ## v5.2.3（2026-10-22）
 
 ### `src/modules/depthFromDefocus.py`
