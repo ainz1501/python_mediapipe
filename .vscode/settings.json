@@ -1,0 +1,5 @@
+{
+    "code-runner.executorMap": {
+        "cpp": "/usr/bin/clang++ -std=c++17 -g -I \"$workspaceRoot/src/convertC++/include\" -I /opt/homebrew/include/eigen3 \"$workspaceRoot/src/convertC++/test.cpp\" \"$workspaceRoot/src/convertC++/modules/depthFromDefocus.cpp\" -o \"$workspaceRoot/src/convertC++/compiled/test\" && \"$workspaceRoot/src/convertC++/compiled/test\""
+    }
+}
