@@ -1,0 +1,27 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "C++: build Gaussian weight test",
+            "type": "process",
+            "command": "/usr/bin/clang++",
+            "args": [
+                "-std=c++17",
+                "-g",
+                "-I",
+                "${workspaceFolder}/src/convertC++/include",
+                "-I",
+                "/opt/homebrew/include/eigen3",
+                "${workspaceFolder}/src/convertC++/test.cpp",
+                "${workspaceFolder}/src/convertC++/modules/depthFromDefocus.cpp",
+                "-o",
+                "${workspaceFolder}/src/convertC++/compiled/test"
+            ],
+            "problemMatcher": ["$gcc"],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
+}
