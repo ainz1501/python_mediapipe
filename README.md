@@ -1,5 +1,29 @@
 # 更新履歴
 
+## v6.1.0（2026-11-18）
+
+- コミット`f482c90`のコード変更を反映。既存ファイル内の深度探索条件の変更に伴い、マイナーバージョンを更新。
+
+### `src/modules/depthFromDefocus.py`
+
+- `FAR_DEPTH`を`10.0`から`5.0`へ変更し、深度探索の既定の遠側上限を5mへ変更。
+- `determineLabelsByAlphaExpansion`、`gridSearch`、`goldenSectionSearch`、`FISTA`、`alternatingMinimization`へ、候補ラベル・深度候補・反復回数の進捗表示を追加。
+- Sobel勾配の初期化・走査範囲とGaussian重み計算時の数値エラー許容に説明コメントを追加。`gridSearch`内のMSEを受け取る変数名を`mse`へ統一。
+
+### `src/evaluation/evaluateDepthFromDefocusAccuracybyFocalStackNum.py`
+
+- PNG用の軸順・型変換、枚数別の出力ファイル名、入力ディレクトリ内のフォルダを拒否する処理へ説明コメントを追加。処理と入出力の変更なし。
+
+### `src/other/test.py`
+
+- ファイル内の旧仮置き実装、`gridSearch`の小規模テスト、`makeGaussianFullKernel`の9×9行列表示処理を削除。`src/other/test/`内の関数別テストファイルは保持。
+- 錯乱円の実直径を計算・表示する処理と、2×2のRGB配列を`transpose`と`reshape`でそれぞれ`(C, H, W)`へ変換して結果を比較表示する処理へ変更。期待値との自動比較は行わない。
+
+### 動作確認
+
+- このコード変更に対応するテスト実行記録は確認できていない。今回のREADME更新ではPythonテストを実行しておらず、深度探索上限の変更後の推定結果と進捗表示は未検証。
+- 作業ツリーにある進捗表示のコメントアウトと未追跡のC++コードは、本項の対象であるコミット`f482c90`に含まれない。
+
 ## v6.0.0（2026-11-16）
 
 - `v5.2.3`以降のコミット済みコード（2026-10-27〜2026-11-16）をまとめた更新。評価コードと関数別テストファイルの新規追加に伴い、メジャーバージョンを更新。
