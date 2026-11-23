@@ -402,3 +402,20 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
     // 処理フロー 8: initialAIFImageとlabelMapの順で返す。
     return {std::move(initialAIFImage), labelMap};
 }
+
+double calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: blurStack.sizeから全要素数elementCountを取得する。
+    const Eigen::Index elementCount = blurStack.size();
+    // 処理フロー 2: errorMat = blurStack - allImgを計算する。
+    const Eigen::MatrixXd errorMat = blurStack - allImg;
+    // 処理フロー 3: errorMatの各要素を二乗し、squaredErrorを作成する。
+    const Eigen::ArrayXXd squaredError = errorMat.array().square();
+    // 処理フロー 4: squaredErrorの全要素を合計する。
+    const double totalError = squaredError.sum();
+    // 処理フロー 5: 合計値をelementCountで割り、MSEを求める。
+    const double MSE = totalError / static_cast<double>(elementCount);
+    // 処理フロー 6: MSEをdouble型で返す。
+    return MSE;
+}

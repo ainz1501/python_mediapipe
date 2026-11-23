@@ -5,6 +5,22 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-24）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `double calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);`
+- 両入力は同じshape `(C,N)`、各次元1以上、有限のdouble値で0〜255。入力は変更しない。戻り値は全要素の平均二乗誤差を表すdoubleのスカラー。
+- 既存のC++変換方針に従い入力チェックは省略し、前提条件を呼び出し側が保証する。Python固有の型・None・例外テストは適用しない。
+- 本文の処理フロー1〜6を適用する。フロー1は「blurStack.sizeから全要素数elementCountを取得する」、フロー6は「MSEをdouble型で返す」と読み替える。目視チェック5項目のうち入力検証は呼び出し側の保証に読み替える。
+- 正規化やクリッピングをせず、要素ごとの二乗和を全要素数で割る。デフォルト引数や追加の設定値は導入しない。
+
+### C++版のテスト
+
+- `src/other/test/calcMSETest.cpp`へ配置し、main()で全ケースを実行する。test.cppは変更しない。
+- 個別1〜8: 本文の既知行列8ケースをそのまま使用する。戻り値型double、固定期待値との一致（rtol=0、atol=1e-4）、有限・非負・65025以下、入力保持を確認する。入力を入れ替えた実行も同じ期待値と比較する。
+- 統合1: 本文の`(K,C,H,W)=(2,2,1,2)`の実FocalStackから得たallImgを入力し、期待値0.5と比較する。光学パラメータはfocalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06。allImgの固定期待行列と全プロパティ保持も確認する。
+- 未検証: C++版のalternatingMinimization・gridSearchからの呼び出し。両親関数のC++版実装後に、実MSEによる終了判定と探索区間の選択を確認する。今回の検証はMSEの数値計算と実FocalStackとの接続に限定し、最適化精度は保証しない。
+
 ## 実装段階
 
 処理フロー1〜6のMSE計算と入力検証を実装する。専用テストで既知値と例外を検証し、呼び出し元では実MSEによる探索区間の選択と反復終了を確認する。残る仮置きの最適化処理の精度まで検証済みとは扱わない。

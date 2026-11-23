@@ -80,3 +80,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
 std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
     const FocalStack& focalStack,
     double smoothnessWeight = depthFromDefocusDefaults::smoothnessWeight);
+
+// 同じshape(C, N)の内部行列について全要素の平均二乗誤差を返す。
+// C・Nは1以上、両入力は有限値で[0, 255]。入力条件は呼び出し側が保証する。
+double calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);
