@@ -1,3 +1,5 @@
+#include <iostream>
+
 #include "include/depthFromDefocus.hpp"
 
 int main() {
@@ -13,6 +15,16 @@ int main() {
     labelMap << 0, 1, 0,
                 1, 0, 1,
                 0, 1, 0;
+
+    // 準備した入力と平滑化重みを渡し、3つの戻り値を受け取る。
+    const double smoothnessWeight = 0.04;
+    auto [totalCost, dataTerm, smoothnessTerm] =
+        calcTotalCost(dataCost, labelMap, smoothnessWeight);
+
+    // 総コスト、データ項、重み付け前の平滑化項を表示する。
+    std::cout << "totalCost: " << totalCost << '\n';
+    std::cout << "dataTerm: " << dataTerm << '\n';
+    std::cout << "smoothnessTerm（重み付け前）: " << smoothnessTerm << '\n';
 
     return 0;
 }
