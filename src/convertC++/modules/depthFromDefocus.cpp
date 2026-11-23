@@ -419,3 +419,35 @@ double calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg) 
     // 処理フロー 6: MSEをdouble型で返す。
     return MSE;
 }
+
+Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
+                             const Eigen::MatrixXd& blurKernel,
+                             Eigen::Index x, Eigen::Index y) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: 入力を受け取り、チャネルごとの集計配列を0で初期化する。
+    Eigen::VectorXd blurPixel = Eigen::VectorXd::Zero(AIFImage.dimension(0));
+    // 処理フロー 2: カーネル中心を求める。
+    const Eigen::Index r = blurKernel.rows() / 2;
+    // 処理フロー 3: 相対座標u・vをそれぞれ-rからrまで取り出す。
+    for (Eigen::Index v = -r; v <= r; ++v) {
+        for (Eigen::Index u = -r; u <= r; ++u) {
+            // 処理フロー 4: 参照座標が画像の範囲内か判定する。
+            const Eigen::Index sourceY = y + v;
+            const Eigen::Index sourceX = x + u;
+            const bool inside = sourceY >= 0 && sourceY < AIFImage.dimension(1) &&
+                                sourceX >= 0 && sourceX < AIFImage.dimension(2);
+            for (Eigen::Index c = 0; c < AIFImage.dimension(0); ++c) {
+                // 処理フロー 5: カーネルを反転せず、画像値または範囲外の0と掛ける。
+                const double pixel = inside ? AIFImage(c, sourceY, sourceX) : 0.0;
+                const double product = blurKernel(v + r, u + r) * pixel;
+                // 処理フロー 6: 積をチャネルごとに合計する。再正規化は行わない。
+                blurPixel(c) += product;
+            }
+        }
+    }
+    // 処理フロー 7: 合計値が255を超えるチャネルだけ255にする。
+    blurPixel = blurPixel.cwiseMin(255.0);
+    // 処理フロー 8: 入力画像と同じdouble型の(C,)の配列を返す。
+    return blurPixel;
+}
