@@ -8,7 +8,8 @@
 namespace {
 // 実関数へ入力を直接渡し、固定期待画像と比較する表示・比較用の共通処理。
 bool runCase(const char* category, int number, const char* name,
-             const FocalStack& stack, const Eigen::Tensor<double, 3>& expected) {
+             const FocalStack& stack, const Eigen::Tensor<double, 3>& expected,
+             const Eigen::MatrixXi& expectedLabels) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: initAIFImage\n概要: 実補助関数によるラベル決定と全チャネルの画素取得を確認\n"
               << "入力 img(K,C,H,W): (" << stack.img.dimension(0) << ',' << stack.img.dimension(1)
@@ -26,14 +27,27 @@ bool runCase(const char* category, int number, const char* name,
               << "\n入力 pixelSize: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << ", imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg
-              << "\n実行したコード: auto actual = initAIFImage(stack);\n"
+              << "\n実行したコード: auto [actual, labelMap] = initAIFImage(stack);\n"
               << "期待条件: Tensor<double,3>、shape(C,H,W)、有限値・値域[0,255]、"
-                 "固定期待値と絶対誤差1e-4以内（相対誤差0）、全入力プロパティ保持\n";
+                 "固定期待値と絶対誤差1e-4以内（相対誤差0）、全入力プロパティ保持、labelMapはMatrixXi・shape(H,W)・範囲[0,K)・固定期待値と完全一致\n";
 
     // 対象を直接実行する。入力・補助関数・戻り値を差し替えない。
     const FocalStack original = stack;
-    auto actual = initAIFImage(stack);
+    auto [actual, labelMap] = initAIFImage(stack);
     static_assert(std::is_same_v<decltype(actual), Eigen::Tensor<double, 3>>);
+    static_assert(std::is_same_v<decltype(labelMap), Eigen::MatrixXi>);
+
+    // 追加出力のshape・ラベル範囲と固定期待値を確認する。
+    bool labelsMatch = labelMap.rows() == stack.img.dimension(2) &&
+        labelMap.cols() == stack.img.dimension(3) &&
+        labelMap.rows() == expectedLabels.rows() && labelMap.cols() == expectedLabels.cols();
+    if (labelsMatch) {
+        labelsMatch = (labelMap.array() >= 0).all() &&
+            (labelMap.array() < stack.img.dimension(0)).all() &&
+            (labelMap.array() == expectedLabels.array()).all();
+    }
+    std::cout << "期待出力 labelMap:\n" << expectedLabels
+              << "\n実際の出力 labelMap:\n" << labelMap << '\n';
 
     // shapeと固定期待値を比較する。出力はチャネルごとに行列で表示する。
     bool passed = actual.dimensions() == expected.dimensions() &&
@@ -73,7 +87,7 @@ bool runCase(const char* category, int number, const char* name,
             if (stack.img.data()[i] != original.img.data()[i]) unchanged = false;
         }
     }
-    passed = passed && unchanged;
+    passed = passed && unchanged && labelsMatch;
     std::cout << "入力保持: " << (unchanged ? "合格" : "不合格")
               << "\n期待出力との比較: " << (passed ? "一致" : "不一致")
               << "\n[" << category << ' ' << number << "] " << (passed ? "合格" : "不合格") << '\n';
@@ -98,7 +112,7 @@ int main() {
     FocalStack singleStack(single, 0.05, oneFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> singleExpected(2, 2, 3);
     singleExpected.setValues({{{0,1,2},{3,4,5}},{{10,20,30},{40,50,255}}});
-    if (!runCase("個別テスト", 1, "1枚の画像の座標・チャネル保持", singleStack, singleExpected)) return finish();
+    if (!runCase("個別テスト", 1, "1枚の画像の座標・チャネル保持", singleStack, singleExpected, Eigen::MatrixXi::Zero(2, 3))) return finish();
     ++individual;
 
     // [個別テスト 2] initAIFImage: 1画素のSobelは両画像とも0となり、初期ラベル0を維持する。
@@ -106,14 +120,14 @@ int main() {
     Eigen::VectorXd twoFocus(2); twoFocus << 1,2;
     FocalStack tiedStack(tied, 0.05, twoFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> tiedExpected(1, 1, 1); tiedExpected.setConstant(10);
-    if (!runCase("個別テスト", 2, "コスト同値では先頭画像を維持", tiedStack, tiedExpected)) return finish();
+    if (!runCase("個別テスト", 2, "コスト同値では先頭画像を維持", tiedStack, tiedExpected, Eigen::MatrixXi::Zero(1, 1))) return finish();
     ++individual;
 
     // [統合テスト 1] initAIFImage: 実勾配・Gaussian集約・総コスト評価を通じて画像1を採用する。
     Eigen::Tensor<double, 4> bright(2, 1, 1, 2); bright.setValues({{{{0,0}}},{{{255,255}}}});
     FocalStack brightStack(bright, 0.05, twoFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> brightExpected(1, 1, 2); brightExpected.setConstant(255);
-    if (!runCase("統合テスト", 1, "ゼロ画像と255画像のラベル選択", brightStack, brightExpected)) return finish();
+    if (!runCase("統合テスト", 1, "ゼロ画像と255画像のラベル選択", brightStack, brightExpected, Eigen::MatrixXi::Ones(1, 2))) return finish();
     ++integration;
 
     // [統合テスト 2] initAIFImage: 既知コストの小さい画像0から全チャネルを取得する。
@@ -123,7 +137,7 @@ int main() {
     FocalStack stack(images, 0.05, twoFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> expected(2, 2, 3);
     expected.setValues({{{0,51,255},{102,153,204}},{{255,204,153},{102,51,0}}});
-    if (!runCase("統合テスト", 2, "複数画像・複数チャネル・長方形", stack, expected)) return finish();
+    if (!runCase("統合テスト", 2, "複数画像・複数チャネル・長方形", stack, expected, Eigen::MatrixXi::Zero(2, 3))) return finish();
     ++integration;
 
     // [統合テスト 3] initAIFImage: 左右の鮮明な縞模様を別画像から合成する。
@@ -140,6 +154,9 @@ int main() {
         regionExpected(0, 0, 127 - x) = value;
     }
     FocalStack regionStack(regions, 0.05, twoFocus, 0.01, 0.000005);
-    if (runCase("統合テスト", 3, "左右の縞模様を別画像から合成", regionStack, regionExpected)) ++integration;
+    Eigen::MatrixXi regionLabels(1, 128);
+    regionLabels.leftCols(64).setZero();
+    regionLabels.rightCols(64).setOnes();
+    if (runCase("統合テスト", 3, "左右の縞模様を別画像から合成", regionStack, regionExpected, regionLabels)) ++integration;
     return finish();
 }

@@ -370,7 +370,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     return {labelMap, currentCost};
 }
 
-Eigen::Tensor<double, 3> initAIFImage(const FocalStack& focalStack) {
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: focalStack.imgから焦点スタック画像を取得する。
@@ -399,6 +399,6 @@ Eigen::Tensor<double, 3> initAIFImage(const FocalStack& focalStack) {
             }
         }
     }
-    // 処理フロー 8: initialAIFImageを返す。
-    return initialAIFImage;
+    // 処理フロー 8: initialAIFImageとlabelMapの順で返す。
+    return {std::move(initialAIFImage), labelMap};
 }
