@@ -39,16 +39,13 @@ int main() {
         }
     }
 
-    // 連結画像と、保存された全光学パラメータ・高さ・幅を表示する。
-    std::cout << "allImg (C, K*H*W) = (" << focalStack.allImg.rows()
-              << ", " << focalStack.allImg.cols() << ")\n"
-              << focalStack.allImg << "\n\n";
-    std::cout << "focalLength [m]: " << focalStack.focalLength << '\n';
-    std::cout << "focusDistance [m]:\n" << focalStack.focusDistance << '\n';
-    std::cout << "apertureDiameter [m]: " << focalStack.apertureDiameter << '\n';
-    std::cout << "pixelSize [m/pixel]: " << focalStack.pixelSize << '\n';
-    std::cout << "imageHeight [pixel]: " << focalStack.imageHeight << '\n';
-    std::cout << "imageWidth [pixel]: " << focalStack.imageWidth << '\n';
+    // 各画像を(C, H*W)へ変形し、チャネルごとの行優先の並びを表示する。
+    for (Eigen::Index k = 0; k < focalStack.img.dimension(0); ++k) {
+        const Eigen::MatrixXd flattenedImage = focalStack.getFlattenedImage(k);
+        std::cout << "getFlattenedImage(" << k << ") (C, H*W) = ("
+                  << flattenedImage.rows() << ", " << flattenedImage.cols() << ")\n"
+                  << flattenedImage << "\n\n";
+    }
 
     return 0;
 }
