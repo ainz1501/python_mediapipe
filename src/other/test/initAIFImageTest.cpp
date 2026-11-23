@@ -103,11 +103,11 @@ int main() {
     std::cout << std::setprecision(17);
     int individual = 0, integration = 0;
     auto finish = [&]() {
-        std::cout << "\n個別テスト: " << individual << "/2件合格\n統合テスト: " << integration
+        std::cout << "\n個別テスト: " << individual << "/3件合格\n統合テスト: " << integration
                   << "/5件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
-                  << individual + integration << "/7件合格\n";
-        if (individual + integration < 7) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
-        return individual == 2 && integration == 5 ? 0 : 1;
+                  << individual + integration << "/8件合格\n";
+        if (individual + integration < 8) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
+        return individual == 3 && integration == 5 ? 0 : 1;
     };
     // [個別テスト 1] initAIFImage: 1枚・2チャネルの長方形画像の座標を保持する。
     Eigen::Tensor<double, 4> single(1, 2, 2, 3);
@@ -125,6 +125,26 @@ int main() {
     FocalStack tiedStack(tied, 0.05, twoFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> tiedExpected(1, 1, 1); tiedExpected.setConstant(10);
     if (!runCase("個別テスト", 2, "コスト同値では先頭画像を維持", tiedStack, tiedExpected, Eigen::MatrixXi::Zero(1, 1))) return finish();
+    ++individual;
+
+    // [個別テスト 3] initAIFImage: 指定された連番画像と重み0.5で、2つの出力を表示・比較する。
+    // 入力準備: (K,C,H,W)=(2,2,3,3)へ、画像・チャネル・行・列の順に1〜36を格納する。
+    Eigen::Tensor<double, 4> requestedImages(2, 2, 3, 3);
+    requestedImages.setValues({
+        {{{1,2,3},{4,5,6},{7,8,9}}, {{10,11,12},{13,14,15},{16,17,18}}},
+        {{{19,20,21},{22,23,24},{25,26,27}}, {{28,29,30},{31,32,33},{34,35,36}}}
+    });
+    FocalStack requestedStack(requestedImages, 0.05, twoFocus, 0.01, 5e-06);
+    // 期待出力: 画像1のコストが全画素で小さく、全ラベル1なら平滑化コストも0となる。
+    Eigen::Tensor<double, 3> requestedExpected(2, 3, 3);
+    requestedExpected.setValues({
+        {{19,20,21},{22,23,24},{25,26,27}},
+        {{28,29,30},{31,32,33},{34,35,36}}
+    });
+    // 実行・比較: 実関数へ重み0.5を明示し、全画素・ラベルと入力保持を共通処理で確認する。
+    if (!runCase("個別テスト", 3, "指定入力1〜36・重み0.5の各出力表示",
+                 requestedStack, requestedExpected, Eigen::MatrixXi::Ones(3, 3),
+                 0.5, false)) return finish();
     ++individual;
 
     // [統合テスト 1] initAIFImage: 実勾配・Gaussian集約・総コスト評価を通じて画像1を採用する。
