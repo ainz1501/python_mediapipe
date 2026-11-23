@@ -120,13 +120,13 @@ int main() {
     std::cout << std::setprecision(17);
     int individualPassed = 0, integrationPassed = 0;
     auto finish = [&]() {
-        std::cout << "\n個別テスト: " << individualPassed << "/2件合格\n"
+        std::cout << "\n個別テスト: " << individualPassed << "/3件合格\n"
                   << "統合テスト: " << integrationPassed << "/1件合格\n"
                   << "異常系テスト: 0/0件合格（入力チェック省略の指定）\n"
-                  << "全体: " << individualPassed + integrationPassed << "/3件合格\n"
+                  << "全体: " << individualPassed + integrationPassed << "/4件合格\n"
                   << "全比較の最大絶対誤差: " << maximumError << '\n';
-        if (individualPassed + integrationPassed < 3) std::cout << "不合格で停止。後続ケースは未実行。\n";
-        return individualPassed == 2 && integrationPassed == 1 ? 0 : 1;
+        if (individualPassed + integrationPassed < 4) std::cout << "不合格で停止。後続ケースは未実行。\n";
+        return individualPassed == 3 && integrationPassed == 1 ? 0 : 1;
     };
 
     // [個別テスト 1] calcDataCost: ゼロの1画素画像はGaussian中心重みを返す。
@@ -147,6 +147,18 @@ int main() {
     singleExpected.setValues({{{0.0004113642012207173,0.00041192175007212744},
                                {0.00041130622709030984,0.0004118633505850186}}});
     if (!runCase("個別テスト", 2, "1枚の既知画像", singleStack, singleExpected)) return finish();
+    ++individualPassed;
+
+    // [個別テスト 3] calcDataCost: 別翻訳単位で参照する既定muにも実行中の変更が伝わる。
+    // mu=0.5、半径1のGaussian中心重みは独立Decimal計算の固定値を使用する。
+    const double savedMu = depthFromDefocusDefaults::mu;
+    depthFromDefocusDefaults::mu = 0.5;
+    Eigen::Tensor<double, 3> changedExpected(1, 1, 1);
+    changedExpected.setConstant(0.6193470305571773);
+    std::cout << "設定変更: depthFromDefocusDefaults::mu = 0.5;\n";
+    const bool runtimePassed = runCase("個別テスト", 3, "実行中に変更したmuを別ファイルで使用", zeroStack, changedExpected);
+    depthFromDefocusDefaults::mu = savedMu;
+    if (!runtimePassed) return finish();
     ++individualPassed;
 
     // [統合テスト 1] calcDataCost: 2枚・2チャネル・長方形画像で全実装の接続と画像順を確認する。

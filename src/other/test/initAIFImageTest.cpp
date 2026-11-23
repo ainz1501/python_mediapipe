@@ -104,10 +104,10 @@ int main() {
     int individual = 0, integration = 0;
     auto finish = [&]() {
         std::cout << "\n個別テスト: " << individual << "/3件合格\n統合テスト: " << integration
-                  << "/5件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
-                  << individual + integration << "/8件合格\n";
-        if (individual + integration < 8) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
-        return individual == 3 && integration == 5 ? 0 : 1;
+                  << "/6件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
+                  << individual + integration << "/9件合格\n";
+        if (individual + integration < 9) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
+        return individual == 3 && integration == 6 ? 0 : 1;
     };
     // [個別テスト 1] initAIFImage: 1枚・2チャネルの長方形画像の座標を保持する。
     Eigen::Tensor<double, 4> single(1, 2, 2, 3);
@@ -190,7 +190,18 @@ int main() {
 
     // [統合テスト 5] initAIFImage: 重み10では境界コストが改善量を超え、初期ラベルを保持する。
     Eigen::Tensor<double, 3> strongExpected = regions.chip(0, 0);
-    if (runCase("統合テスト", 5, "重み10で領域更新を拒否", regionStack, strongExpected,
-                Eigen::MatrixXi::Zero(1, 128), 10.0, false)) ++integration;
+    if (!runCase("統合テスト", 5, "重み10で領域更新を拒否", regionStack, strongExpected,
+                 Eigen::MatrixXi::Zero(1, 128), 10.0, false)) return finish();
+    ++integration;
+
+    // [統合テスト 6] initAIFImage: 別ファイルの設定変数への代入を、省略時の重みへ反映する。
+    // 実関数は差し替えず、公開設定を通常の方法で変更し、実行後に元へ戻す。
+    const double savedWeight = depthFromDefocusDefaults::smoothnessWeight;
+    depthFromDefocusDefaults::smoothnessWeight = 10.0;
+    const bool runtimePassed = runCase("統合テスト", 6, "実行中に変更した既定重みを使用", regionStack,
+                                      strongExpected, Eigen::MatrixXi::Zero(1, 128), 10.0, true);
+    depthFromDefocusDefaults::smoothnessWeight = savedWeight;
+    if (!runtimePassed) return finish();
+    ++integration;
     return finish();
 }

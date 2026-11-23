@@ -13,7 +13,7 @@
 - 継続中のC++変換方針に従い入力チェックは省略し、本文の前提条件を呼び出し側が保証する。Python固有の例外テストは適用しない。
 - 本文の処理フロー1〜8・目視チェック9項目を適用する。フロー3ではcalcDataCostのpairの第1要素dataCost、フロー4ではdetermineLabelsByAlphaExpansionのpairの第1要素labelMapを受け取る。テスト用sharpness・currentCostは本関数では使用しない。
 - smoothnessWeightは0以上の有限値で、省略時は0.04。処理フロー4では受け取った引数をそのままラベル決定へ渡す。入力条件は呼び出し側が保証する。
-- C++の既定値はヘッダのinclude直後の`depthFromDefocusDefaults`へ集約する。`smoothnessWeight=0.04`と`mu=13.0`をinline constexprで定義し、各関数のデフォルト引数から参照する。変更後は利用側を再ビルドする。GaussianのmuはcalcDataCostの呼び出し先の既定値を使用し、半径・サイズはmuから算出する。
+- C++の既定値はヘッダのinclude直後の`depthFromDefocusDefaults`へ集約する。`smoothnessWeight=0.04`と`mu=13.0`を変更可能なinline double変数で定義する。ヘッダを読み込んだ別ファイルから代入でき、各関数のデフォルト引数は呼び出し時の値を参照する。明示引数を渡した場合はその引数を使用する。GaussianのmuはcalcDataCostの呼び出し先の既定値を使用し、半径・サイズはmuから算出する。
 - C++版の処理フロー8は「initialAIFImageとlabelMapの順で返す」とする。目視チェックの最終項目も2出力の返却順を確認する。Python版の戻り値は変更しない。
 
 ### C++版のテスト
@@ -30,6 +30,7 @@
 - 追加出力labelMapの型・shape・範囲と固定期待値の完全一致も確認する。個別1〜2・統合2では全画素0、個別3・統合1では全画素1、統合3では左64画素0・右64画素1を期待する。
 - 統合4: 統合3の入力でsmoothnessWeightを0.04と明示し、省略時と同じ固定期待画像・ラベルと比較する。
 - 統合5: 同じ入力で重み10を明示し、境界コストがデータコストの改善量を上回るため、全ラベル0と画像0を返すことを確認する。引数の下位関数への伝達を数値的に検証する。
+- 統合6: 別ファイルから公開設定smoothnessWeightへ10を代入し、引数を省略した実関数が全ラベル0と画像0を返すことを確認する。実行後に元の設定値へ戻す。関数・戻り値の差し替えは行わない。
 - calcDataCost・determineLabelsByAlphaExpansion・calcTotalCostの専用C++テストも実行する。
 - 未検証: 実写の鮮明領域選択精度。合成入力の領域別選択・接続確認は実写の精度保証の代用とせず、実写の既知AIF画像を持つ評価データによる検証を残す。
 

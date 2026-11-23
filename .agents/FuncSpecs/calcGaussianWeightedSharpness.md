@@ -31,7 +31,7 @@ auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientSt
 
 ユーザー指定により入力チェック・例外送出は実装しない。前提条件は呼び出し側が保証する。
 
-C++版のデフォルト値はヘッダ上部の`depthFromDefocusDefaults`に集約する。`mu`は13.0、`smoothnessWeight`は0.04。muの既定値を変更する場合は、この定数を編集して利用側を再ビルドする。明示的に渡されたmuはそのまま使用する。
+C++版のデフォルト値はヘッダ上部の`depthFromDefocusDefaults`に集約する。`mu`の初期値は13.0、`smoothnessWeight`の初期値は0.04。inline double変数として実行中に別ファイルから代入でき、省略時には呼び出し時の値を使用する。明示的に渡されたmuはそのまま使用する。別翻訳単位からのmu変更はcalcDataCostTest.cppの個別3で確認する。
 
 ### C++版の処理フロー
 

@@ -5,10 +5,10 @@
 #include <tuple>
 #include <utility>
 
-// デフォルト値はここでまとめて変更する。変更後は利用側を再ビルドする。
+// デフォルト値の初期値をここにまとめる。実行中は他のファイルからも代入できる。
 namespace depthFromDefocusDefaults {
-inline constexpr double mu = 13.0;
-inline constexpr double smoothnessWeight = 0.04;
+inline double mu = 13.0;
+inline double smoothnessWeight = 0.04;
 }
 
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
