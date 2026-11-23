@@ -21,5 +21,8 @@ int main() {
     const double apertureDiameter = 0.01;  // レンズ開口径 [m]
     const double pixelSize = 0.000005;     // ピクセルの実寸幅 [m/pixel]
 
+    // 用意した画像と光学パラメータを渡し、焦点スタックのインスタンスを作成する。
+    FocalStack focalStack(img, focalLength, focusDistance, apertureDiameter, pixelSize);
+
     return 0;
 }
