@@ -317,3 +317,55 @@ std::tuple<double, double, double> calcTotalCost(
     // 処理フロー 8: totalCost、dataTerm、重みを掛ける前のsmoothnessTermの順で返す。
     return {totalCost, dataTerm, smoothnessTerm};
 }
+
+Eigen::MatrixXi determineLabelsByAlphaExpansion(
+    const Eigen::Tensor<double, 3>& dataCost,
+    double smoothnessWeight) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: dataCostのshapeからK、H、Wを取得する。
+    const Eigen::Index labelCount = dataCost.dimension(0);
+    const Eigen::Index imageHeight = dataCost.dimension(1);
+    const Eigen::Index imageWidth = dataCost.dimension(2);
+
+    // 処理フロー 2: 入力条件を呼び出し側が保証したdataCostを全ラベル・全画素の参照に使用する。
+
+    // 処理フロー 3: 全画素をラベル0で初期化し、現在のラベル番号nを0とする。
+    Eigen::MatrixXi labelMap = Eigen::MatrixXi::Zero(imageHeight, imageWidth);
+    Eigen::Index n = 0;
+
+    // 処理フロー 4: 初期ラベルの総コストをcurrentCostとして取得する。
+    double currentCost = std::get<0>(calcTotalCost(dataCost, labelMap, smoothnessWeight));
+    while (n + 1 < labelCount) {
+        // 処理フロー 5: 候補が存在する場合、現在のラベルマップを複製する。
+        Eigen::MatrixXi temporaryLabelMap = labelMap;
+        for (Eigen::Index y = 0; y < imageHeight; ++y) {
+            for (Eigen::Index x = 0; x < imageWidth; ++x) {
+                // 処理フロー 6: 現在のラベルと候補n + 1のデータコストを比較する。
+                const double currentDataCost = dataCost(labelMap(y, x), y, x);
+                const double candidateDataCost = dataCost(n + 1, y, x);
+
+                // 処理フロー 7: 候補のデータコストが小さい画素だけを仮置きする。
+                if (candidateDataCost < currentDataCost) {
+                    temporaryLabelMap(y, x) = static_cast<int>(n + 1);
+                }
+            }
+        }
+
+        // 処理フロー 8: 仮置きラベルの総コストをtemporaryCostとして取得する。
+        const double temporaryCost =
+            std::get<0>(calcTotalCost(dataCost, temporaryLabelMap, smoothnessWeight));
+
+        // 処理フロー 9: 総コストが厳密に減少する場合だけ採用する。
+        if (temporaryCost < currentCost) {
+            labelMap = std::move(temporaryLabelMap);
+            currentCost = temporaryCost;
+        }
+
+        // 処理フロー 10: nを増やし、残りの候補について処理フロー5から9を繰り返す。
+        ++n;
+    }
+
+    // 処理フロー 11: 全候補の処理後にlabelMapを返す。
+    return labelMap;
+}

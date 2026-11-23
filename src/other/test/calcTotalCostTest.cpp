@@ -67,7 +67,7 @@ int main() {
     int passedCount = 0;
     auto finish = [&]() {
         std::cout << "\n個別テスト: " << passedCount << "/9件合格\n"
-                  << "統合テスト: 0/0件合格（親のC++版未実装のため未検証）\n"
+                  << "統合テスト: 0/0件合格（親からの統合はdetermineLabelsByAlphaExpansionTest.cppで実施）\n"
                   << "異常系テスト: 0/0件合格（入力チェック省略の指定）\n"
                   << "全体: " << passedCount << "/9件合格\n";
         if (passedCount < 9) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";

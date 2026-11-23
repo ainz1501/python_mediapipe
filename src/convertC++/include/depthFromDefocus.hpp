@@ -61,3 +61,10 @@ std::tuple<double, double, double> calcTotalCost(
     const Eigen::Tensor<double, 3>& dataCost,
     const Eigen::MatrixXi& labelMap,
     double smoothnessWeight);
+
+// ラベル0から候補を順に仮置きし、総コストが厳密に減少する更新だけを採用する。
+// dataCostは(K, H, W)の有限値、各次元は1以上、重みは0以上の有限値。
+// 入力条件は呼び出し側が保証し、(H, W)の整数ラベルマップを返す。
+Eigen::MatrixXi determineLabelsByAlphaExpansion(
+    const Eigen::Tensor<double, 3>& dataCost,
+    double smoothnessWeight);

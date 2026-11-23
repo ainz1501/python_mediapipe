@@ -41,7 +41,7 @@ auto [totalCost, dataTerm, smoothnessTerm] =
 - 各ケースで3つの返却値の型double、返却順、各値の既知出力、入力保持を確認する。数値比較は相対誤差0、絶対誤差1e-4以下とし、比較前に丸めない。
 - 個別テスト1〜5のdataTermの期待値は10・6・10・6・6、smoothnessTermは0・2・4・2・2。個別テスト6〜9のdataTermは1・4・4・-11、smoothnessTermは0・1・1・2。特に重み0でもsmoothnessTerm=2が返ることを確認し、重み付け前の値であることを検証する。
 - C++版のラベル型は符号付き整数に固定し、Python版固有の符号なし配列のケースや、入力チェック省略に対応する異常系は適用しない。
-- 未検証: C++版determineLabelsByAlphaExpansion()関数は未実装のため、本文の親関数からの統合テストは実装後に行う。
+- 親関数からの統合は、`src/other/test/determineLabelsByAlphaExpansionTest.cpp`の統合テスト1で本文の2×2既知入力を使用し、初期コスト10から6.08となるラベルの採用を確認する。
 
 ## 使用外部ライブラリ・モジュール
 
