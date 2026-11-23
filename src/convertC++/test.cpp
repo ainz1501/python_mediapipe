@@ -3,27 +3,35 @@
 #include "include/depthFromDefocus.hpp"
 
 int main() {
-    // 2ラベル分のデータコスト: (K, H, W) = (2, 3, 3)。
-    Eigen::Tensor<double, 3> dataCost(2, 3, 3);
-    dataCost.setValues({
-        {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},
-        {{9, 8, 7}, {6, 5, 4}, {3, 2, 1}}
+    // 入力画像を(K, C, H, W) = (2, 2, 3, 3)で準備する。
+    Eigen::Tensor<double, 4> img(2, 2, 3, 3);
+    img.setValues({
+        {{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},
+         {{10, 11, 12}, {13, 14, 15}, {16, 17, 18}}},
+        {{{19, 20, 21}, {22, 23, 24}, {25, 26, 27}},
+         {{28, 29, 30}, {31, 32, 33}, {34, 35, 36}}}
     });
 
-    // 各画素へ割り当てるラベル: (H, W) = (3, 3)、要素は0または1。
-    Eigen::MatrixXi labelMap(3, 3);
-    labelMap << 0, 1, 0,
-                1, 0, 1,
-                0, 1, 0;
+    // 光学パラメータを設定する。高さ・幅は画像からそれぞれ3として取得される。
+    const double focalLength = 0.05;
+    Eigen::VectorXd focusDistance(2);
+    focusDistance << 1, 2;
+    const double apertureDiameter = 0.01;
+    const double pixelSize = 5e-06;
+    const FocalStack focalStack(img, focalLength, focusDistance,
+                                apertureDiameter, pixelSize);
 
-    // 準備したデータコストと平滑化重みを渡し、2つの戻り値を受け取る。
+    // 指定された平滑化重みを渡し、初期AIF画像とラベルマップを受け取る。
     const double smoothnessWeight = 0.5;
-    auto [resultLabelMap, currentCost] =
-        determineLabelsByAlphaExpansion(dataCost, smoothnessWeight);
+    auto [initialAIFImage, labelMap] = initAIFImage(focalStack, smoothnessWeight);
 
-    // 決定したラベルマップと最終総コストを表示する。
-    std::cout << "labelMap:\n" << resultLabelMap << '\n';
-    std::cout << "currentCost: " << currentCost << '\n';
+    // 初期AIF画像(C, H, W)をチャネルごとに3×3の行列として表示する。
+    for (Eigen::Index c = 0; c < initialAIFImage.dimension(0); ++c) {
+        const Eigen::Tensor<double, 2> channel = initialAIFImage.chip(c, 0);
+        std::cout << "initialAIFImage C=" << c << ":\n" << channel << '\n';
+    }
+    // 各画素に採用された画像インデックスを表示する。
+    std::cout << "labelMap:\n" << labelMap << '\n';
 
     return 0;
 }
