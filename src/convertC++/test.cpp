@@ -1,36 +1,37 @@
 #include <iostream>
-#include <unsupported/Eigen/CXX11/Tensor>
+
+#include "include/depthFromDefocus.hpp"
 
 int main() {
-    // RowMajor形式で、(C, H*W) = (2, 6)の入力行列を用意する。
-    Eigen::Tensor<double, 2, Eigen::RowMajor> input(2, 6);
-    input.setValues({
-        {1, 2, 3, 4, 5, 6},
-        {7, 8, 9, 10, 11, 12}
+    // (C, H, W) = (2, 3, 3)の小規模画像を用意する。
+    // 画素値は0と1なので、そのまま正規化済み画像として入力できる。
+    Eigen::Tensor<double, 3> normalizedImage(2, 3, 3);
+    normalizedImage.setValues({
+        {{0, 0, 0}, {0, 1, 0}, {0, 0, 0}},
+        {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}
     });
 
-    // 元の高さと幅を指定し、(C, H, W) = (2, 2, 3)へreshapeする。
-    // H*WだけからHとWは特定できないため、呼び出し側で保持しておく。
-    constexpr Eigen::Index imageHeight = 2;
-    constexpr Eigen::Index imageWidth = 3;
-    const Eigen::array<Eigen::Index, 3> shape = {
-        input.dimension(0), imageHeight, imageWidth
+    // 表示専用: 3次元Tensorをチャネルごとの行列として表示する。
+    const auto printTensor = [](const char* name, const Eigen::Tensor<double, 3>& tensor) {
+        std::cout << name << " (C, H, W) = (" << tensor.dimension(0)
+                  << ", " << tensor.dimension(1) << ", " << tensor.dimension(2) << ")\n";
+        for (Eigen::Index c = 0; c < tensor.dimension(0); ++c) {
+            Eigen::Tensor<double, 2> matrix = tensor.chip(c, 0);
+            std::cout << "C=" << c << '\n' << matrix << "\n\n";
+        }
     };
-    Eigen::Tensor<double, 3, Eigen::RowMajor> output = input.reshape(shape);
+    printTensor("入力 normalizedImage", normalizedImage);
 
-    // 変換前は各行をチャネルとする行列を表示する。
-    std::cout << "変換前: (C, H*W) = (2, 6)\n"
-              << input << "\n\n";
+    // 実関数を呼び、仕様の順序で5つの戻り値を受け取る。
+    auto [pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY] =
+        calcPixelGradientStrength(normalizedImage);
 
-    // 変換後はチャネルごとに、高さ×幅の行列を表示する。
-    std::cout << "変換後: (C, H, W) = (" << output.dimension(0)
-              << ", " << output.dimension(1)
-              << ", " << output.dimension(2) << ")\n";
-    for (Eigen::Index c = 0; c < output.dimension(0); ++c) {
-        Eigen::Tensor<double, 2, Eigen::RowMajor> matrix = output.chip(c, 0);
-        std::cout << "C=" << c << "（行: H、列: W）\n"
-                  << matrix << "\n\n";
-    }
-
+    // 2次元の出力はそのまま、3次元の出力はチャネルごとの行列として表示する。
+    std::cout << "pixelGradientStrength（exp(-S)）:\n"
+              << pixelGradientStrength << "\n\n";
+    std::cout << "S（チャネル統合後の勾配強度）:\n" << S << "\n\n";
+    printTensor("channelGradientStrength", channelGradientStrength);
+    printTensor("gradientX", gradientX);
+    printTensor("gradientY", gradientY);
     return 0;
 }
