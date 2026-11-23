@@ -19,7 +19,7 @@
 ### C++版のテスト
 
 - `src/other/test/initAIFImageTest.cpp`で実関数と実補助関数を使用し、一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別3と同じ指定入力を実関数へ渡し、initialAIFImageをチャネル別の3×3行列、labelMapを3×3行列として表示する。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別3と同じ指定入力を準備し、呼び出し前に`depthFromDefocusDefaults::mu = 1.0`、`depthFromDefocusDefaults::smoothnessWeight = 0.5`を設定する。実関数は引数を省略して呼び、initialAIFImageをチャネル別の3×3行列、labelMapを3×3行列として表示する。期待出力は個別3と同じ。
 - 個別1: 1枚・2チャネル・2×3画像をそのまま返す。座標・チャネル対応を確認する。
 - 個別2: 2枚・1画素（10と200）のコスト同値で、初期ラベル0の画素10を返す。
 - 個別3: 指定入力`(K,C,H,W)=(2,2,3,3)`へK・C・行・列の順に1〜36を格納し、focalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06、smoothnessWeight=0.5を渡す。imageHeight・imageWidthは画像から3として設定される。initialAIFImageの各チャネル（C=0は19〜27、C=1は28〜36の3×3行列）と全要素1のlabelMapを表示し、固定期待値と比較する。

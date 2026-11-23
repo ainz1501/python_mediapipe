@@ -3,6 +3,10 @@
 #include "include/depthFromDefocus.hpp"
 
 int main() {
+    // このテストで使用するデフォルト値を設定する。
+    depthFromDefocusDefaults::mu = 1.0;
+    depthFromDefocusDefaults::smoothnessWeight = 0.5;
+
     // 入力画像を(K, C, H, W) = (2, 2, 3, 3)で準備する。
     Eigen::Tensor<double, 4> img(2, 2, 3, 3);
     img.setValues({
@@ -21,9 +25,8 @@ int main() {
     const FocalStack focalStack(img, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
 
-    // 指定された平滑化重みを渡し、初期AIF画像とラベルマップを受け取る。
-    const double smoothnessWeight = 0.5;
-    auto [initialAIFImage, labelMap] = initAIFImage(focalStack, smoothnessWeight);
+    // 上で設定したデフォルト値を使い、初期AIF画像とラベルマップを受け取る。
+    auto [initialAIFImage, labelMap] = initAIFImage(focalStack);
 
     // 初期AIF画像(C, H, W)をチャネルごとに3×3の行列として表示する。
     for (Eigen::Index c = 0; c < initialAIFImage.dimension(0); ++c) {
