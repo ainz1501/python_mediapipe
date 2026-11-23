@@ -1,40 +1,39 @@
+#include <cmath>
+#include <iomanip>
 #include <iostream>
 
 #include "include/depthFromDefocus.hpp"
 
 int main() {
-    // このテストで使用するデフォルト値を設定する。
-    depthFromDefocusDefaults::mu = 1.0;
-    depthFromDefocusDefaults::smoothnessWeight = 0.5;
+    // [個別テスト 1] calcMSE: 2チャネル・3要素の既知行列を比較する。
+    // 入力準備: 同じshape(C, N) = (2, 3)の行列を作成する。
+    Eigen::MatrixXd blurStack(2, 3);
+    blurStack << 1, 2, 3,
+                 4, 5, 6;
+    Eigen::MatrixXd allImg(2, 3);
+    allImg << 0, 2, 4,
+              2, 5, 8;
 
-    // 入力画像を(K, C, H, W) = (2, 2, 3, 3)で準備する。
-    Eigen::Tensor<double, 4> img(2, 2, 3, 3);
-    img.setValues({
-        {{{173, 28, 241}, {66, 195, 7}, {119, 254, 83}},
-         {{42, 216, 135}, {0, 97, 188}, {231, 54, 162}}},
-        {{{205, 91, 14}, {148, 37, 226}, {63, 180, 109}},
-         {{252, 76, 153}, {24, 201, 58}, {132, 255, 5}}}
-    });
+    // 対象の実行: 実装済みのcalcMSEへ2つの行列を直接渡す。
+    const double MSE = calcMSE(blurStack, allImg);
 
-    // 光学パラメータを設定する。高さ・幅は画像からそれぞれ3として取得される。
-    const double focalLength = 0.05;
-    Eigen::VectorXd focusDistance(2);
-    focusDistance << 1, 2;
-    const double apertureDiameter = 0.01;
-    const double pixelSize = 5e-06;
-    const FocalStack focalStack(img, focalLength, focusDistance,
-                                apertureDiameter, pixelSize);
-
-    // 上で設定したデフォルト値を使い、初期AIF画像とラベルマップを受け取る。
-    auto [initialAIFImage, labelMap] = initAIFImage(focalStack);
-
-    // 初期AIF画像(C, H, W)をチャネルごとに3×3の行列として表示する。
-    for (Eigen::Index c = 0; c < initialAIFImage.dimension(0); ++c) {
-        const Eigen::Tensor<double, 2> channel = initialAIFImage.chip(c, 0);
-        std::cout << "initialAIFImage C=" << c << ":\n" << channel << '\n';
-    }
-    // 各画素に採用された画像インデックスを表示する。
-    std::cout << "labelMap:\n" << labelMap << '\n';
-
-    return 0;
+    // 期待値比較: 二乗誤差の合計10を全6要素で割った値と比較する。
+    const double expectedMSE = 10.0 / 6.0;
+    const bool passed = std::isfinite(MSE) && std::abs(MSE - expectedMSE) <= 1e-4;
+    std::cout << std::setprecision(17)
+              << "[個別テスト 1] 複数チャネル・長方形のMSE\n"
+              << "対象関数: calcMSE\n"
+              << "概要: 2×3行列の全6要素の平均二乗誤差を確認する\n"
+              << "入力 blurStack (C,N)=(2,3):\n" << blurStack << '\n'
+              << "入力 allImg (C,N)=(2,3):\n" << allImg << '\n'
+              << "実行したコード: calcMSE(blurStack, allImg);\n"
+              << "期待条件: 二乗誤差の総和10 / 全要素数6、相対誤差0・絶対誤差1e-4以内\n"
+              << "期待出力 MSE: " << expectedMSE << '\n'
+              << "実際の出力 MSE: " << MSE << '\n'
+              << "期待出力との比較: " << (passed ? "一致" : "不一致") << '\n'
+              << "[個別テスト 1] " << (passed ? "合格" : "不合格") << '\n'
+              << "個別テスト: " << (passed ? 1 : 0) << "/1件合格\n"
+              << "統合テスト: 0/0件\n異常系テスト: 0/0件\n"
+              << "全体: " << (passed ? 1 : 0) << "/1件合格\n";
+    return passed ? 0 : 1;
 }
