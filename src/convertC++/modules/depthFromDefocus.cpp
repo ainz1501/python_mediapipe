@@ -223,3 +223,45 @@ Eigen::MatrixXd FocalStack::getFlattenedImage(Eigen::Index imageIndex) const {
     // 処理フロー 5: shape (C, HW)のflattenedImageを返す。
     return flattenedImage;
 }
+
+Eigen::Tensor<double, 3> calcDataCost(const FocalStack& focalStack) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: focalStack.imgから焦点スタック画像を取得し、K、C、H、Wを取得する。
+    const Eigen::Tensor<double, 4>& images = focalStack.img;
+    const Eigen::Index imageCount = images.dimension(0);
+    const Eigen::Index channelCount = images.dimension(1);
+    const Eigen::Index imageHeight = images.dimension(2);
+    const Eigen::Index imageWidth = images.dimension(3);
+
+    // 処理フロー 2: shape (K, H, W)のdataCostを作成する。
+    Eigen::Tensor<double, 3> dataCost(imageCount, imageHeight, imageWidth);
+
+    // 処理フロー 3: 各画像を格納順にfor文で取り出す。
+    for (Eigen::Index k = 0; k < imageCount; ++k) {
+        const Eigen::Tensor<double, 3> image = images.chip(k, 0);
+
+        // 処理フロー 4: 取り出した画像を255で割り、同じshapeのnormalizedImageを作成する。
+        Eigen::Tensor<double, 3> normalizedImage(channelCount, imageHeight, imageWidth);
+        normalizedImage = image / 255.0;
+
+        // 処理フロー 5: calcPixelGradientStrength()の5要素の戻り値から先頭のpixelGradientStrengthを取得する。
+        const Eigen::MatrixXd pixelGradientStrength =
+            std::get<0>(calcPixelGradientStrength(normalizedImage));
+
+        // 処理フロー 6: calcGaussianWeightedSharpness()の戻り値からsharpnessを取得する。
+        const Eigen::MatrixXd sharpness =
+            std::get<0>(calcGaussianWeightedSharpness(pixelGradientStrength));
+
+        // 処理フロー 7: sharpnessを追加変換せず、画像kのデータコストとして格納する。
+        for (Eigen::Index y = 0; y < imageHeight; ++y) {
+            for (Eigen::Index x = 0; x < imageWidth; ++x) {
+                dataCost(k, y, x) = sharpness(y, x);
+            }
+        }
+        // 処理フロー 8: 次の画像について処理フロー3から7を繰り返す。
+    }
+
+    // 処理フロー 9: 全画像の処理後、dataCostを返す。
+    return dataCost;
+}

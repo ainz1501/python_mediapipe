@@ -5,6 +5,40 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-23）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`
+- 実装: `src/convertC++/modules/depthFromDefocus.cpp`
+- 入力: `const FocalStack& focalStack`。C++版FocalStackのimgは`Eigen::Tensor<double, 4>`、shape `(K,C,H,W)`、値域0〜255。各次元は1以上。
+- 出力: `Eigen::Tensor<double, 3>`のdataCost、shape `(K,H,W)`。要素はdoubleで有限・非負。
+- Tensorは既存のC++版と同じColMajor型を用い、軸の意味は本文と同じとする。入力と各メンバーは変更しない。
+- 入力チェックは既存のC++方針に従って省略する。前提条件は呼び出し側が保証し、不正入力の例外は保証しない。
+
+```cpp
+Eigen::Tensor<double, 3> calcDataCost(const FocalStack& focalStack);
+Eigen::Tensor<double, 3> dataCost = calcDataCost(focalStack);
+```
+
+### C++版の処理フローと目視確認
+
+本文の処理フロー1〜9と目視チェック10項目を適用する。配列の型をEigenへ置き換え、C++版の呼び出し先からは以下を受け取る。
+
+- 処理フロー5: calcPixelGradientStrength()関数の5要素tupleの先頭をpixelGradientStrengthとして使用する。
+- 処理フロー6: calcGaussianWeightedSharpness()関数の2要素pairの先頭をsharpnessとして使用する。Gaussian重みは本関数では使用しない。
+- Gaussianの標準偏差は呼び出し先の既定値13.0とする。画像内だけで再正規化せず、集約結果をそのまま格納する。
+
+### C++版のテスト
+
+- 専用テスト: `src/other/test/calcDataCostTest.cpp`。main()関数から全ケースを一括実行し、最初の不合格で後続を停止する。既存のtest.cppは変更しない。
+- 実際のFocalStackと全ての補助関数をそのまま使用する。入力・戻り値の差し替えは行わない。
+- 個別テスト1: 0の1画素画像`(1,1,1,1)`。期待値は`[[[0.0010249605261629328]]]`。
+- 個別テスト2: `(1,1,2,2)`の画像`[[[[0,255],[51,204]]]]`。既存のPythonテストが保持する高精度計算の固定期待値と比較する。
+- 統合テスト1: `(2,2,2,3)`の複数画像・複数チャネル・長方形入力。既存Pythonテストの高精度計算による固定期待値と比較し、正規化からSobel・指数変換・Gaussian集約・格納までの接続を確認する。
+- 個別テスト1〜2と統合テスト1では、返却型、shape、全要素の有限性・非負性、FocalStackの全メンバー保持を確認する。数値比較は相対誤差0、絶対誤差1e-4以下。期待値も実際の値も比較前に丸めない。
+- 正規化による値の伝達を既知コストで検証し、255で割る処理が勾配計算より前にあることも目視確認する。内部のnormalizedImageだけを取り出すためのAPI・差し替えは追加しない。
+- 関連するcalcPixelGradientStrength()関数の専用C++テストも実行し、中間値とGaussian集約への直接接続を確認する。
+- 型固定・入力チェック省略のC++契約では、本文のPython固有の異常系テストを適用しない。
+
 ## 使用外部ライブラリ・モジュール
 
 - NumPy: 画像、鮮鋭度およびデータコストの配列表現に使用する。
