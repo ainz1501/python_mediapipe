@@ -49,6 +49,6 @@ std::tuple<Eigen::MatrixXd, Eigen::MatrixXd, Eigen::Tensor<double, 3>,
            Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>>
 calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage);
 
-// 焦点スタックの各画像を正規化し、Gaussian集約したコストを(K, H, W)で返す。
+// 全画像のdataCost(K, H, W)、最後の画像のsharpness(H, W)の順で返す。
 // 入力条件はFocalStackと同じで、呼び出し側が保証する。
-Eigen::Tensor<double, 3> calcDataCost(const FocalStack& focalStack);
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalStack& focalStack);

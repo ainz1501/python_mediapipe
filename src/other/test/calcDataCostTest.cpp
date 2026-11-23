@@ -32,12 +32,13 @@ bool runCase(const char* category, int number, const char* name,
               << "\n入力 pixelSize [m/pixel]: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << ", imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg << '\n'
-              << "実行したコード: auto dataCost = calcDataCost(stack);\n"
+              << "実行したコード: auto [dataCost, sharpness] = calcDataCost(stack);\n"
               << "期待条件: 型Tensor<double,3>、shape(K,H,W)、全要素が有限・非負、"
-                 "絶対誤差1e-4以下、全メンバー保持\n";
+                 "sharpnessは最後の画像の(H,W)行列、絶対誤差1e-4以下、全メンバー保持\n";
     const FocalStack original = stack;
-    auto dataCost = calcDataCost(stack);
+    auto [dataCost, sharpness] = calcDataCost(stack);
     static_assert(std::is_same_v<decltype(dataCost), Eigen::Tensor<double, 3>>);
+    static_assert(std::is_same_v<decltype(sharpness), Eigen::MatrixXd>);
 
     // 期待結果との比較: shapeを先に確認し、要素を丸めずに絶対誤差を求める。
     bool passed = dataCost.dimensions() == expected.dimensions();
@@ -67,6 +68,31 @@ bool runCase(const char* category, int number, const char* name,
                       << "\n最大絶対誤差: " << error.maxCoeff() << "\n許容誤差: " << tolerance << '\n';
         }
     }
+
+    // テスト用の追加出力が最後の画像の集約結果であることを確認する。
+    Eigen::Tensor<double, 2> expectedSharpness = expected.chip(expected.dimension(0) - 1, 0);
+    std::cout << "期待出力 sharpness（最後の画像）:\n" << expectedSharpness
+              << "\n実際の出力 sharpness:\n" << sharpness << '\n';
+    bool sharpnessMatches = sharpness.rows() == expected.dimension(1) &&
+                            sharpness.cols() == expected.dimension(2) &&
+                            dataCost.dimensions() == expected.dimensions() &&
+                            sharpness.allFinite() && (sharpness.array() >= 0.0).all();
+    if (sharpnessMatches) {
+        Eigen::MatrixXd error(sharpness.rows(), sharpness.cols());
+        for (Eigen::Index y = 0; y < sharpness.rows(); ++y) {
+            for (Eigen::Index x = 0; x < sharpness.cols(); ++x) {
+                error(y, x) = std::abs(sharpness(y, x) - expectedSharpness(y, x));
+                if (error(y, x) > tolerance ||
+                    sharpness(y, x) != dataCost(dataCost.dimension(0) - 1, y, x)) sharpnessMatches = false;
+            }
+        }
+        maximumError = std::max(maximumError, error.maxCoeff());
+        std::cout << "sharpnessの絶対誤差:\n" << error
+                  << "\n最大絶対誤差: " << error.maxCoeff() << "\n許容誤差: " << tolerance << '\n';
+    }
+    passed = passed && sharpnessMatches;
+    std::cout << "最後の画像の期待値・dataCost末尾との比較: "
+              << (sharpnessMatches ? "一致、合格" : "不一致、不合格") << '\n';
 
     // 不変条件: imgだけでなく、全ての光学パラメータ・派生プロパティも保持する。
     bool unchanged = stack.img.dimensions() == original.img.dimensions() &&

@@ -10,13 +10,14 @@
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`
 - 実装: `src/convertC++/modules/depthFromDefocus.cpp`
 - 入力: `const FocalStack& focalStack`。C++版FocalStackのimgは`Eigen::Tensor<double, 4>`、shape `(K,C,H,W)`、値域0〜255。各次元は1以上。
-- 出力: `Eigen::Tensor<double, 3>`のdataCost、shape `(K,H,W)`。要素はdoubleで有限・非負。
+- 出力: `std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd>`。先頭は全画像のdataCost、shape `(K,H,W)`。2番目はテスト用の最後の画像のsharpness、shape `(H,W)`。両方の要素はdoubleで有限・非負。
+- sharpnessは最後の画像（インデックスK-1）のGaussian集約結果であり、`dataCost(K-1,y,x)`と同じ値を返す。1枚の場合はその画像の結果を返す。
 - Tensorは既存のC++版と同じColMajor型を用い、軸の意味は本文と同じとする。入力と各メンバーは変更しない。
 - 入力チェックは既存のC++方針に従って省略する。前提条件は呼び出し側が保証し、不正入力の例外は保証しない。
 
 ```cpp
-Eigen::Tensor<double, 3> calcDataCost(const FocalStack& focalStack);
-Eigen::Tensor<double, 3> dataCost = calcDataCost(focalStack);
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalStack& focalStack);
+auto [dataCost, sharpness] = calcDataCost(focalStack);
 ```
 
 ### C++版の処理フローと目視確認
@@ -26,6 +27,7 @@ Eigen::Tensor<double, 3> dataCost = calcDataCost(focalStack);
 - 処理フロー5: calcPixelGradientStrength()関数の5要素tupleの先頭をpixelGradientStrengthとして使用する。
 - 処理フロー6: calcGaussianWeightedSharpness()関数の2要素pairの先頭をsharpnessとして使用する。Gaussian重みは本関数では使用しない。
 - Gaussianの標準偏差は呼び出し先の既定値13.0とする。画像内だけで再正規化せず、集約結果をそのまま格納する。
+- C++版の処理フロー9は「全画像の処理後、dataCost、最後の画像のsharpnessの順で返す」とする。目視チェックの最終項目でもこの返却順と、ループ内でsharpnessを更新していることを確認する。
 
 ### C++版のテスト
 
@@ -35,6 +37,7 @@ Eigen::Tensor<double, 3> dataCost = calcDataCost(focalStack);
 - 個別テスト2: `(1,1,2,2)`の画像`[[[[0,255],[51,204]]]]`。既存のPythonテストが保持する高精度計算の固定期待値と比較する。
 - 統合テスト1: `(2,2,2,3)`の複数画像・複数チャネル・長方形入力。既存Pythonテストの高精度計算による固定期待値と比較し、正規化からSobel・指数変換・Gaussian集約・格納までの接続を確認する。
 - 個別テスト1〜2と統合テスト1では、返却型、shape、全要素の有限性・非負性、FocalStackの全メンバー保持を確認する。数値比較は相対誤差0、絶対誤差1e-4以下。期待値も実際の値も比較前に丸めない。
+- 追加の戻り値sharpnessも型・shape・有限性・非負性と最後の画像の固定期待値を確認する。またdataCostの最後の画像と完全一致することを検証する。複数画像のケースでは先頭と末尾の既知コストが異なる入力を使い、末尾が返ることを確認する。
 - 正規化による値の伝達を既知コストで検証し、255で割る処理が勾配計算より前にあることも目視確認する。内部のnormalizedImageだけを取り出すためのAPI・差し替えは追加しない。
 - 関連するcalcPixelGradientStrength()関数の専用C++テストも実行し、中間値とGaussian集約への直接接続を確認する。
 - 型固定・入力チェック省略のC++契約では、本文のPython固有の異常系テストを適用しない。
