@@ -16,15 +16,14 @@ int main() {
                 1, 0, 1,
                 0, 1, 0;
 
-    // 準備した入力と平滑化重みを渡し、3つの戻り値を受け取る。
-    const double smoothnessWeight = 0.04;
-    auto [totalCost, dataTerm, smoothnessTerm] =
-        calcTotalCost(dataCost, labelMap, smoothnessWeight);
+    // 準備したデータコストと平滑化重みを渡し、2つの戻り値を受け取る。
+    const double smoothnessWeight = 0.5;
+    auto [resultLabelMap, currentCost] =
+        determineLabelsByAlphaExpansion(dataCost, smoothnessWeight);
 
-    // 総コスト、データ項、重み付け前の平滑化項を表示する。
-    std::cout << "totalCost: " << totalCost << '\n';
-    std::cout << "dataTerm: " << dataTerm << '\n';
-    std::cout << "smoothnessTerm（重み付け前）: " << smoothnessTerm << '\n';
+    // 決定したラベルマップと最終総コストを表示する。
+    std::cout << "labelMap:\n" << resultLabelMap << '\n';
+    std::cout << "currentCost: " << currentCost << '\n';
 
     return 0;
 }
