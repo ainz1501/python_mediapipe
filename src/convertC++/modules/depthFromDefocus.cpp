@@ -162,3 +162,64 @@ calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage) {
     return {std::move(pixelGradientStrength), std::move(S),
             std::move(channelGradientStrength), std::move(gradientX), std::move(gradientY)};
 }
+
+// C++版は入力チェックを省略し、初期化処理フロー1〜6の条件は呼び出し側が保証する。
+// 処理フロー 7: 対応するインスタンスプロパティに入力値を保存する。
+FocalStack::FocalStack(const Eigen::Tensor<double, 4>& img,
+                       double focalLength,
+                       const Eigen::VectorXd& focusDistance,
+                       double apertureDiameter,
+                       double pixelSize)
+    : img(img),
+      focalLength(focalLength),
+      focusDistance(focusDistance),
+      apertureDiameter(apertureDiameter),
+      pixelSize(pixelSize) {
+    // 処理フロー 8: imgのshapeから高さと幅を保存する。
+    imageHeight = this->img.dimension(2);
+    imageWidth = this->img.dimension(3);
+
+    // 処理フロー 9: allImgへmakeAllImage()メソッドの戻り値を保存する。
+    allImg = makeAllImage();
+}
+
+Eigen::MatrixXd FocalStack::makeAllImage() const {
+    // 処理フロー 1: shape (C, 0)の空配列Jを作成する。
+    Eigen::MatrixXd J(img.dimension(1), 0);
+
+    // 処理フロー 2: 焦点スタックのK枚を格納順に処理する。
+    for (Eigen::Index imageIndex = 0; imageIndex < img.dimension(0); ++imageIndex) {
+        // 処理フロー 3: getFlattenedImage()メソッドを呼び出し、指定画像をshape (C, HW)へ変形する。
+        const Eigen::MatrixXd flattenedImage = getFlattenedImage(imageIndex);
+
+        // 処理フロー 4: flattenedImageをJの画素方向へ追加する。
+        const Eigen::Index previousWidth = J.cols();
+        J.conservativeResize(Eigen::NoChange, previousWidth + flattenedImage.cols());
+        J.rightCols(flattenedImage.cols()) = flattenedImage;
+    }
+
+    // 処理フロー 5: shape (C, KHW)の連結済み行列Jを返す。
+    return J;
+}
+
+Eigen::MatrixXd FocalStack::getFlattenedImage(Eigen::Index imageIndex) const {
+    // C++版では入力チェックに使用する処理フロー1〜2を省略する。
+    // imageIndexの有効範囲[0, K)は呼び出し側が保証する。
+
+    // 処理フロー 3: 指定されたshape (C, H, W)の画像を取得する。
+    const Eigen::Tensor<double, 3> image = img.chip(imageIndex, 0);
+
+    // 処理フロー 4: 高さHと幅Wの軸を行優先で1つの画素軸へ変形する。
+    // Tensorのメモリ配置に依存せず、p=y*W+xの位置へ格納する。
+    Eigen::MatrixXd flattenedImage(image.dimension(0), image.dimension(1) * image.dimension(2));
+    for (Eigen::Index c = 0; c < image.dimension(0); ++c) {
+        for (Eigen::Index y = 0; y < image.dimension(1); ++y) {
+            for (Eigen::Index x = 0; x < image.dimension(2); ++x) {
+                flattenedImage(c, y * image.dimension(2) + x) = image(c, y, x);
+            }
+        }
+    }
+
+    // 処理フロー 5: shape (C, HW)のflattenedImageを返す。
+    return flattenedImage;
+}

@@ -5,6 +5,33 @@
 #include <tuple>
 #include <utility>
 
+// 焦点スタック画像と撮影時の光学パラメータを保持する。
+// 入力条件は呼び出し側で保証する。画像は(K, C, H, W)、値域は[0, 255]。
+class FocalStack {
+public:
+    Eigen::Tensor<double, 4> img;
+    Eigen::MatrixXd allImg;
+    double focalLength;
+    Eigen::VectorXd focusDistance;
+    double apertureDiameter;
+    double pixelSize;
+    Eigen::Index imageHeight;
+    Eigen::Index imageWidth;
+
+    FocalStack(const Eigen::Tensor<double, 4>& img,
+               double focalLength,
+               const Eigen::VectorXd& focusDistance,
+               double apertureDiameter,
+               double pixelSize);
+
+    // 全画像を格納順に連結した(C, K*H*W)の行列を返す。
+    Eigen::MatrixXd makeAllImage() const;
+
+    // 指定画像を(C, H*W)へ変形する。画素列はp=y*W+xの順。
+    // imageIndexが0以上K未満であることは呼び出し側で保証する。
+    Eigen::MatrixXd getFlattenedImage(Eigen::Index imageIndex) const;
+};
+
 // muは0より大きい有限の標準偏差。入力条件は呼び出し側で保証する。
 // 半径ceil(2 * mu)、各辺2 * 半径 + 1の正規化済み2次元重みを返す。
 Eigen::MatrixXd makeGaussianWeight(double mu);

@@ -32,6 +32,50 @@
 
 # `FocalStack` クラス
 
+## C++版（2026-11-23）
+
+Python版の仕様は以下の本文に維持し、C++版では次の型を使用する。
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`
+- 実装: `src/convertC++/modules/depthFromDefocus.cpp`
+- 依存: Eigen（Tensor・Matrix・Vector）。
+- `img`: `Eigen::Tensor<double, 4>`、shape `(K, C, H, W)`、既定のColMajor配置。
+- `allImg`: `Eigen::MatrixXd`、shape `(C, K*H*W)`。
+- `focusDistance`: `Eigen::VectorXd`、K要素。
+- `focalLength`、`apertureDiameter`、`pixelSize`: `double`。単位は本文と同じ。
+- `imageHeight`、`imageWidth`: `Eigen::Index`。imgの第2・第3軸から取得する。
+- 上記のプロパティはPython版と同様に外部から参照可能とする。
+
+```cpp
+FocalStack(const Eigen::Tensor<double, 4>& img,
+           double focalLength,
+           const Eigen::VectorXd& focusDistance,
+           double apertureDiameter,
+           double pixelSize);
+Eigen::MatrixXd makeAllImage() const;
+Eigen::MatrixXd getFlattenedImage(Eigen::Index imageIndex) const;
+```
+
+### C++版の処理フロー・前提条件
+
+- 入力の値域、各次元1以上、光学パラメータの正値、画像数と合焦距離数の一致など本文の前提条件を呼び出し側が保証する。ユーザーが指定したC++の方針に合わせ、入力チェック・例外送出を省略する。
+- 初期化の処理フロー1〜6（検証）は省略し、7〜9を実装する。入力値をメンバーへコピーし、画像の高さ・幅を保存してからmakeAllImage()メソッドを呼び、allImgへ保存する。
+- makeAllImage()メソッドは本文の処理フロー1〜5を実装する。空行列Jから開始し、getFlattenedImage()メソッドの戻り値を画像順に右へ連結する。
+- getFlattenedImage()メソッドは検証用の処理フロー1〜2を省略し、3〜5を実装する。指定画像を取り出し、`p = y * W + x`の位置へ要素を格納することで、ColMajorのTensorでも行優先の画素列にする。
+- imageIndexは0以上K未満とする。両メソッドはimgと他のメンバーを変更せず、独立した行列を返す。
+- 構築後に呼び出し側がimgを変更した場合のallImg・高さ・幅の自動更新は行わない。
+- 本文の目視チェックは、C++で省略する入力検証を除いて適用する。getFlattenedImage()メソッドは4項目、クラス全体は検証後の保存を通常の保存に読み替えた9項目を確認する。
+
+### C++版のテスト
+
+- `src/other/test/FocalStackTest.cpp`のmain()関数を入口に、実クラスと実メソッドをそのまま使用する。既存のtest.cppは変更しない。
+- 個別テスト1: `(K,C,H,W)=(2,2,2,2)`の既知入力から先頭・末尾の画像を取り出し、各`(2,4)`の行優先の既知行列と比較する。呼び出し前後のimg保持を確認する。
+- 個別テスト2: `(2,3,2,2)`の既知入力をmakeAllImage()メソッドへ渡し、仕様固有の`(3,8)`既知行列と比較する。画像順、チャネル順、返却行列の独立性を確認する。
+- 統合テスト1: `(2,1,2,3)`の長方形画像と光学パラメータから構築し、全入力の保存、imageHeight=2、imageWidth=3、allImgの既知出力を確認する。入力の変更が保存済みのコピーへ影響しないことも確認する。
+- 既知整数値・型・shapeは完全一致、光学パラメータの浮動小数点比較は相対誤差0・絶対誤差1e-4以下とする。
+- 不正入力はC++版の保証対象外とし、Python版の例外テストは適用しない。
+- calcDataCost()関数は今回の実装範囲外であり、接続は未検証として次の作業へ残す。
+
 ## 概要
 
 焦点スタックの各画像と撮影時の光学パラメータを保持する。
