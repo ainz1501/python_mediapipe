@@ -369,3 +369,36 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     // 処理フロー 11: 全候補の処理後にlabelMapとcurrentCostを返す。
     return {labelMap, currentCost};
 }
+
+Eigen::Tensor<double, 3> initAIFImage(const FocalStack& focalStack) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: focalStack.imgから焦点スタック画像を取得する。
+    const auto& images = focalStack.img;
+    // 処理フロー 2: 画像のshapeからK、C、H、Wを取得する。
+    [[maybe_unused]] const Eigen::Index imageCount = images.dimension(0);
+    const Eigen::Index channelCount = images.dimension(1);
+    const Eigen::Index imageHeight = images.dimension(2);
+    const Eigen::Index imageWidth = images.dimension(3);
+    // 処理フロー 3: calcDataCost()へfocalStackを渡し、dataCostを取得する。
+    const auto dataCostResult = calcDataCost(focalStack);
+    const auto& dataCost = dataCostResult.first;
+    // 処理フロー 4: determineLabelsByAlphaExpansion()からlabelMapを取得する。
+    constexpr double smoothnessWeight = 0.04;
+    const auto labelResult = determineLabelsByAlphaExpansion(dataCost, smoothnessWeight);
+    const auto& labelMap = labelResult.first;
+    // 処理フロー 5: shape (C, H, W)のinitialAIFImageを作成する。
+    Eigen::Tensor<double, 3> initialAIFImage(channelCount, imageHeight, imageWidth);
+    // 処理フロー 6: 各画素座標(y, x)の画像インデックスを取得する。
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            const Eigen::Index imageIndex = labelMap(y, x);
+            // 処理フロー 7: 選択画像の同一座標から全チャネルを格納する。
+            for (Eigen::Index c = 0; c < channelCount; ++c) {
+                initialAIFImage(c, y, x) = images(imageIndex, c, y, x);
+            }
+        }
+    }
+    // 処理フロー 8: initialAIFImageを返す。
+    return initialAIFImage;
+}

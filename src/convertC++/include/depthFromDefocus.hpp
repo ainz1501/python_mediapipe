@@ -68,3 +68,7 @@ std::tuple<double, double, double> calcTotalCost(
 std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     const Eigen::Tensor<double, 3>& dataCost,
     double smoothnessWeight);
+
+// 焦点スタック(K, C, H, W)から、ラベルに対応する初期AIF画像(C, H, W)を返す。
+// 平滑化重みは0.04。入力条件はFocalStackと同じで、呼び出し側が保証する。
+Eigen::Tensor<double, 3> initAIFImage(const FocalStack& focalStack);

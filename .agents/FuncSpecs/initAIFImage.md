@@ -5,6 +5,27 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-24）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `Eigen::Tensor<double, 3> initAIFImage(const FocalStack& focalStack);`
+- 入力画像は`(K,C,H,W)`、出力は`(C,H,W)`のTensor。画素値は元画像の0〜255を保持する。全入力プロパティは変更しない。
+- 継続中のC++変換方針に従い入力チェックは省略し、本文の前提条件を呼び出し側が保証する。Python固有の例外テストは適用しない。
+- 本文の処理フロー1〜8・目視チェック9項目を適用する。フロー3ではcalcDataCostのpairの第1要素dataCost、フロー4ではdetermineLabelsByAlphaExpansionのpairの第1要素labelMapを受け取る。テスト用sharpness・currentCostは本関数では使用しない。
+- 平滑化重みは関数内で0.04を使用する。Gaussianのmu=13はcalcDataCostの呼び出し先の既定値を使用する。
+
+### C++版のテスト
+
+- `src/other/test/initAIFImageTest.cpp`で実関数と実補助関数を使用し、一括実行する。test.cppは変更しない。
+- 個別1: 1枚・2チャネル・2×3画像をそのまま返す。座標・チャネル対応を確認する。
+- 個別2: 2枚・1画素（10と200）のコスト同値で、初期ラベル0の画素10を返す。
+- 統合1: ゼロ画像と255画像の`(2,1,1,2)`スタックから、実勾配・Gaussian集約・総コスト評価を通して255画像を返す。
+- 統合2: calcDataCostTest.cppの`(2,2,2,3)`既知入力では、記録済みの固定期待コストが全画素で1枚目の方が小さいため、1枚目を返す。本文の「2枚目」はこの入力のC++版には適用しない。
+- 統合3: `(2,1,1,128)`の合成画像。画像0は左64画素に`0,0,255,255`の繰り返し、右半分は0。画像1は画像0の左右反転。左半分を画像0、右半分を画像1から合成した既知AIF画像と比較する。独立Decimal計算（60桁）のコストは初期2.1409022600987074、採用後0.8172926478260714。実Gaussian半径26・平滑化重み0.04で、領域の改善が境界コストを上回るサイズを使用する。小規模な単純計算の個別テストとは区別する。
+- 各ケースでTensorの型・shape・有限性・値域、固定期待画像との一致（rtol=0、atol=1e-4）、FocalStackの全プロパティ保持を確認する。
+- calcDataCost・determineLabelsByAlphaExpansion・calcTotalCostの専用C++テストも実行する。
+- 未検証: 実写の鮮明領域選択精度。合成入力の領域別選択・接続確認は実写の精度保証の代用とせず、実写の既知AIF画像を持つ評価データによる検証を残す。
+
 ## 使用外部ライブラリ・モジュール
 
 - NumPy: 焦点スタック、鮮鋭度、ラベルおよび初期AIF画像の配列表現に使用する。

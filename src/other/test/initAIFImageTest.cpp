@@ -1,0 +1,145 @@
+#include "depthFromDefocus.hpp"
+
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <type_traits>
+
+namespace {
+// 実関数へ入力を直接渡し、固定期待画像と比較する表示・比較用の共通処理。
+bool runCase(const char* category, int number, const char* name,
+             const FocalStack& stack, const Eigen::Tensor<double, 3>& expected) {
+    std::cout << '\n' << '[' << category << ' ' << number << "] " << name
+              << "\n対象関数: initAIFImage\n概要: 実補助関数によるラベル決定と全チャネルの画素取得を確認\n"
+              << "入力 img(K,C,H,W): (" << stack.img.dimension(0) << ',' << stack.img.dimension(1)
+              << ',' << stack.img.dimension(2) << ',' << stack.img.dimension(3) << ")\n";
+    for (Eigen::Index k = 0; k < stack.img.dimension(0); ++k) {
+        Eigen::Tensor<double, 3> image = stack.img.chip(k, 0);
+        for (Eigen::Index c = 0; c < image.dimension(0); ++c) {
+            Eigen::Tensor<double, 2> matrix = image.chip(c, 0);
+            std::cout << "K=" << k << ",C=" << c << '\n' << matrix << '\n';
+        }
+    }
+    std::cout << "入力 focalLength: " << stack.focalLength
+              << "\n入力 focusDistance:\n" << stack.focusDistance
+              << "\n入力 apertureDiameter: " << stack.apertureDiameter
+              << "\n入力 pixelSize: " << stack.pixelSize
+              << "\n入力 imageHeight: " << stack.imageHeight << ", imageWidth: " << stack.imageWidth
+              << "\n入力 allImg:\n" << stack.allImg
+              << "\n実行したコード: auto actual = initAIFImage(stack);\n"
+              << "期待条件: Tensor<double,3>、shape(C,H,W)、有限値・値域[0,255]、"
+                 "固定期待値と絶対誤差1e-4以内（相対誤差0）、全入力プロパティ保持\n";
+
+    // 対象を直接実行する。入力・補助関数・戻り値を差し替えない。
+    const FocalStack original = stack;
+    auto actual = initAIFImage(stack);
+    static_assert(std::is_same_v<decltype(actual), Eigen::Tensor<double, 3>>);
+
+    // shapeと固定期待値を比較する。出力はチャネルごとに行列で表示する。
+    bool passed = actual.dimensions() == expected.dimensions() &&
+                  actual.dimension(0) == stack.img.dimension(1) &&
+                  actual.dimension(1) == stack.img.dimension(2) &&
+                  actual.dimension(2) == stack.img.dimension(3);
+    std::cout << "期待shape: (" << expected.dimension(0) << ',' << expected.dimension(1)
+              << ',' << expected.dimension(2) << ")\n実際のshape: (" << actual.dimension(0)
+              << ',' << actual.dimension(1) << ',' << actual.dimension(2) << ")\n";
+    for (Eigen::Index c = 0; c < expected.dimension(0); ++c) {
+        Eigen::Tensor<double, 2> matrix = expected.chip(c, 0);
+        std::cout << "期待出力 C=" << c << '\n' << matrix << '\n';
+    }
+    for (Eigen::Index c = 0; c < actual.dimension(0); ++c) {
+        Eigen::Tensor<double, 2> matrix = actual.chip(c, 0);
+        std::cout << "実際の出力 C=" << c << '\n' << matrix << '\n';
+    }
+    if (passed) {
+        for (Eigen::Index i = 0; i < actual.size(); ++i) {
+            const double value = actual.data()[i];
+            if (!std::isfinite(value) || value < 0 || value > 255 ||
+                std::abs(value - expected.data()[i]) > 1e-4) passed = false;
+        }
+    }
+
+    // 不変条件: 画像、光学パラメータおよび派生プロパティを全て保持する。
+    bool unchanged = stack.img.dimensions() == original.img.dimensions() &&
+        stack.allImg.rows() == original.allImg.rows() && stack.allImg.cols() == original.allImg.cols() &&
+        stack.focusDistance.size() == original.focusDistance.size() &&
+        (stack.allImg.array() == original.allImg.array()).all() &&
+        (stack.focusDistance.array() == original.focusDistance.array()).all() &&
+        stack.focalLength == original.focalLength && stack.apertureDiameter == original.apertureDiameter &&
+        stack.pixelSize == original.pixelSize && stack.imageHeight == original.imageHeight &&
+        stack.imageWidth == original.imageWidth;
+    if (stack.img.dimensions() == original.img.dimensions()) {
+        for (Eigen::Index i = 0; i < stack.img.size(); ++i) {
+            if (stack.img.data()[i] != original.img.data()[i]) unchanged = false;
+        }
+    }
+    passed = passed && unchanged;
+    std::cout << "入力保持: " << (unchanged ? "合格" : "不合格")
+              << "\n期待出力との比較: " << (passed ? "一致" : "不一致")
+              << "\n[" << category << ' ' << number << "] " << (passed ? "合格" : "不合格") << '\n';
+    return passed;
+}
+}  // namespace
+
+int main() {
+    std::cout << std::setprecision(17);
+    int individual = 0, integration = 0;
+    auto finish = [&]() {
+        std::cout << "\n個別テスト: " << individual << "/2件合格\n統合テスト: " << integration
+                  << "/3件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
+                  << individual + integration << "/5件合格\n";
+        if (individual + integration < 5) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
+        return individual == 2 && integration == 3 ? 0 : 1;
+    };
+    // [個別テスト 1] initAIFImage: 1枚・2チャネルの長方形画像の座標を保持する。
+    Eigen::Tensor<double, 4> single(1, 2, 2, 3);
+    single.setValues({{{{0,1,2},{3,4,5}},{{10,20,30},{40,50,255}}}});
+    Eigen::VectorXd oneFocus(1); oneFocus << 1;
+    FocalStack singleStack(single, 0.05, oneFocus, 0.01, 0.000005);
+    Eigen::Tensor<double, 3> singleExpected(2, 2, 3);
+    singleExpected.setValues({{{0,1,2},{3,4,5}},{{10,20,30},{40,50,255}}});
+    if (!runCase("個別テスト", 1, "1枚の画像の座標・チャネル保持", singleStack, singleExpected)) return finish();
+    ++individual;
+
+    // [個別テスト 2] initAIFImage: 1画素のSobelは両画像とも0となり、初期ラベル0を維持する。
+    Eigen::Tensor<double, 4> tied(2, 1, 1, 1); tied.setValues({{{{10}}},{{{200}}}});
+    Eigen::VectorXd twoFocus(2); twoFocus << 1,2;
+    FocalStack tiedStack(tied, 0.05, twoFocus, 0.01, 0.000005);
+    Eigen::Tensor<double, 3> tiedExpected(1, 1, 1); tiedExpected.setConstant(10);
+    if (!runCase("個別テスト", 2, "コスト同値では先頭画像を維持", tiedStack, tiedExpected)) return finish();
+    ++individual;
+
+    // [統合テスト 1] initAIFImage: 実勾配・Gaussian集約・総コスト評価を通じて画像1を採用する。
+    Eigen::Tensor<double, 4> bright(2, 1, 1, 2); bright.setValues({{{{0,0}}},{{{255,255}}}});
+    FocalStack brightStack(bright, 0.05, twoFocus, 0.01, 0.000005);
+    Eigen::Tensor<double, 3> brightExpected(1, 1, 2); brightExpected.setConstant(255);
+    if (!runCase("統合テスト", 1, "ゼロ画像と255画像のラベル選択", brightStack, brightExpected)) return finish();
+    ++integration;
+
+    // [統合テスト 2] initAIFImage: 既知コストの小さい画像0から全チャネルを取得する。
+    Eigen::Tensor<double, 4> images(2, 2, 2, 3);
+    images.setValues({{{{0,51,255},{102,153,204}},{{255,204,153},{102,51,0}}},
+                      {{{10,20,30},{40,50,60}},{{70,80,90},{100,110,120}}}});
+    FocalStack stack(images, 0.05, twoFocus, 0.01, 0.000005);
+    Eigen::Tensor<double, 3> expected(2, 2, 3);
+    expected.setValues({{{0,51,255},{102,153,204}},{{255,204,153},{102,51,0}}});
+    if (!runCase("統合テスト", 2, "複数画像・複数チャネル・長方形", stack, expected)) return finish();
+    ++integration;
+
+    // [統合テスト 3] initAIFImage: 左右の鮮明な縞模様を別画像から合成する。
+    // 独立Decimal計算（60桁）で左64画素はラベル0、右64画素はラベル1。
+    // 初期コスト2.1409022600987074、採用後0.8172926478260714。
+    // Gaussian半径26・重み0.04でも領域の改善が境界コストを上回る大きさを用いる。
+    Eigen::Tensor<double, 4> regions(2, 1, 1, 128); regions.setZero();
+    Eigen::Tensor<double, 3> regionExpected(1, 1, 128); regionExpected.setZero();
+    for (Eigen::Index x = 0; x < 64; ++x) {
+        const double value = x % 4 >= 2 ? 255.0 : 0.0;
+        regions(0, 0, 0, x) = value;
+        regions(1, 0, 0, 127 - x) = value;
+        regionExpected(0, 0, x) = value;
+        regionExpected(0, 0, 127 - x) = value;
+    }
+    FocalStack regionStack(regions, 0.05, twoFocus, 0.01, 0.000005);
+    if (runCase("統合テスト", 3, "左右の縞模様を別画像から合成", regionStack, regionExpected)) ++integration;
+    return finish();
+}
