@@ -1,6 +1,10 @@
 #include "depthFromDefocus.hpp"
 
 #include <cmath>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <vector>
 
 Eigen::MatrixXd makeGaussianWeight(double mu) {
     // ユーザー指定により入力チェックは行わない。
@@ -265,4 +269,50 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalSta
 
     // 処理フロー 9: 全画像の処理後、dataCost、最後の画像のsharpnessの順で返す。
     return {std::move(dataCost), std::move(sharpness)};
+}
+
+double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
+                     const Eigen::MatrixXi& labelMap,
+                     double smoothnessWeight) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: dataCostのshapeから画像サイズを取得する。
+    const auto shape = dataCost.dimensions();  // (K, H, W)
+    const Eigen::Index imageHeight = shape[1];
+    const Eigen::Index imageWidth = shape[2];
+
+    // 処理フロー 2: 画像内の右隣と下隣だけから隣接画素組リストを作成する。
+    // 各組は{始点y, 始点x, 終点y, 終点x}の順で保持する。
+    std::vector<std::array<Eigen::Index, 4>> neighbors;
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            if (x + 1 < imageWidth) neighbors.push_back({y, x, y, x + 1});
+            if (y + 1 < imageHeight) neighbors.push_back({y, x, y + 1, x});
+        }
+    }
+
+    // 処理フロー 3: データ項dataTermと平滑化項smoothnessTermを0で初期化する。
+    double dataTerm = 0.0;
+    double smoothnessTerm = 0.0;
+
+    // 処理フロー 4: 各画素座標(y, x)をfor文で取り出す。
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            // 処理フロー 5: 指定ラベルのデータコストをdataTermへ加算する。
+            dataTerm += dataCost(labelMap(y, x), y, x);
+        }
+    }
+
+    // 処理フロー 6: 隣接画素組リストを走査し、ラベル差の絶対値を加算する。
+    for (const auto& neighbor : neighbors) {
+        const std::int64_t firstLabel = labelMap(neighbor[0], neighbor[1]);
+        const std::int64_t secondLabel = labelMap(neighbor[2], neighbor[3]);
+        smoothnessTerm += static_cast<double>(std::abs(firstLabel - secondLabel));
+    }
+
+    // 処理フロー 7: データ項と重み付き平滑化項を合計する。
+    const double totalCost = dataTerm + smoothnessWeight * smoothnessTerm;
+
+    // 処理フロー 8: 総コストをdouble型で返す。
+    return totalCost;
 }
