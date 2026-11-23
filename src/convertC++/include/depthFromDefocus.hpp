@@ -53,9 +53,11 @@ calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage);
 // 入力条件はFocalStackと同じで、呼び出し側が保証する。
 std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalStack& focalStack);
 
-// 指定ラベルのデータ項と、右・下のラベル差の重み付き総和を返す。
+// totalCost、dataTerm、smoothnessTermの順で返す。
+// smoothnessTermは右・下のラベル差の総和で、重みを掛ける前の値。
 // labelMapは(H, W)で各要素は[0, K)、smoothnessWeightは0以上の有限値。
 // dataCost(K, H, W)は有限値。入力チェックは呼び出し側で行う。
-double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
-                     const Eigen::MatrixXi& labelMap,
-                     double smoothnessWeight);
+std::tuple<double, double, double> calcTotalCost(
+    const Eigen::Tensor<double, 3>& dataCost,
+    const Eigen::MatrixXi& labelMap,
+    double smoothnessWeight);

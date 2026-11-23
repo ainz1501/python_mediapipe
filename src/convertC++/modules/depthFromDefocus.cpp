@@ -271,9 +271,10 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalSta
     return {std::move(dataCost), std::move(sharpness)};
 }
 
-double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
-                     const Eigen::MatrixXi& labelMap,
-                     double smoothnessWeight) {
+std::tuple<double, double, double> calcTotalCost(
+    const Eigen::Tensor<double, 3>& dataCost,
+    const Eigen::MatrixXi& labelMap,
+    double smoothnessWeight) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: dataCostのshapeから画像サイズを取得する。
@@ -313,6 +314,6 @@ double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
     // 処理フロー 7: データ項と重み付き平滑化項を合計する。
     const double totalCost = dataTerm + smoothnessWeight * smoothnessTerm;
 
-    // 処理フロー 8: 総コストをdouble型で返す。
-    return totalCost;
+    // 処理フロー 8: totalCost、dataTerm、重みを掛ける前のsmoothnessTermの順で返す。
+    return {totalCost, dataTerm, smoothnessTerm};
 }

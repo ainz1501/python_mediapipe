@@ -11,7 +11,8 @@ constexpr double tolerance = 1e-4;
 
 // 表示と比較の共通処理。実関数へ直接入力し、実装を差し替えない。
 bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataCost,
-             const Eigen::MatrixXi& labelMap, double weight, double expected) {
+             const Eigen::MatrixXi& labelMap, double weight, double expected,
+             double expectedDataTerm, double expectedSmoothnessTerm) {
     std::cout << "\n[個別テスト " << number << "] " << name
               << "\n対象関数: calcTotalCost\n"
               << "概要: 指定ラベルのデータ項と右・下の平滑化項の総和を確認\n"
@@ -23,16 +24,22 @@ bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataC
     }
     std::cout << "入力 labelMap:\n" << labelMap
               << "\n入力 smoothnessWeight: " << weight
-              << "\n実行したコード: calcTotalCost(dataCost, labelMap, weight);\n"
-              << "期待条件: double型、絶対誤差1e-4以下、入力保持\n"
-              << "期待出力: " << expected << '\n';
+              << "\n実行したコード: auto [totalCost, dataTerm, smoothnessTerm] = calcTotalCost(dataCost, labelMap, weight);\n"
+              << "期待条件: 3要素ともdouble型、絶対誤差1e-4以下、入力保持\n"
+              << "返却順: (totalCost, dataTerm, 重みを掛ける前のsmoothnessTerm)\n"
+              << "期待出力: (" << expected << ", " << expectedDataTerm
+              << ", " << expectedSmoothnessTerm << ")\n";
 
     // 入力準備済みの実配列を渡し、丸めずに既知のスカラー出力と比較する。
     const Eigen::Tensor<double, 3> originalCost = dataCost;
     const Eigen::MatrixXi originalLabels = labelMap;
-    const auto actual = calcTotalCost(dataCost, labelMap, weight);
-    static_assert(std::is_same_v<decltype(actual), const double>);
+    auto [actual, dataTerm, smoothnessTerm] = calcTotalCost(dataCost, labelMap, weight);
+    static_assert(std::is_same_v<decltype(actual), double>);
+    static_assert(std::is_same_v<decltype(dataTerm), double>);
+    static_assert(std::is_same_v<decltype(smoothnessTerm), double>);
     const double error = std::abs(actual - expected);
+    const double dataTermError = std::abs(dataTerm - expectedDataTerm);
+    const double smoothnessTermError = std::abs(smoothnessTerm - expectedSmoothnessTerm);
 
     // 不変条件: コスト配列・ラベルマップのshapeと全要素を保持する。
     bool unchanged = dataCost.dimensions() == originalCost.dimensions() &&
@@ -43,8 +50,10 @@ bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataC
             if (dataCost.data()[i] != originalCost.data()[i]) unchanged = false;
         }
     }
-    const bool passed = std::isfinite(actual) && error <= tolerance && unchanged;
-    std::cout << "実際の出力: " << actual << "\n絶対誤差: " << error
+    const bool passed = std::isfinite(actual) && std::isfinite(dataTerm) && std::isfinite(smoothnessTerm) &&
+                        error <= tolerance && dataTermError <= tolerance && smoothnessTermError <= tolerance && unchanged;
+    std::cout << "実際の出力: (" << actual << ", " << dataTerm << ", " << smoothnessTerm << ")\n"
+              << "絶対誤差: (" << error << ", " << dataTermError << ", " << smoothnessTermError << ")\n"
               << "\n許容誤差: " << tolerance
               << "\n入力保持: " << (unchanged ? "合格" : "不合格")
               << "\n期待出力との比較: " << (passed ? "一致" : "不一致")
@@ -81,37 +90,40 @@ int main() {
     labels[4] = labels[1];
     const std::array<double, 5> weights = {0.04, 0.04, 0.04, 0.0, 0.5};
     const std::array<double, 5> expected = {10.0, 6.08, 10.16, 6.0, 7.0};
+    const std::array<double, 5> expectedDataTerms = {10.0, 6.0, 10.0, 6.0, 6.0};
+    const std::array<double, 5> expectedSmoothnessTerms = {0.0, 2.0, 4.0, 2.0, 2.0};
     const std::array<const char*, 5> names = {
         "初期ラベル0", "仮置きラベル", "右・下の4辺を1回ずつ評価", "重み0", "渡された重みを使用"
     };
     for (int i = 0; i < 5; ++i) {
-        if (!runCase(i + 1, names[i], dataCost, labels[i], weights[i], expected[i])) return finish();
+        if (!runCase(i + 1, names[i], dataCost, labels[i], weights[i], expected[i],
+                     expectedDataTerms[i], expectedSmoothnessTerms[i])) return finish();
         ++passedCount;
     }
 
     // [個別テスト 6] calcTotalCost: 1画素では隣接項を加算しない。
     Eigen::Tensor<double, 3> singleCost(2, 1, 1); singleCost.setValues({{{2}},{{1}}});
     Eigen::MatrixXi singleLabel(1, 1); singleLabel << 1;
-    if (!runCase(6, "1画素の境界処理", singleCost, singleLabel, 0.04, 1.0)) return finish();
+    if (!runCase(6, "1画素の境界処理", singleCost, singleLabel, 0.04, 1.0, 1.0, 0.0)) return finish();
     ++passedCount;
 
     // [個別テスト 7] calcTotalCost: 1行では右隣の1辺だけを加算する。
     Eigen::Tensor<double, 3> rowCost(2, 1, 2); rowCost.setValues({{{1,2}},{{4,3}}});
     Eigen::MatrixXi rowLabels(1, 2); rowLabels << 0,1;
-    if (!runCase(7, "1行の右隣だけ", rowCost, rowLabels, 0.5, 4.5)) return finish();
+    if (!runCase(7, "1行の右隣だけ", rowCost, rowLabels, 0.5, 4.5, 4.0, 1.0)) return finish();
     ++passedCount;
 
     // [個別テスト 8] calcTotalCost: 1列では下隣の1辺だけを加算する。
     Eigen::Tensor<double, 3> columnCost(2, 2, 1); columnCost.setValues({{{1},{2}},{{4},{3}}});
     Eigen::MatrixXi columnLabels(2, 1); columnLabels << 0,1;
-    if (!runCase(8, "1列の下隣だけ", columnCost, columnLabels, 0.5, 4.5)) return finish();
+    if (!runCase(8, "1列の下隣だけ", columnCost, columnLabels, 0.5, 4.5, 4.0, 1.0)) return finish();
     ++passedCount;
 
     // [個別テスト 9] calcTotalCost: 負のデータ項-11と絶対ラベル差2を使い、-10を返す。
     Eigen::Tensor<double, 3> negativeCost(3, 1, 2);
     negativeCost.setValues({{{-3,-4}},{{-5,-6}},{{-7,-8}}});
     Eigen::MatrixXi separatedLabels(1, 2); separatedLabels << 0,2;
-    if (!runCase(9, "負のデータコストとラベル差2", negativeCost, separatedLabels, 0.5, -10.0)) return finish();
+    if (!runCase(9, "負のデータコストとラベル差2", negativeCost, separatedLabels, 0.5, -10.0, -11.0, 2.0)) return finish();
     ++passedCount;
     return finish();
 }

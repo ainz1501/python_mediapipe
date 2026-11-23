@@ -5,27 +5,30 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
-## C++版（2026-11-23）
+## C++版（2026-11-24更新）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`
 - 実装: `src/convertC++/modules/depthFromDefocus.cpp`
 - dataCost: `const Eigen::Tensor<double, 3>&`、shape `(K,H,W)`。各次元は1以上、要素は有限値。負のコストも許容する。
 - labelMap: `const Eigen::MatrixXi&`、shape `(H,W)`。整数の各要素は0以上K未満。
 - smoothnessWeight: `double`、0以上の有限値。既定値は設定せず、渡された値を使用する。
-- 戻り値: `double`。平均ではなく総和。入力は変更しない。
+- 戻り値: `std::tuple<double, double, double>`。totalCost、dataTerm、smoothnessTermの順で返す。各値は平均ではなく総和で、smoothnessTermは重みを掛ける前のラベル差の総和とする。入力は変更しない。
 - ユーザー指定のC++方針に従い入力チェックを省略する。前提条件は呼び出し側が保証し、不正入力の例外は保証しない。
 
 ```cpp
-double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
-                     const Eigen::MatrixXi& labelMap,
-                     double smoothnessWeight);
+std::tuple<double, double, double> calcTotalCost(
+    const Eigen::Tensor<double, 3>& dataCost,
+    const Eigen::MatrixXi& labelMap,
+    double smoothnessWeight);
+auto [totalCost, dataTerm, smoothnessTerm] =
+    calcTotalCost(dataCost, labelMap, smoothnessWeight);
 ```
 
 ### C++版の処理フロー・目視チェック
 
 本文の処理フロー1〜8と目視6項目を適用する。処理フロー1ではshape `(K,H,W)`から実処理で使うHとWを取り出す。Kとラベルの整合性は呼び出し側が保証する。隣接画素組は`std::vector<std::array<Eigen::Index,4>>`で保持する。
 
-処理フロー6のラベル差は符号付き64ビット整数へ変換してから計算し、絶対値をdoubleの平滑化項へ加算する。処理フロー8ではPythonのfloatに対応するdoubleを返す。それ以外の数式・隣接方向・呼び出し順は本文と同じ。
+処理フロー6のラベル差は符号付き64ビット整数へ変換してから計算し、絶対値をdoubleの平滑化項へ加算する。処理フロー8は「totalCost、dataTerm、重みを掛ける前のsmoothnessTermの順で返す」とし、3つのdoubleをtupleに格納する。目視チェックの最終項目でもこの返却順を確認する。それ以外の数式・隣接方向・呼び出し順は本文と同じ。Python版の公開インターフェースは変更しない。
 
 ### C++版のテスト
 
@@ -35,7 +38,8 @@ double calcTotalCost(const Eigen::Tensor<double, 3>& dataCost,
 - 個別テスト7: `(K,H,W)=(2,1,2)`、データ`[[[1,2]],[[4,3]]]`、ラベル`[[0,1]]`、重み0.5で4.5。右隣だけを1回加算する。
 - 個別テスト8: `(2,2,1)`、データ`[[[1],[2]],[[4],[3]]]`、ラベル`[[0],[1]]`、重み0.5で4.5。下隣だけを1回加算する。
 - 個別テスト9: `(3,1,2)`、データ`[[[-3,-4]],[[-5,-6]],[[-7,-8]]]`、ラベル`[[0,2]]`、重み0.5で-10.0。負のデータコストと絶対ラベル差2を検証する。
-- 戻り値の型doubleと入力保持を各ケースで確認する。数値比較は相対誤差0、絶対誤差1e-4以下とし、比較前に丸めない。
+- 各ケースで3つの返却値の型double、返却順、各値の既知出力、入力保持を確認する。数値比較は相対誤差0、絶対誤差1e-4以下とし、比較前に丸めない。
+- 個別テスト1〜5のdataTermの期待値は10・6・10・6・6、smoothnessTermは0・2・4・2・2。個別テスト6〜9のdataTermは1・4・4・-11、smoothnessTermは0・1・1・2。特に重み0でもsmoothnessTerm=2が返ることを確認し、重み付け前の値であることを検証する。
 - C++版のラベル型は符号付き整数に固定し、Python版固有の符号なし配列のケースや、入力チェック省略に対応する異常系は適用しない。
 - 未検証: C++版determineLabelsByAlphaExpansion()関数は未実装のため、本文の親関数からの統合テストは実装後に行う。
 
