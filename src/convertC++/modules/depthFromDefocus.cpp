@@ -318,7 +318,7 @@ std::tuple<double, double, double> calcTotalCost(
     return {totalCost, dataTerm, smoothnessTerm};
 }
 
-Eigen::MatrixXi determineLabelsByAlphaExpansion(
+std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     const Eigen::Tensor<double, 3>& dataCost,
     double smoothnessWeight) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
@@ -366,6 +366,6 @@ Eigen::MatrixXi determineLabelsByAlphaExpansion(
         ++n;
     }
 
-    // 処理フロー 11: 全候補の処理後にlabelMapを返す。
-    return labelMap;
+    // 処理フロー 11: 全候補の処理後にlabelMapとcurrentCostを返す。
+    return {labelMap, currentCost};
 }

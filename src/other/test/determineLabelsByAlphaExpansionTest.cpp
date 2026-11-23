@@ -14,7 +14,7 @@ bool runCase(const char* category, int number, const char* name,
              const Eigen::MatrixXi& expected, double expectedInitial, double expectedFinal) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: determineLabelsByAlphaExpansion、calcTotalCost\n"
-              << "概要: 固定期待ラベル、初期・最終コスト、型・shape・範囲・入力保持を確認\n"
+              << "概要: 固定期待ラベル、初期・最終コスト・返却currentCost、型・shape・範囲・入力保持を確認\n"
               << "入力 dataCost (K,H,W): (" << dataCost.dimension(0) << ','
               << dataCost.dimension(1) << ',' << dataCost.dimension(2) << ")\n";
     for (Eigen::Index k = 0; k < dataCost.dimension(0); ++k) {
@@ -22,17 +22,21 @@ bool runCase(const char* category, int number, const char* name,
         std::cout << "K=" << k << '\n' << matrix << '\n';
     }
     std::cout << "入力 smoothnessWeight: " << weight
-              << "\n実行したコード: auto labels = determineLabelsByAlphaExpansion(dataCost, weight); "
+              << "\n実行したコード: auto [labels, currentCost] = determineLabelsByAlphaExpansion(dataCost, weight); "
                  "std::get<0>(calcTotalCost(dataCost, labels, weight));\n"
               << "期待条件: MatrixXi、shape(H,W)、ラベルが[0,K)、整数行列は完全一致、"
                  "コストは絶対誤差1e-4以下、初期コスト以下、入力保持\n"
               << "期待出力 labelMap:\n" << expected
-              << "\n期待出力 初期コスト: " << expectedInitial << "、最終コスト: " << expectedFinal << '\n';
+              << "\n期待出力 初期コスト: " << expectedInitial << "、最終コスト: " << expectedFinal
+              << "、currentCost: " << expectedFinal << '\n';
 
     // 対象を直接実行する。出力を書き換えず、実際の総コスト関数で評価する。
     const Eigen::Tensor<double, 3> original = dataCost;
-    auto labels = determineLabelsByAlphaExpansion(dataCost, weight);
-    static_assert(std::is_same_v<decltype(labels), Eigen::MatrixXi>);
+    auto result = determineLabelsByAlphaExpansion(dataCost, weight);
+    static_assert(std::is_same_v<decltype(result), std::pair<Eigen::MatrixXi, double>>);
+    const auto& labels = result.first;
+    const double currentCost = result.second;
+    static_assert(std::is_same_v<std::decay_t<decltype(labels)>, Eigen::MatrixXi>);
     const Eigen::MatrixXi initialLabels = Eigen::MatrixXi::Zero(dataCost.dimension(1), dataCost.dimension(2));
     const double initialCost = std::get<0>(calcTotalCost(dataCost, initialLabels, weight));
 
@@ -49,8 +53,12 @@ bool runCase(const char* category, int number, const char* name,
         passed = (labels.array() == expected.array()).all() &&
                  std::isfinite(initialCost) && std::isfinite(finalCost) &&
                  initialError <= tolerance && finalError <= tolerance &&
-                 finalCost <= initialCost + tolerance;
+                 finalCost <= initialCost + tolerance &&
+                 std::isfinite(currentCost) &&
+                 std::abs(currentCost - expectedFinal) <= tolerance &&
+                 std::abs(currentCost - finalCost) <= tolerance;
         std::cout << "実際の初期コスト: " << initialCost << "、最終コスト: " << finalCost
+                  << "、currentCost: " << currentCost
                   << "\n絶対誤差（初期、最終）: (" << initialError << ", " << finalError
                   << ")\n許容誤差: " << tolerance << '\n';
     } else {

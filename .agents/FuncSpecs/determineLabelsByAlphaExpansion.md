@@ -11,17 +11,19 @@
 - 実装: `src/convertC++/modules/depthFromDefocus.cpp`
 - 入力dataCost: `const Eigen::Tensor<double, 3>&`、shape `(K,H,W)`、有限値、各次元は1以上。負の値も許容する。
 - 入力smoothnessWeight: `double`、0以上の有限値。既定値は設定せず、渡された値を使用する。
-- 戻り値labelMap: `Eigen::MatrixXi`、shape `(H,W)`、ラベルは0以上K未満。入力は変更しない。
+- 戻り値: `std::pair<Eigen::MatrixXi, double>`。第1要素labelMapはshape `(H,W)`、ラベルは0以上K未満。第2要素currentCostは最終採用ラベルの総コスト（テスト用）。入力は変更しない。
 - ユーザー指定のC++方針に合わせ入力チェックを省略し、前提条件は呼び出し側が保証する。不正入力の例外は保証しない。
 
 ```cpp
-Eigen::MatrixXi determineLabelsByAlphaExpansion(
+std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     const Eigen::Tensor<double, 3>& dataCost, double smoothnessWeight);
 ```
 
 ### C++版の処理フロー・目視確認
 
 本文の処理フロー1〜11と目視チェック9項目を適用する。処理フロー2では入力チェックの代わりに呼び出し側が入力の参照可能性を保証する。
+
+C++版の処理フロー11は、全候補の処理後にlabelMapとcurrentCostをこの順で返す。目視チェックの最終項目も、この2出力の返却順を確認する。Python版の戻り値は変更しない。
 
 処理フロー4・8ではC++版calcTotalCost()関数の3要素tupleから先頭のtotalCostだけを取得する。dataTerm・smoothnessTermはラベル採否に使用しない。画素単位の仮置きと全体コストでの採否は、ともに厳密な不等号を使用する。同値の画素・同値の全体コストでは変更を採用せず、拒否後も次のラベルへ進む。
 
@@ -39,6 +41,7 @@ Eigen::MatrixXi determineLabelsByAlphaExpansion(
 - 統合テスト1: calcTotalCost()関数の本文の2×2既知入力・重み0.04で`[[0,0],[1,1]]`を返し、初期総コスト10から6.08への減少を確認する。
 - 各ケースで返却型・shape・ラベル範囲、入力保持、固定期待ラベル、既知の初期・最終コストを確認する。整数値・型・shapeは完全一致、コストは相対誤差0・絶対誤差1e-4以下で比較する。比較前に丸めない。
 - 関連するcalcTotalCost()関数の専用C++テスト9件も実行する。
+- 各ケースでpairの戻り値型、currentCostの固定期待値および返却labelMapをcalcTotalCost()へ入力した総コストとの一致を確認する。許容誤差は相対誤差0・絶対誤差1e-4。K=1、採用、拒否の各場合も対象とする。
 - C++版は要素型double固定・入力チェック省略のため、Python版固有のfloat32入力・異常系ケースは適用しない。
 - 未検証: C++版initAIFImage()関数は未実装のため、FocalStackから合焦画像を作成する統合テストは同関数の実装後に行う。今回のラベル採否と総コストの統合確認は、実写の鮮明領域選択精度の保証とは区別する。
 
