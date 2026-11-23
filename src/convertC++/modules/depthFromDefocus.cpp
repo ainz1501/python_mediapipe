@@ -81,3 +81,84 @@ std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
     // 処理フロー 7: 全画素の処理後、sharpness、gaussianWeightの順で返す。
     return {std::move(sharpness), std::move(gaussianWeight)};
 }
+
+std::tuple<Eigen::MatrixXd, Eigen::MatrixXd, Eigen::Tensor<double, 3>,
+           Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>>
+calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: 水平勾配用の3×3 SobelカーネルK_xを作成する。
+    const double kernelX[3][3] = {
+        {-1.0, 0.0, 1.0}, {-2.0, 0.0, 2.0}, {-1.0, 0.0, 1.0}
+    };
+    // 処理フロー 2: 垂直勾配用の3×3 SobelカーネルK_yを作成する。
+    const double kernelY[3][3] = {
+        {-1.0, -2.0, -1.0}, {0.0, 0.0, 0.0}, {1.0, 2.0, 1.0}
+    };
+    const Eigen::Index channelCount = normalizedImage.dimension(0);
+    const Eigen::Index imageHeight = normalizedImage.dimension(1);
+    const Eigen::Index imageWidth = normalizedImage.dimension(2);
+    Eigen::Tensor<double, 3> gradientX(channelCount, imageHeight, imageWidth);
+    Eigen::Tensor<double, 3> gradientY(channelCount, imageHeight, imageWidth);
+    Eigen::Tensor<double, 3> channelGradientStrength(channelCount, imageHeight, imageWidth);
+
+    // 処理フロー 3: normalizedImageの先頭の軸から各チャネルをfor文で取り出す。
+    for (Eigen::Index c = 0; c < channelCount; ++c) {
+        // 処理フロー 4: 取り出したチャネルの各画素について、3×3カーネルの各相対座標をfor文で取り出す。
+        for (Eigen::Index y = 0; y < imageHeight; ++y) {
+            for (Eigen::Index x = 0; x < imageWidth; ++x) {
+                double horizontal = 0.0;
+                double vertical = 0.0;
+                for (Eigen::Index v = -1; v <= 1; ++v) {
+                    for (Eigen::Index u = -1; u <= 1; ++u) {
+                        const Eigen::Index referenceY = y + v;
+                        const Eigen::Index referenceX = x + u;
+                        // 処理フロー 5: 参照座標が画像範囲内か判定する。
+                        const bool inside =
+                            0 <= referenceY && referenceY < imageHeight &&
+                            0 <= referenceX && referenceX < imageWidth;
+                        // 処理フロー 6: 範囲内の場合は画素値へK_xとK_yの対応する係数を掛け、範囲外の場合は0へ各係数を掛ける。
+                        const double value = inside
+                            ? normalizedImage(c, referenceY, referenceX) : 0.0;
+                        horizontal += kernelX[v + 1][u + 1] * value;
+                        vertical += kernelY[v + 1][u + 1] * value;
+                    }
+                }
+                // 処理フロー 7: 各積の総和を水平勾配G_xと垂直勾配G_yへ格納する。
+                gradientX(c, y, x) = horizontal;
+                gradientY(c, y, x) = vertical;
+            }
+        }
+    }
+
+    // 処理フロー 8: G_xとG_yから各チャネルの勾配強度を計算する。
+    for (Eigen::Index c = 0; c < channelCount; ++c) {
+        for (Eigen::Index y = 0; y < imageHeight; ++y) {
+            for (Eigen::Index x = 0; x < imageWidth; ++x) {
+                const double gx = gradientX(c, y, x);
+                const double gy = gradientY(c, y, x);
+                channelGradientStrength(c, y, x) = std::sqrt(gx * gx + gy * gy);
+            }
+        }
+    }
+
+    // 処理フロー 9: 全チャネルの処理後、チャネル方向のL2ノルムを計算する。
+    Eigen::MatrixXd S(imageHeight, imageWidth);
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            double squaredSum = 0.0;
+            for (Eigen::Index c = 0; c < channelCount; ++c) {
+                const double strength = channelGradientStrength(c, y, x);
+                squaredSum += strength * strength;
+            }
+            S(y, x) = std::sqrt(squaredSum);
+        }
+    }
+
+    // 処理フロー 10: 統合した勾配強度Sからexp(-S)を計算し、shape (H, W)のpixelGradientStrengthへ格納する。
+    Eigen::MatrixXd pixelGradientStrength = (-S.array()).exp().matrix();
+
+    // 処理フロー 11: pixelGradientStrength、S、チャネルごとの勾配強度、水平勾配、垂直勾配をこの順に返す。
+    return {std::move(pixelGradientStrength), std::move(S),
+            std::move(channelGradientStrength), std::move(gradientX), std::move(gradientY)};
+}

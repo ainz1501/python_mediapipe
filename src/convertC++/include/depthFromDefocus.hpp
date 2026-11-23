@@ -1,6 +1,8 @@
 #pragma once
 
 #include <Eigen/Core>
+#include <unsupported/Eigen/CXX11/Tensor>
+#include <tuple>
 #include <utility>
 
 // muは0より大きい有限の標準偏差。入力条件は呼び出し側で保証する。
@@ -12,3 +14,10 @@ Eigen::MatrixXd makeGaussianWeight(double mu);
 // 画像外の寄与を0としたsharpness、生成したgaussianWeightの順で返す。
 std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
     const Eigen::MatrixXd& pixelGradientStrength, double mu = 13.0);
+
+// 入力は(C, H, W)の正規化画像。各次元は1以上、全要素は0以上1以下の有限値。
+// 入力条件は呼び出し側で保証する。
+// pixelGradientStrength、S、channelGradientStrength、gradientX、gradientYの順で返す。
+std::tuple<Eigen::MatrixXd, Eigen::MatrixXd, Eigen::Tensor<double, 3>,
+           Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>>
+calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage);

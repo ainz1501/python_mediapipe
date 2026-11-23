@@ -250,3 +250,50 @@ np.testing.assert_allclose(actualS, expectedS, rtol=0.0, atol=1e-4)
 - [ ] 全チャネルの勾配強度をL2ノルムで統合している。
 - [ ] 統合した勾配強度Sに対して本関数内で`exp(-S)`を計算して返している。
 - [ ] 指数変換値、S、チャネル別勾配強度、水平勾配、垂直勾配を仕様の順序で返している。
+
+## C++版（2026-11-23）
+
+Python版の公開インターフェースは変更しない。ユーザーが了承した以下の型でC++版を追加する。
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`
+- 実装: `src/convertC++/modules/depthFromDefocus.cpp`
+- 使用ライブラリ: EigenのMatrix・Tensor、標準ライブラリのtuple・sqrt。
+- Tensorのヘッダー: `<unsupported/Eigen/CXX11/Tensor>`。
+- 入力は`const Eigen::Tensor<double, 3>& normalizedImage`。軸は`(C, H, W)`、既定のColMajor配置であり、全要素は有限かつ0以上1以下、各次元は1以上とする。
+- ユーザー指定により引数チェックを省略し、入力条件は呼び出し側が保証する。不正入力の例外は保証しない。
+
+### 戻り値と呼び出し
+
+|返却順|名前|型|shape|
+|---|---|---|---|
+|1|pixelGradientStrength|Eigen::MatrixXd|(H, W)|
+|2|S|Eigen::MatrixXd|(H, W)|
+|3|channelGradientStrength|Eigen::Tensor<double, 3>|(C, H, W)|
+|4|gradientX|Eigen::Tensor<double, 3>|(C, H, W)|
+|5|gradientY|Eigen::Tensor<double, 3>|(C, H, W)|
+
+```cpp
+auto [pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY] =
+    calcPixelGradientStrength(normalizedImage);
+```
+
+上記の5要素を`std::tuple`で返す。入力と中間値の空間構造を保持し、平坦化しない。
+
+### 処理フローと目視確認
+
+本文の計算式、処理フロー1〜11と目視チェック12項目をC++版にも適用する。NumPyの配列を対応するEigenの型に置き換え、相関演算・チャネル別強度・L2統合を実装する。入力を再正規化せず、カーネルを反転・スケーリングせず、画像外の値は0とする。
+
+### C++版のテスト
+
+- テスト配置: `src/other/test/calcPixelGradientStrengthTest.cpp`。main()関数を入口に全ケースを1回で実行する。既存の`src/convertC++/test.cpp`は変更しない。
+- 実関数をリンクし、中間値の数値比較は相対誤差0・絶対誤差1e-4以下とする。期待値は本文の整数分子または以下の小さな既知勾配から求める。比較前に丸めない。
+- 個別テスト1: 本文の3チャネル3×3既知画像。勾配の符号・境界・係数・再正規化がないこと、Sの既知出力を確認する。
+- 個別テスト2: `(2, 2, 3)`のゼロ画像。勾配、チャネル別強度、Sは0。
+- 個別テスト3: `(1, 1, 1)`で値1の画像。勾配、チャネル別強度、Sは0。
+- 個別テスト4: `(1, 1, 2)`で`[[[0, 1]]]`。G_xは`[[[2, 0]]]`、G_yは0、Sは`[[2, 0]]`。
+- 個別テスト5: `(1, 2, 1)`で`[[[0], [1]]]`。G_xは0、G_yは`[[[2], [0]]]`、Sは`[[2], [0]]`。
+- 個別テスト6: `(2, 1, 2)`で`[[[0, 1]], [[1, 0]]]`。G_xは`[[[2, 0]], [[0, -2]]]`、G_yは0、Sは`[[2, 2]]`。
+- 各個別テストで5つの返却型・順序・shape・有限性、指数変換値が0より大きく1以下、Sとチャネル別強度の非負性、入力保持を確認する。指数変換値の既知数値比較は本文と同様に行わず、exp(-S)の適用は目視確認する。
+- 統合テスト1: 値1の1画素画像をcalcPixelGradientStrength()関数へ入力し、そのpixelGradientStrengthをcalcGaussianWeightedSharpness()関数へ直接渡す。既定mu=13.0でsharpness=`[[0.0010249605261629328]]`、重み53×53と中心値を確認する。補助関数は置き換えない。
+- C++版の入力はdoubleに固定されているため、Python版固有のfloat32入力のテストは適用しない。入力チェック省略の指定により異常系は対象外。
+- 未検証: C++版calcDataCost()関数は未実装のため、FocalStack入力から正規化を含む一連の統合テストは、その実装後に行う。これは今回の直接接続テストとは区別する。
