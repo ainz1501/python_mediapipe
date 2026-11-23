@@ -43,7 +43,7 @@ auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientSt
 
 ### C++版の表示用コード
 
-- ユーザー指定の`src/convertC++/test.cpp`で、mu=0.5と3×3入力`[[0, 0.125, 0.25], [0.375, 0.5, 0.625], [0.75, 0.875, 1]]`をcalcGaussianWeightedSharpness()関数へ直接渡す。
+- ユーザー指定の`src/convertC++/test.cpp`で、mu=0.5と中心だけ1の3×3入力`[[0, 0, 0], [0, 1, 0], [0, 0, 0]]`をcalcGaussianWeightedSharpness()関数へ直接渡す。要素は整数値だが、行列の型はEigen::MatrixXdを使用する。
 - sharpness、gaussianWeightの順で戻り値を受け取り、名前と行列を表示する。
 - ユーザー指定により期待値比較・合否判定・集計は行わない。表示は数値精度の自動検証とは扱わない。
 - 構文確認、ビルド、実行、2つの行列の表示を確認する。
