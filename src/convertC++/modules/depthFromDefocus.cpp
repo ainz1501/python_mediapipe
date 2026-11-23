@@ -35,3 +35,49 @@ Eigen::MatrixXd makeGaussianWeight(double mu) {
     // 処理フロー 7: shape (patchSize, patchSize)のgaussianWeightを返す。
     return gaussianWeight;
 }
+
+std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
+    const Eigen::MatrixXd& pixelGradientStrength, double mu) {
+    // 前回のC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: makeGaussianWeight(mu)へmuのみを渡し、shape (patchSize, patchSize)のgaussianWeightを取得する。
+    Eigen::MatrixXd gaussianWeight = makeGaussianWeight(mu);
+    const Eigen::Index patchRadius = (gaussianWeight.rows() - 1) / 2;
+    const Eigen::Index imageHeight = pixelGradientStrength.rows();
+    const Eigen::Index imageWidth = pixelGradientStrength.cols();
+    Eigen::MatrixXd sharpness(imageHeight, imageWidth);
+
+    // 処理フロー 2: pixelGradientStrengthの各画素をfor文で取り出す。
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            double total = 0.0;
+
+            // 処理フロー 3: 画素を中心とする局所パッチについて、Gaussian重みの各相対座標をfor文で取り出す。
+            for (Eigen::Index v = -patchRadius; v <= patchRadius; ++v) {
+                for (Eigen::Index u = -patchRadius; u <= patchRadius; ++u) {
+                    const Eigen::Index referenceY = y + v;
+                    const Eigen::Index referenceX = x + u;
+
+                    // 処理フロー 4: 参照座標がpixelGradientStrengthの範囲内か判定する。
+                    const bool inside =
+                        0 <= referenceY && referenceY < imageHeight &&
+                        0 <= referenceX && referenceX < imageWidth;
+
+                    // 処理フロー 5: 範囲内の場合は指数変換済み勾配値へ対応するGaussian重みを掛け、範囲外の場合は0へGaussian重みを掛ける。
+                    const double value = inside
+                        ? pixelGradientStrength(referenceY, referenceX)
+                        : 0.0;
+                    const double weight = gaussianWeight(
+                        v + patchRadius, u + patchRadius);
+                    total += value * weight;
+                }
+            }
+
+            // 処理フロー 6: 全ての積を合計し、同じ画素位置のsharpnessへ格納する。
+            sharpness(y, x) = total;
+        }
+    }
+
+    // 処理フロー 7: 全画素の処理後、sharpness、gaussianWeightの順で返す。
+    return {std::move(sharpness), std::move(gaussianWeight)};
+}

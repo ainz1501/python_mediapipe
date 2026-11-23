@@ -5,6 +5,59 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版の入出力と検証（2026-11-23）
+
+以下はC++版に適用する。本文のPython版の公開インターフェースは変更しない。
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`
+- 実装: `src/convertC++/modules/depthFromDefocus.cpp`
+- 外部ライブラリ: Eigen（`Eigen::MatrixXd`）、標準ライブラリの`std::pair`。
+
+```cpp
+std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
+    const Eigen::MatrixXd& pixelGradientStrength, double mu = 13.0);
+auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientStrength, 0.5);
+```
+
+|引数名|型|shape|説明|
+|---|---|---|---|
+|pixelGradientStrength|const Eigen::MatrixXd&|(H, W)|H・Wは1以上、全要素は0以上1以下の有限なdouble値。入力を変更しない|
+|mu|double|-|0より大きい有限値。省略時は13.0|
+
+|返却順|戻り値名|型|shape|説明|
+|---|---|---|---|---|
+|1|sharpness|Eigen::MatrixXd|(H, W)|画像外の寄与を0としたデータコスト|
+|2|gaussianWeight|Eigen::MatrixXd|(patchSize, patchSize)|makeGaussianWeight(mu)関数で生成した重み|
+
+ユーザー指定により入力チェック・例外送出は実装しない。前提条件は呼び出し側が保証する。
+
+### C++版の処理フロー
+
+1. `makeGaussianWeight(mu)`へmuのみを渡し、shape `(patchSize, patchSize)`のgaussianWeightを取得する。
+2. pixelGradientStrengthの各画素をfor文で取り出す。
+3. 画素を中心とする局所パッチについて、Gaussian重みの各相対座標をfor文で取り出す。
+4. 参照座標がpixelGradientStrengthの範囲内か判定する。
+5. 範囲内の場合は指数変換済み勾配値へ対応するGaussian重みを掛け、範囲外の場合は0へGaussian重みを掛ける。
+6. 全ての積を合計し、同じ画素位置のsharpnessへ格納する。
+7. 全画素の処理後、sharpness、gaussianWeightの順で返す。
+
+### C++版の最小テスト
+
+- ユーザー指定の`src/convertC++/test.cpp`を入口とし、main()関数から全ケースを実行する。
+- 個別テスト1: calcGaussianWeightedSharpness()関数へmu=0.5と3×3入力`[[0, 0.125, 0.25], [0.375, 0.5, 0.625], [0.75, 0.875, 1]]`を直接渡す。
+- 2つの出力を、独立したDecimalの70桁精度計算による固定期待値と比較する。全要素の絶対誤差は1e-4以下（相対誤差0）とし、比較前に丸めない。
+- 両出力の型・shape・有限性・非負性、Gaussian重みの総和1、入力保持を確認する。
+- 既定引数を省略した式のコンパイルを確認する。既定mu=13.0での数値結果、その他のmu・入力での精度、Python側のcalcDataCost()関数との統合は今回の最小テストでは未検証。
+- 不正入力は今回のC++版の保証対象外であり、異常系テストは実施しない。Python版のテスト要件は下記のままとする。
+
+### C++版の処理フロー目視チェックリスト
+
+- [ ] 受け取ったmuをmakeGaussianWeight()関数へ渡し、gaussianWeightとして受け取っている。
+- [ ] 全画素と各相対座標をfor文で取り出し、画像範囲内か判定している。
+- [ ] 画像外は0を重みへ掛け、画像内だけで再正規化していない。
+- [ ] ゼロパディングした中間配列を作らず、積の総和を各画素へ格納している。
+- [ ] sharpness、gaussianWeightの順で2つの行列を返している。
+
 ## 使用外部ライブラリ・モジュール
 
 - NumPy: 指数変換済み勾配値、Gaussian重みおよび鮮鋭度の配列表現に使用する。
