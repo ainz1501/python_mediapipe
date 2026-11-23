@@ -39,13 +39,21 @@ int main() {
         }
     }
 
-    // 各画像を(C, H*W)へ変形し、チャネルごとの行優先の並びを表示する。
-    for (Eigen::Index k = 0; k < focalStack.img.dimension(0); ++k) {
-        const Eigen::MatrixXd flattenedImage = focalStack.getFlattenedImage(k);
-        std::cout << "getFlattenedImage(" << k << ") (C, H*W) = ("
-                  << flattenedImage.rows() << ", " << flattenedImage.cols() << ")\n"
-                  << flattenedImage << "\n\n";
+    // 同じFocalStackをcalcDataCost()へ渡し、2つの戻り値を受け取る。
+    auto [dataCost, sharpness] = calcDataCost(focalStack);
+
+    // dataCostは画像ごとの(H, W)行列として全要素を表示する。
+    std::cout << "dataCost (K, H, W) = (" << dataCost.dimension(0)
+              << ", " << dataCost.dimension(1) << ", " << dataCost.dimension(2) << ")\n";
+    for (Eigen::Index k = 0; k < dataCost.dimension(0); ++k) {
+        Eigen::Tensor<double, 2> matrix = dataCost.chip(k, 0);
+        std::cout << "K=" << k << '\n' << matrix << "\n\n";
     }
+
+    // sharpnessは最後の画像の(H, W)行列として表示する。
+    std::cout << "sharpness（最後の画像 K=" << dataCost.dimension(0) - 1
+              << "）(H, W) = (" << sharpness.rows() << ", " << sharpness.cols() << ")\n"
+              << sharpness << '\n';
 
     return 0;
 }
