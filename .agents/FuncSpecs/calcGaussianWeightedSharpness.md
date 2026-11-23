@@ -15,7 +15,7 @@
 
 ```cpp
 std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
-    const Eigen::MatrixXd& pixelGradientStrength, double mu = 13.0);
+    const Eigen::MatrixXd& pixelGradientStrength, double mu = depthFromDefocusDefaults::mu);
 auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientStrength, 0.5);
 ```
 
@@ -30,6 +30,8 @@ auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientSt
 |2|gaussianWeight|Eigen::MatrixXd|(patchSize, patchSize)|makeGaussianWeight(mu)関数で生成した重み|
 
 ユーザー指定により入力チェック・例外送出は実装しない。前提条件は呼び出し側が保証する。
+
+C++版のデフォルト値はヘッダ上部の`depthFromDefocusDefaults`に集約する。`mu`は13.0、`smoothnessWeight`は0.04。muの既定値を変更する場合は、この定数を編集して利用側を再ビルドする。明示的に渡されたmuはそのまま使用する。
 
 ### C++版の処理フロー
 

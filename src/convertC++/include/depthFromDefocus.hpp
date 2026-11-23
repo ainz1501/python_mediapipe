@@ -5,6 +5,12 @@
 #include <tuple>
 #include <utility>
 
+// デフォルト値はここでまとめて変更する。変更後は利用側を再ビルドする。
+namespace depthFromDefocusDefaults {
+inline constexpr double mu = 13.0;
+inline constexpr double smoothnessWeight = 0.04;
+}
+
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
 // 入力条件は呼び出し側で保証する。画像は(K, C, H, W)、値域は[0, 255]。
 class FocalStack {
@@ -40,7 +46,7 @@ Eigen::MatrixXd makeGaussianWeight(double mu);
 // muは0より大きい有限値。入力条件は呼び出し側で保証する。
 // 画像外の寄与を0としたsharpness、生成したgaussianWeightの順で返す。
 std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
-    const Eigen::MatrixXd& pixelGradientStrength, double mu = 13.0);
+    const Eigen::MatrixXd& pixelGradientStrength, double mu = depthFromDefocusDefaults::mu);
 
 // 入力は(C, H, W)の正規化画像。各次元は1以上、全要素は0以上1以下の有限値。
 // 入力条件は呼び出し側で保証する。
@@ -70,5 +76,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     double smoothnessWeight);
 
 // 焦点スタック(K, C, H, W)から、初期AIF画像(C, H, W)、labelMap(H, W)の順で返す。
-// 平滑化重みは0.04。入力条件はFocalStackと同じで、呼び出し側が保証する。
-std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(const FocalStack& focalStack);
+// 平滑化重みは省略時に上部の既定値を使用する。入力条件は呼び出し側が保証する。
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
+    const FocalStack& focalStack,
+    double smoothnessWeight = depthFromDefocusDefaults::smoothnessWeight);

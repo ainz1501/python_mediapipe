@@ -9,7 +9,8 @@ namespace {
 // 実関数へ入力を直接渡し、固定期待画像と比較する表示・比較用の共通処理。
 bool runCase(const char* category, int number, const char* name,
              const FocalStack& stack, const Eigen::Tensor<double, 3>& expected,
-             const Eigen::MatrixXi& expectedLabels) {
+             const Eigen::MatrixXi& expectedLabels,
+             double smoothnessWeight = 0.04, bool useDefault = true) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: initAIFImage\n概要: 実補助関数によるラベル決定と全チャネルの画素取得を確認\n"
               << "入力 img(K,C,H,W): (" << stack.img.dimension(0) << ',' << stack.img.dimension(1)
@@ -27,13 +28,16 @@ bool runCase(const char* category, int number, const char* name,
               << "\n入力 pixelSize: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << ", imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg
-              << "\n実行したコード: auto [actual, labelMap] = initAIFImage(stack);\n"
+              << "\n入力 smoothnessWeight: " << smoothnessWeight
+              << (useDefault ? "（引数を省略）" : "（明示指定）")
+              << "\n実行したコード: "
+              << (useDefault ? "initAIFImage(stack);\n" : "initAIFImage(stack, smoothnessWeight);\n")
               << "期待条件: Tensor<double,3>、shape(C,H,W)、有限値・値域[0,255]、"
                  "固定期待値と絶対誤差1e-4以内（相対誤差0）、全入力プロパティ保持、labelMapはMatrixXi・shape(H,W)・範囲[0,K)・固定期待値と完全一致\n";
 
     // 対象を直接実行する。入力・補助関数・戻り値を差し替えない。
     const FocalStack original = stack;
-    auto [actual, labelMap] = initAIFImage(stack);
+    auto [actual, labelMap] = useDefault ? initAIFImage(stack) : initAIFImage(stack, smoothnessWeight);
     static_assert(std::is_same_v<decltype(actual), Eigen::Tensor<double, 3>>);
     static_assert(std::is_same_v<decltype(labelMap), Eigen::MatrixXi>);
 
@@ -100,10 +104,10 @@ int main() {
     int individual = 0, integration = 0;
     auto finish = [&]() {
         std::cout << "\n個別テスト: " << individual << "/2件合格\n統合テスト: " << integration
-                  << "/3件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
-                  << individual + integration << "/5件合格\n";
-        if (individual + integration < 5) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
-        return individual == 2 && integration == 3 ? 0 : 1;
+                  << "/5件合格\n異常系テスト: 0/0件（入力チェック省略）\n全体: "
+                  << individual + integration << "/7件合格\n";
+        if (individual + integration < 7) std::cout << "最初の不合格で停止。後続ケースは未実行。\n";
+        return individual == 2 && integration == 5 ? 0 : 1;
     };
     // [個別テスト 1] initAIFImage: 1枚・2チャネルの長方形画像の座標を保持する。
     Eigen::Tensor<double, 4> single(1, 2, 2, 3);
@@ -157,6 +161,16 @@ int main() {
     Eigen::MatrixXi regionLabels(1, 128);
     regionLabels.leftCols(64).setZero();
     regionLabels.rightCols(64).setOnes();
-    if (runCase("統合テスト", 3, "左右の縞模様を別画像から合成", regionStack, regionExpected, regionLabels)) ++integration;
+    if (!runCase("統合テスト", 3, "左右の縞模様を別画像から合成", regionStack, regionExpected, regionLabels)) return finish();
+    ++integration;
+
+    // [統合テスト 4] initAIFImage: 0.04の明示指定でも省略時と同じ既知画像・ラベルを返す。
+    if (!runCase("統合テスト", 4, "重み0.04の明示指定", regionStack, regionExpected, regionLabels, 0.04, false)) return finish();
+    ++integration;
+
+    // [統合テスト 5] initAIFImage: 重み10では境界コストが改善量を超え、初期ラベルを保持する。
+    Eigen::Tensor<double, 3> strongExpected = regions.chip(0, 0);
+    if (runCase("統合テスト", 5, "重み10で領域更新を拒否", regionStack, strongExpected,
+                Eigen::MatrixXi::Zero(1, 128), 10.0, false)) ++integration;
     return finish();
 }
