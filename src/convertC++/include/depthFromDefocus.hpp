@@ -9,6 +9,8 @@
 namespace depthFromDefocusDefaults {
 inline double mu = 13.0;
 inline double smoothnessWeight = 0.04;
+inline int maxKernelSize = 17;
+inline int minBlurRadius = 2;
 }
 
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
@@ -92,3 +94,12 @@ std::tuple<double, Eigen::MatrixXd, Eigen::Index> calcMSE(const Eigen::MatrixXd&
 Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
                              const Eigen::MatrixXd& blurKernel,
                              Eigen::Index x, Eigen::Index y);
+
+// 光学パラメータから、総和1の局所Gaussianカーネルを返す。
+// 光学値・深度は有限かつ正、focusDistance>focalLength。
+// サイズは正の奇数、閾値は非負。入力条件は呼び出し側が保証する。
+Eigen::MatrixXd makeGaussianBlurKernel(
+    double depth, double focalLength, double focusDistance,
+    double apertureDiameter, double pixelSize,
+    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
+    int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);

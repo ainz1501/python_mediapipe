@@ -451,3 +451,35 @@ Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
     // 処理フロー 8: 入力画像と同じdouble型の(C,)の配列を返す。
     return blurPixel;
 }
+
+Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double focusDistance,
+                                       double apertureDiameter, double pixelSize,
+                                       int maxKernelSize, int minBlurRadius) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: 錯乱円の実直径bとpixel単位の半径sigmaを計算する。
+    const double b = apertureDiameter * std::abs(depth - focusDistance) / depth *
+                     focalLength / (focusDistance - focalLength);
+    const double sigma = b / (2.0 * pixelSize);
+    // 処理フロー 2: 半径rとカーネル配列を用意する。
+    const Eigen::Index r = maxKernelSize / 2;
+    Eigen::MatrixXd blurKernel = Eigen::MatrixXd::Zero(maxKernelSize, maxKernelSize);
+    // 処理フロー 3: 半径0または閾値未満なら中心だけ1として返す。
+    if (sigma == 0.0 || sigma < minBlurRadius) {
+        blurKernel(r, r) = 1.0;
+        return blurKernel;
+    }
+    // 処理フロー 4: 相対座標のGaussian値を[v+r, u+r]へ格納する。
+    // sigmaを二乗せず、極小・極大の半径でも中心値を保持する。
+    for (Eigen::Index v = -r; v <= r; ++v) {
+        for (Eigen::Index u = -r; u <= r; ++u) {
+            const double scaledX = static_cast<double>(u) / sigma;
+            const double scaledY = static_cast<double>(v) / sigma;
+            blurKernel(v + r, u + r) = std::exp(-0.5 * (scaledX * scaledX + scaledY * scaledY));
+        }
+    }
+    // 処理フロー 5: 全要素の合計で割り、総和1へ正規化する。
+    blurKernel /= blurKernel.sum();
+    // 処理フロー 6: 正規化したカーネル配列を返す。
+    return blurKernel;
+}

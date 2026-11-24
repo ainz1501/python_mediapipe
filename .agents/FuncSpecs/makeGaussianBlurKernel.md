@@ -5,6 +5,25 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-24）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);`
+- 本文と同じ順・単位・前提条件で受け取り、指定サイズのMatrixXdを1つ返す。入力チェックは既存C++方針で省略し、呼び出し側が前提条件を保証する。Python固有の型・None・例外テストは適用しない。
+- 処理フロー1〜6と目視チェック5項目を適用する。入力検証後という表現は呼び出し側の保証へ読み替える。Gaussian式には座標/sigmaを使用し、閾値以上の半径を丸めない。
+- ヘッダ上部の変更可能なinline int変数へmaxKernelSize=17、minBlurRadius=2を追加する。省略時は呼び出し時の設定値を使い、明示指定は設定値より優先する。
+
+### C++版のテスト
+
+- `src/other/test/makeGaussianBlurKernelTest.cpp`で実関数を一括実行する。test.cppは変更しない。
+- 個別1〜7: 合焦、合焦かつ閾値0、半径1で閾値未満、半径2で閾値等値、半径3で閾値超過、閾値0の半径1、サイズ1を確認。3×3の期待値は本文の固定値を使用する。
+- 個別8: 両設定省略時の17×17のshape・非負・有限・総和1・対称性・中心最大を確認する。既知数値の比較とは区別する。
+- 個別9〜13: 開口径0.99999999で閾値直前、1.00000001で閾値直後、1e-200と閾値0で中心1、1e200で全要素1/9、サイズ3だけ指定して閾値を省略した場合の既定2を確認する。
+- 個別14: 別ファイルから公開設定をサイズ3・閾値0へ変更し、引数省略時に本文のsigma1と一致することを確認する。明示サイズ1・閾値2の優先も確認し、設定を戻す。
+- 返却型MatrixXd、shape、有限・非負・総和1、上下左右対称、中心最大を確認する。固定期待値・不変条件の浮動小数点比較はrtol=0、atol=1e-4。閾値未満の経路は中心1・他0の完全一致も確認する。
+- 統合1〜2: 実生成の合焦カーネル・sigma=2カーネルを、1〜9の3×3 AIF画像とともに実calcBlurPixelへ渡す。中央の期待値5と比較する。関連するcalcBlurPixelとcalcMSEの専用C++テストも実行する。
+- 未検証: C++版gridSearchは未実装。実装後に本文の候補深度[1,2,3]・既知MSEと探索区間(1,3)を検証する。今回の完了はカーネル生成と画素積和への接続を対象とし、深度推定精度は保証しない。
+
 ## 実装段階
 
 入力検証、半径計算、閾値判定、Gaussian計算と総和による正規化を実装する。gridSearch()の呼び出し契約は維持する。画素の積和とMSE計算は別の関数として実装済みであり、詳細は各仕様書を参照する。
