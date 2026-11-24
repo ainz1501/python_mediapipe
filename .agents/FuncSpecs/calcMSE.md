@@ -17,7 +17,7 @@
 ### C++版のテスト
 
 - `src/other/test/calcMSETest.cpp`へ配置し、main()で全ケースを実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別2と同じ2×3行列を実calcMSEへ直接渡し、両入力と出力MSEを表示する。期待値`10.0 / 6.0`と相対誤差0・絶対誤差1e-4以内で比較する。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別2と同じ2×3行列を実calcMSEへ直接渡し、戻り値MSEだけを表示する。入力、期待値、比較結果、合否、集計は表示しない。
 - 個別1〜8: 本文の既知行列8ケースをそのまま使用する。戻り値型double、固定期待値との一致（rtol=0、atol=1e-4）、有限・非負・65025以下、入力保持を確認する。入力を入れ替えた実行も同じ期待値と比較する。
 - 統合1: 本文の`(K,C,H,W)=(2,2,1,2)`の実FocalStackから得たallImgを入力し、期待値0.5と比較する。光学パラメータはfocalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06。allImgの固定期待行列と全プロパティ保持も確認する。
 - 未検証: C++版のalternatingMinimization・gridSearchからの呼び出し。両親関数のC++版実装後に、実MSEによる終了判定と探索区間の選択を確認する。今回の検証はMSEの数値計算と実FocalStackとの接続に限定し、最適化精度は保証しない。
