@@ -403,7 +403,7 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
     return {std::move(initialAIFImage), labelMap};
 }
 
-std::pair<double, Eigen::MatrixXd> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg) {
+std::tuple<double, Eigen::MatrixXd, Eigen::Index> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: blurStack.sizeから全要素数elementCountを取得する。
@@ -416,8 +416,8 @@ std::pair<double, Eigen::MatrixXd> calcMSE(const Eigen::MatrixXd& blurStack, con
     const double totalError = squaredError.sum();
     // 処理フロー 5: 合計値をelementCountで割り、MSEを求める。
     const double MSE = totalError / static_cast<double>(elementCount);
-    // 処理フロー 6: MSE、errorMatの順で返す。
-    return {MSE, errorMat};
+    // 処理フロー 6: MSE、errorMat、elementCountの順で返す。
+    return {MSE, errorMat, elementCount};
 }
 
 Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,

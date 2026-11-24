@@ -8,17 +8,18 @@
 ## C++版（2026-11-24）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::pair<double, Eigen::MatrixXd> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);`
-- 両入力は同じshape `(C,N)`、各次元1以上、有限のdouble値で0〜255。入力は変更しない。戻り値はMSE（double）、テスト用errorMat（同じshapeのMatrixXd）の順。errorMatは二乗前の`blurStack - allImg`であり、符号を保持する。
+- `std::tuple<double, Eigen::MatrixXd, Eigen::Index> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);`
+- 両入力は同じshape `(C,N)`、各次元1以上、有限のdouble値で0〜255。入力は変更しない。戻り値はMSE（double）、テスト用errorMat（同じshapeのMatrixXd）、elementCount（Eigen::Index）の順。errorMatは二乗前の`blurStack - allImg`であり、符号を保持する。elementCountは分母に使用する全要素数C×N。
 - 既存のC++変換方針に従い入力チェックは省略し、前提条件を呼び出し側が保証する。Python固有の型・None・例外テストは適用しない。
-- 本文の処理フロー1〜6を適用する。フロー1は「blurStack.sizeから全要素数elementCountを取得する」、フロー6は「MSE、errorMatの順で返す」と読み替える。目視チェック5項目のうち入力検証は呼び出し側の保証に、最後の項目は終了判定をせず2出力をこの順で返すことに読み替える。Python版の戻り値は変更しない。
+- 本文の処理フロー1〜6を適用する。フロー1は「blurStack.sizeから全要素数elementCountを取得する」、フロー6は「MSE、errorMat、elementCountの順で返す」と読み替える。目視チェック5項目のうち入力検証は呼び出し側の保証に、最後の項目は終了判定をせず3出力をこの順で返すことに読み替える。Python版の戻り値は変更しない。
 - 正規化やクリッピングをせず、要素ごとの二乗和を全要素数で割る。デフォルト引数や追加の設定値は導入しない。
 
 ### C++版のテスト
 
 - `src/other/test/calcMSETest.cpp`へ配置し、main()で全ケースを実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別2と同じ2×3行列を実calcMSEへ直接渡し、MSEとerrorMatを表示する。入力、期待値、比較結果、合否、集計は表示しない。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別2と同じ2×3行列を実calcMSEへ直接渡し、MSE、errorMat、elementCountを表示する。入力、期待値、比較結果、合否、集計は表示しない。
 - 個別1〜8: 本文の既知行列8ケースをそのまま使用する。戻り値型double、固定期待値との一致（rtol=0、atol=1e-4）、有限・非負・65025以下、入力保持を確認する。入力を入れ替えた実行も同じ期待値と比較する。
+- 全ケースでelementCountがEigen::Index型かつ固定期待値および行数×列数と完全一致することを確認する。個別1〜8の期待値は順に4、6、1、2、2、2、4、2。統合1は8。引数を入れ替えても同じ値を返す。
 - 統合1: 本文の`(K,C,H,W)=(2,2,1,2)`の実FocalStackから得たallImgを入力し、期待値0.5と比較する。光学パラメータはfocalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06。allImgの固定期待行列と全プロパティ保持も確認する。
 - 各ケースでerrorMatのMatrixXd型・入力と同じshape・有限性・固定期待行列との一致を確認する。個別1〜8の期待行列は順に`[[0,0],[0,0]]`、`[[1,0,-1],[2,0,-2]]`、`[[-3]]`、`[[0.5,0.5]]`、`[[0,0]]`、`[[0,0]]`、`[[0,2],[1,0]]`、`[[-255,255]]`。統合1は`[[0,1,0,1],[-1,0,-1,0]]`。引数を入れ替えた場合は符号が反転する。比較はrtol=0、atol=1e-4。
 - 未検証: C++版のalternatingMinimization・gridSearchからの呼び出し。両親関数のC++版実装後に、実MSEによる終了判定と探索区間の選択を確認する。今回の検証はMSEの数値計算と実FocalStackとの接続に限定し、最適化精度は保証しない。

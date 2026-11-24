@@ -121,13 +121,13 @@ int main() {
     for (Eigen::Index k = 0; k < 2; ++k) blurPixels.row(k) = calcBlurPixel(source, identity, 0, 0).transpose();
     const Eigen::MatrixXd blurStack = blurPixels.transpose();
     Eigen::MatrixXd expectedBlur(2,2), allImg(2,2); expectedBlur << 2,2,6,6; allImg << 2,10,6,14;
-    const double mse = calcMSE(blurStack, allImg).first;
+    const double mse = std::get<0>(calcMSE(blurStack, allImg));
     const bool passed = (blurStack.array() == expectedBlur.array()).all() && std::isfinite(mse) && std::abs(mse - 32) <= 1e-4;
     std::cout << "\n[統合テスト 1] ボケ画素からMSEへの行列接続\n対象関数: calcBlurPixel、calcMSE\n"
               << "概要: 2画像分の出力を転置して実MSEへ渡す\n入力 AIFImage(C,H,W)=(2,1,1):\n" << source
               << "\n入力 blurKernel:\n" << identity << "\n入力 x=0、y=0、画像枚数K=2\n入力 allImg:\n" << allImg
               << "\n実行したコード: blurPixels.row(k) = calcBlurPixel(source, identity, 0, 0).transpose(); "
-                 "calcMSE(blurPixels.transpose(), allImg).first;\n期待条件: 行列は完全一致、MSEは絶対誤差1e-4以内\n"
+                 "std::get<0>(calcMSE(blurPixels.transpose(), allImg));\n期待条件: 行列は完全一致、MSEは絶対誤差1e-4以内\n"
               << "期待出力 blurStack:\n" << expectedBlur << "\n期待出力 MSE: 32\n実際の出力 blurStack:\n" << blurStack
               << "\n実際の出力 MSE: " << mse << "\n期待出力との比較: " << (passed ? "一致" : "不一致")
               << "\n[統合テスト 1] " << (passed ? "合格" : "不合格") << '\n';

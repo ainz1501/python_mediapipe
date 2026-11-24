@@ -9,7 +9,7 @@ namespace {
 // 実関数へ直接入力し、固定期待値・対称性・入力保持を比較する共通処理。
 bool runCase(const char* category, int number, const char* name,
              const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg, double expected,
-             const Eigen::MatrixXd& expectedError) {
+             const Eigen::MatrixXd& expectedError, Eigen::Index expectedCount) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: calcMSE\n概要: 全要素の平均二乗誤差を既知値と比較\n"
               << "入力 blurStack (" << blurStack.rows() << ',' << blurStack.cols() << "):\n" << blurStack
@@ -20,11 +20,17 @@ bool runCase(const char* category, int number, const char* name,
 
     // 実関数を両方向で呼ぶ。補助関数・入力・戻り値は差し替えない。
     const Eigen::MatrixXd originalBlur = blurStack, originalAll = allImg;
-    const auto [actual, errorMat] = calcMSE(blurStack, allImg);
-    const auto [reversed, reversedError] = calcMSE(allImg, blurStack);
+    const auto [actual, errorMat, elementCount] = calcMSE(blurStack, allImg);
+    const auto [reversed, reversedError, reversedCount] = calcMSE(allImg, blurStack);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>, double>);
 
     static_assert(std::is_same_v<std::remove_cv_t<decltype(errorMat)>, Eigen::MatrixXd>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(elementCount)>, Eigen::Index>);
+    // 要素数は固定期待値・行数×列数と完全一致することを確認する。
+    const bool countMatches = elementCount == expectedCount && reversedCount == expectedCount &&
+        elementCount == blurStack.rows() * blurStack.cols();
+    std::cout << "期待出力 elementCount: " << expectedCount << "、入替時: " << expectedCount
+              << "\n実際の出力 elementCount: " << elementCount << "、入替時: " << reversedCount << '\n';
     // 追加出力の型・shape・符号を固定期待行列と比較する。
     bool errorMatches = errorMat.rows() == blurStack.rows() && errorMat.cols() == blurStack.cols() &&
         errorMat.rows() == expectedError.rows() && errorMat.cols() == expectedError.cols() &&
@@ -46,7 +52,7 @@ bool runCase(const char* category, int number, const char* name,
     const bool passed = std::isfinite(actual) && std::isfinite(reversed) &&
         actual >= 0 && actual <= 65025 && reversed >= 0 && reversed <= 65025 &&
         std::abs(actual - expected) <= 1e-4 && std::abs(reversed - expected) <= 1e-4 &&
-        std::abs(actual - reversed) <= 1e-4 && unchanged && errorMatches;
+        std::abs(actual - reversed) <= 1e-4 && unchanged && errorMatches && countMatches;
     std::cout << "実際の出力 MSE: " << actual << "、入替時MSE: " << reversed
               << "\n絶対誤差: " << std::abs(actual - expected)
               << "\n入力保持: " << (unchanged ? "合格" : "不合格")
@@ -69,39 +75,39 @@ int main() {
     Eigen::MatrixXd a(2,2); a << 1,2,3,4;
     const Eigen::MatrixXd zero22 = Eigen::MatrixXd::Zero(2,2);
     // [個別テスト 1] calcMSE: 一致する全要素の誤差は0。
-    if (!runCase("個別テスト", 1, "全要素一致", a, a, 0, zero22)) return finish();
+    if (!runCase("個別テスト", 1, "全要素一致", a, a, 0, zero22, 4)) return finish();
     ++individual;
     // [個別テスト 2] calcMSE: 複数チャネル・長方形で総和10を全6要素で割る。
     Eigen::MatrixXd b(2,3), c(2,3); b << 1,2,3,4,5,6; c << 0,2,4,2,5,8;
     Eigen::MatrixXd error23(2,3); error23 << 1,0,-1,2,0,-2;
-    if (!runCase("個別テスト", 2, "複数チャネル・長方形", b, c, 1.6666666666666667, error23)) return finish();
+    if (!runCase("個別テスト", 2, "複数チャネル・長方形", b, c, 1.6666666666666667, error23, 6)) return finish();
     ++individual;
     // [個別テスト 3] calcMSE: 1要素の差-3を二乗する。
     Eigen::MatrixXd singleA(1,1), singleB(1,1); singleA << 2; singleB << 5;
     Eigen::MatrixXd error11(1,1); error11 << -3;
-    if (!runCase("個別テスト", 3, "1要素", singleA, singleB, 9, error11)) return finish();
+    if (!runCase("個別テスト", 3, "1要素", singleA, singleB, 9, error11, 1)) return finish();
     ++individual;
     // [個別テスト 4] calcMSE: 小数差を整数へ丸めずに二乗する。
     Eigen::MatrixXd fractions(1,2), base(1,2); fractions << 1.5,2.5; base << 1,2;
-    if (!runCase("個別テスト", 4, "小数の差", fractions, base, 0.25, Eigen::MatrixXd::Constant(1,2,0.5))) return finish();
+    if (!runCase("個別テスト", 4, "小数の差", fractions, base, 0.25, Eigen::MatrixXd::Constant(1,2,0.5), 2)) return finish();
     ++individual;
     // [個別テスト 5] calcMSE: 全要素0でも有限な誤差0を返す。
     const Eigen::MatrixXd zeros = Eigen::MatrixXd::Zero(1,2);
-    if (!runCase("個別テスト", 5, "全要素0", zeros, zeros, 0, Eigen::MatrixXd::Zero(1,2))) return finish();
+    if (!runCase("個別テスト", 5, "全要素0", zeros, zeros, 0, Eigen::MatrixXd::Zero(1,2), 2)) return finish();
     ++individual;
     // [個別テスト 6] calcMSE: 値域の両端をそのまま比較する。
     Eigen::MatrixXd ends(1,2); ends << 0,255;
-    if (!runCase("個別テスト", 6, "値域の両端", ends, ends, 0, Eigen::MatrixXd::Zero(1,2))) return finish();
+    if (!runCase("個別テスト", 6, "値域の両端", ends, ends, 0, Eigen::MatrixXd::Zero(1,2), 2)) return finish();
     ++individual;
     // [個別テスト 7] calcMSE: 対象1画素の全チャネル・全画像も同じ要素数で割る。
     Eigen::MatrixXd focalPixels(2,2); focalPixels << 1,0,2,4;
     Eigen::MatrixXd error22(2,2); error22 << 0,2,1,0;
-    if (!runCase("個別テスト", 7, "対象画素1点", a, focalPixels, 1.25, error22)) return finish();
+    if (!runCase("個別テスト", 7, "対象画素1点", a, focalPixels, 1.25, error22, 4)) return finish();
     ++individual;
     // [個別テスト 8] calcMSE: 正規化せず、最大差255の二乗65025を返す。
     Eigen::MatrixXd opposite(1,2); opposite << 255,0;
     Eigen::MatrixXd error12(1,2); error12 << -255,255;
-    if (!runCase("個別テスト", 8, "値域の最大差", ends, opposite, 65025, error12)) return finish();
+    if (!runCase("個別テスト", 8, "値域の最大差", ends, opposite, 65025, error12, 2)) return finish();
     ++individual;
 
     // [統合テスト 1] calcMSE・FocalStack: 実クラスの連結画像を直接比較する。
@@ -118,7 +124,7 @@ int main() {
               << "\nimageHeight: " << stack.imageHeight << "、imageWidth: " << stack.imageWidth
               << "\n期待allImg:\n" << expectedAll << "\n実際allImg:\n" << stack.allImg << '\n';
     Eigen::MatrixXd error24(2,4); error24 << 0,1,0,1,-1,0,-1,0;
-    const bool msePassed = runCase("統合テスト", 1, "実FocalStackのallImg", blurStack, stack.allImg, 0.5, error24);
+    const bool msePassed = runCase("統合テスト", 1, "実FocalStackのallImg", blurStack, stack.allImg, 0.5, error24, 8);
     bool unchanged = stack.img.dimensions() == original.img.dimensions() &&
         (stack.allImg.array() == original.allImg.array()).all() &&
         (stack.focusDistance.array() == original.focusDistance.array()).all() &&
