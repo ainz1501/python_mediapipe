@@ -8,9 +8,10 @@
 ## C++版（2026-11-24）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);`
-- 本文と同じ順・単位・前提条件で受け取り、指定サイズのMatrixXdを1つ返す。入力チェックは既存C++方針で省略し、呼び出し側が前提条件を保証する。Python固有の型・None・例外テストは適用しない。
+- `std::tuple<Eigen::MatrixXd, double, double, double> makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);`
+- 本文と同じ順・単位・前提条件で受け取り、blurKernel（MatrixXd）、b（double、m）、sigma（double、pixel）、kernelSum（double）の順で返す。kernelSumは返すカーネルの`blurKernel.sum()`であり、通常経路では正規化後の総和。中心1の経路でも4要素を返し、bとsigmaは光学式で求めた値を保持する。入力チェックは既存C++方針で省略し、呼び出し側が前提条件を保証する。Python固有の型・None・例外テストは適用しない。
 - 処理フロー1〜6と目視チェック5項目を適用する。入力検証後という表現は呼び出し側の保証へ読み替える。Gaussian式には座標/sigmaを使用し、閾値以上の半径を丸めない。
+- C++版フロー3・6ではカーネル、b、sigma、返却カーネルの総和をこの順で返す。目視チェックの最後も4出力の返却順を確認する。Python版の戻り値は変更しない。
 - ヘッダ上部の変更可能なinline int変数へmaxKernelSize=17、minBlurRadius=2を追加する。省略時は呼び出し時の設定値を使い、明示指定は設定値より優先する。
 
 ### C++版のテスト
@@ -21,6 +22,7 @@
 - 個別9〜13: 開口径0.99999999で閾値直前、1.00000001で閾値直後、1e-200と閾値0で中心1、1e200で全要素1/9、サイズ3だけ指定して閾値を省略した場合の既定2を確認する。
 - 個別14: 別ファイルから公開設定をサイズ3・閾値0へ変更し、引数省略時に本文のsigma1と一致することを確認する。明示サイズ1・閾値2の優先も確認し、設定を戻す。
 - 返却型MatrixXd、shape、有限・非負・総和1、上下左右対称、中心最大を確認する。固定期待値・不変条件の浮動小数点比較はrtol=0、atol=1e-4。閾値未満の経路は中心1・他0の完全一致も確認する。
+- 追加出力3つの型doubleと固定期待値を各個別ケースで確認する。bの期待値は順に0、0、0.25、0.5、0.75、0.25、0.5、0.5、0.499999995、0.500000005、5e-201、5e199、0.25、0.25。sigmaは順に0、0、1、2、3、1、2、2、1.99999998、2.00000002、2e-200、2e200、1、1。総和は1と許容誤差内で一致し、返却カーネルから再計算した総和とは完全一致する。非合焦ケースではbとsigmaが正であることも確認する。設定変更時の明示指定経路にも適用する。
 - 統合1〜2: 実生成の合焦カーネル・sigma=2カーネルを、1〜9の3×3 AIF画像とともに実calcBlurPixelへ渡す。中央の期待値5と比較する。関連するcalcBlurPixelとcalcMSEの専用C++テストも実行する。
 - 未検証: C++版gridSearchは未実装。実装後に本文の候補深度[1,2,3]・既知MSEと探索区間(1,3)を検証する。今回の完了はカーネル生成と画素積和への接続を対象とし、深度推定精度は保証しない。
 

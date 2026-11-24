@@ -22,11 +22,24 @@ bool runCase(int number, const char* name, double depth, double aperture,
               << "\n期待条件: MatrixXd、指定shape、有限・非負・総和1、上下左右対称、中心最大、"
                  "rtol=0・atol=1e-4、ボケなしは完全一致\n";
     // 入力を実関数へ直接渡し、設定省略時には公開設定変数を通常の方法で参照する。
-    const auto actual = mode == 1 || mode == 3 ? makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125) :
+    const auto [actual, b, sigma, kernelSum] = mode == 1 || mode == 3 ? makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125) :
         mode == 2 ? makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125,size) :
                     makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125,size,threshold);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>, Eigen::MatrixXd>);
-    bool passed = actual.rows() == size && actual.cols() == size;
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(b)>, double>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(sigma)>, double>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(kernelSum)>, double>);
+    // 光学式から独立に用意した固定期待値と追加出力を比較する。
+    const double expectedB[] = {0,0,0.25,0.5,0.75,0.25,0.5,0.5,0.499999995,0.500000005,5e-201,5e199,0.25,0.25};
+    const double expectedSigma[] = {0,0,1,2,3,1,2,2,1.99999998,2.00000002,2e-200,2e200,1,1};
+    bool passed = actual.rows() == size && actual.cols() == size &&
+        std::isfinite(b) && std::isfinite(sigma) && std::isfinite(kernelSum) && b >= 0 && sigma >= 0 &&
+        std::abs(b - expectedB[number-1]) <= 1e-4 &&
+        std::abs(sigma - expectedSigma[number-1]) <= 1e-4 && std::abs(kernelSum - 1) <= 1e-4 &&
+        kernelSum == actual.sum();
+    if (depth != 1) passed = passed && b > 0 && sigma > 0;
+    std::cout << "期待出力 b: " << expectedB[number-1] << "、sigma: " << expectedSigma[number-1] << "、kernelSum: 1"
+              << "\n実際の出力 b: " << b << "、sigma: " << sigma << "、kernelSum: " << kernelSum << '\n';
     if (passed) {
         passed = actual.allFinite() && (actual.array() >= 0).all() && std::abs(actual.sum()-1) <= 1e-4;
         const double center = actual(size/2,size/2);
@@ -48,11 +61,12 @@ bool runCase(int number, const char* name, double depth, double aperture,
               << actual.cols() << ")、総和: " << actual.sum() << '\n';
     // 設定変更時にも明示指定が優先されることを実関数で確認する。
     if (mode == 3) {
-        const auto explicitKernel = makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125,1,2);
-        const bool explicitPassed = explicitKernel.rows() == 1 && explicitKernel.cols() == 1 && explicitKernel(0,0) == 1;
+        const auto [explicitKernel, explicitB, explicitSigma, explicitSum] = makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125,1,2);
+        const bool explicitPassed = explicitKernel.rows() == 1 && explicitKernel.cols() == 1 && explicitKernel(0,0) == 1 && explicitB == 0.25 && explicitSigma == 1 && explicitSum == 1;
         std::cout << "追加入力 maxKernelSize=1、minBlurRadius=2（明示指定）\n"
                   << "実行したコード: makeGaussianBlurKernel(depth,0.5,1.0,aperture,0.125,1,2);\n"
-                  << "期待出力: [1]\n実際の出力:\n" << explicitKernel << '\n';
+                  << "期待出力: [1]、b=0.25、sigma=1、kernelSum=1\n実際の出力:\n" << explicitKernel
+                  << "\nb: " << explicitB << "、sigma: " << explicitSigma << "、kernelSum: " << explicitSum << '\n';
         passed = passed && explicitPassed;
     }
     std::cout << "期待出力との比較: " << (passed ? "一致" : "不一致")
@@ -120,7 +134,7 @@ int main() {
     // [統合テスト 2] makeGaussianBlurKernel・calcBlurPixel: sigma=2の実Gaussianで中央値5。
     for (int number = 1; number <= 2; ++number) {
         const double depth = number == 1 ? 1.0 : 2.0;
-        const auto kernel = makeGaussianBlurKernel(depth,0.5,1,1,0.125,3,2);
+        const auto kernel = std::get<0>(makeGaussianBlurKernel(depth,0.5,1,1,0.125,3,2));
         const auto pixel = calcBlurPixel(image,kernel,1,1);
         const bool passed = pixel.size() == 1 && pixel.allFinite() && std::abs(pixel(0)-5) <= 1e-4;
         std::cout << "\n[統合テスト " << number << "] 実生成カーネルによる中央画素\n"

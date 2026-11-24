@@ -452,7 +452,7 @@ Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
     return blurPixel;
 }
 
-Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double focusDistance,
+std::tuple<Eigen::MatrixXd, double, double, double> makeGaussianBlurKernel(double depth, double focalLength, double focusDistance,
                                        double apertureDiameter, double pixelSize,
                                        int maxKernelSize, int minBlurRadius) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
@@ -464,10 +464,10 @@ Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double 
     // 処理フロー 2: 半径rとカーネル配列を用意する。
     const Eigen::Index r = maxKernelSize / 2;
     Eigen::MatrixXd blurKernel = Eigen::MatrixXd::Zero(maxKernelSize, maxKernelSize);
-    // 処理フロー 3: 半径0または閾値未満なら中心だけ1として返す。
+    // 処理フロー 3: 半径0または閾値未満なら中心だけ1とし、カーネル、b、sigma、総和を返す。
     if (sigma == 0.0 || sigma < minBlurRadius) {
         blurKernel(r, r) = 1.0;
-        return blurKernel;
+        return {blurKernel, b, sigma, blurKernel.sum()};
     }
     // 処理フロー 4: 相対座標のGaussian値を[v+r, u+r]へ格納する。
     // sigmaを二乗せず、極小・極大の半径でも中心値を保持する。
@@ -480,6 +480,6 @@ Eigen::MatrixXd makeGaussianBlurKernel(double depth, double focalLength, double 
     }
     // 処理フロー 5: 全要素の合計で割り、総和1へ正規化する。
     blurKernel /= blurKernel.sum();
-    // 処理フロー 6: 正規化したカーネル配列を返す。
-    return blurKernel;
+    // 処理フロー 6: 正規化したカーネル、b、sigma、総和の順で返す。
+    return {blurKernel, b, sigma, blurKernel.sum()};
 }
