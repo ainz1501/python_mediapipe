@@ -81,9 +81,9 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
     const FocalStack& focalStack,
     double smoothnessWeight = depthFromDefocusDefaults::smoothnessWeight);
 
-// 同じshape(C, N)の内部行列について全要素の平均二乗誤差を返す。
+// 同じshape(C, N)の内部行列についてMSE、差分行列errorMatの順で返す。
 // C・Nは1以上、両入力は有限値で[0, 255]。入力条件は呼び出し側が保証する。
-double calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);
+std::pair<double, Eigen::MatrixXd> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);
 
 // AIF画像(C, H, W)の指定座標(x, y)で、カーネルの積和を全チャネル分返す。
 // 画像外は0とし、重みの再正規化・反転は行わず、集計後に上限255を適用する。
