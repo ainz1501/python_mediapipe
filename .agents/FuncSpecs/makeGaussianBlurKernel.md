@@ -17,7 +17,7 @@
 ### C++版のテスト
 
 - `src/other/test/makeGaussianBlurKernelTest.cpp`で実関数を一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。depth=1.0、focalLength=0.05、focusDistance=[1.0,2.0]、apertureDiameter=0.01、pixelSize=0.000005を準備し、合焦距離を1つずつ実関数へ渡す。サイズと閾値は既定値17・2を使用し、画像ごとのblurKernel、b、sigma、kernelSumだけを表示する。1枚目は中心1・他0、b=sigma=0、2枚目はb=1/3900、sigma=1000/39、どちらも総和1を期待する。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。depth=1.0、focalLength=0.05、focusDistance=2.0、apertureDiameter=0.01、pixelSize=0.000005、maxKernelSize=3を実関数へ渡す。閾値は既定値2を使用し、blurKernel、b、sigma、kernelSumだけを表示する。3×3カーネル、b=1/3900、sigma=1000/39、総和1を期待する。
 - 個別1〜7: 合焦、合焦かつ閾値0、半径1で閾値未満、半径2で閾値等値、半径3で閾値超過、閾値0の半径1、サイズ1を確認。3×3の期待値は本文の固定値を使用する。
 - 個別8: 両設定省略時の17×17のshape・非負・有限・総和1・対称性・中心最大を確認する。既知数値の比較とは区別する。
 - 個別9〜13: 開口径0.99999999で閾値直前、1.00000001で閾値直後、1e-200と閾値0で中心1、1e200で全要素1/9、サイズ3だけ指定して閾値を省略した場合の既定2を確認する。

@@ -4,25 +4,23 @@
 #include "include/depthFromDefocus.hpp"
 
 int main() {
-    // 入力準備: 2画像分の光学パラメータと候補深度1mを設定する。
+    // 入力準備: 合焦距離2m、候補深度1m、カーネルサイズ3を設定する。
     const double focalLength = 0.05;       // 焦点距離 [m]
-    Eigen::VectorXd focusDistance(2);      // 各画像の合焦距離 [m]
-    focusDistance << 1.0, 2.0;
+    const double focusDistance = 2.0;     // 合焦距離 [m]
     const double apertureDiameter = 0.01;  // レンズ開口径 [m]
     const double pixelSize = 0.000005;     // ピクセルの実寸幅 [m/pixel]
     const double depth = 1.0;              // 深度 [m]
+    const int maxKernelSize = 3;           // カーネルの一辺の長さ [pixel]
 
-    // 対象の実行: 合焦距離を1つずつ渡し、各画像のカーネルを生成する。
-    for (Eigen::Index k = 0; k < focusDistance.size(); ++k) {
-        const auto [blurKernel, b, sigma, kernelSum] = makeGaussianBlurKernel(
-            depth, focalLength, focusDistance(k), apertureDiameter, pixelSize);
+    // 対象の実行: 固定した合焦距離とカーネルサイズを渡す。
+    const auto [blurKernel, b, sigma, kernelSum] = makeGaussianBlurKernel(
+        depth, focalLength, focusDistance, apertureDiameter, pixelSize, maxKernelSize);
 
-        // 各画像について関数の4つの戻り値だけを表示する。
-        std::cout << std::setprecision(17)
-                  << "blurKernel[K=" << k << "]:\n" << blurKernel << '\n'
-                  << "b[K=" << k << "]: " << b << '\n'
-                  << "sigma[K=" << k << "]: " << sigma << '\n'
-                  << "kernelSum[K=" << k << "]: " << kernelSum << '\n';
-    }
+    // 関数の4つの戻り値だけを表示する。
+    std::cout << std::setprecision(17)
+              << "blurKernel:\n" << blurKernel << '\n'
+              << "b: " << b << '\n'
+              << "sigma: " << sigma << '\n'
+              << "kernelSum: " << kernelSum << '\n';
     return 0;
 }
