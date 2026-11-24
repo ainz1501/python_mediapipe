@@ -13,7 +13,7 @@ int main() {
     const int maxKernelSize = 3;           // カーネルの一辺の長さ [pixel]
 
     // 対象の実行: 固定した合焦距離とカーネルサイズを渡す。
-    const auto [blurKernel, b, sigma, kernelSum] = makeGaussianBlurKernel(
+    const auto [blurKernel, b, sigma, beforeBlurKernel] = makeGaussianBlurKernel(
         depth, focalLength, focusDistance, apertureDiameter, pixelSize, maxKernelSize);
 
     // 関数の4つの戻り値だけを表示する。
@@ -21,6 +21,6 @@ int main() {
               << "blurKernel:\n" << blurKernel << '\n'
               << "b: " << b << '\n'
               << "sigma: " << sigma << '\n'
-              << "kernelSum: " << kernelSum << '\n';
+              << "beforeBlurKernel:\n" << beforeBlurKernel << '\n';
     return 0;
 }
