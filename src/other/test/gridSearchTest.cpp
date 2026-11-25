@@ -33,15 +33,30 @@ bool runCase(const char* category, int number, const char* name,
               << "、maxKernelSize=" << size << "、near=" << near << "、far=" << far << "、SamplingNum=" << count
               << (omit ? "（末尾4引数省略）\n" : "（明示指定）\n")
               << "実行したコード: " << (omit ? "gridSearch(image,stack,y,x);\n" : "gridSearch(image,stack,y,x,size,near,far,count);\n")
-              << "期待条件: double,double,VectorXd、候補数一致、有限非負、探索範囲内、rtol=0・atol=1e-4、全入力保持\n"
+              << "期待条件: double,double,VectorXd,VectorXd、候補数一致、有限非負、探索範囲内、rtol=0・atol=1e-4、全入力保持\n"
               << "期待出力 optNear: " << expectedNear << "、optFar: " << expectedFar
               << "\n期待出力 MSEResult:\n" << expectedMSE << '\n';
     const Eigen::Tensor<double,3> originalImage = image;
     const FocalStack original = stack;
-    const auto [optNear,optFar,mse] = omit ? gridSearch(image,stack,y,x) : gridSearch(image,stack,y,x,size,near,far,count);
+    const auto [optNear,optFar,mse,depthSamples] = omit ? gridSearch(image,stack,y,x) : gridSearch(image,stack,y,x,size,near,far,count);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(optNear)>,double>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(optFar)>,double>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(mse)>,Eigen::VectorXd>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(depthSamples)>,Eigen::VectorXd>);
+    // 既知の候補配列を用意し、全要素とMSEとのインデックス対応を確認する。
+    Eigen::VectorXd expectedDepths(count);
+    for (int i=0;i<count;++i) {
+        if (count==100) expectedDepths(i)=static_cast<double>(i+1)/10.0;
+        else if (count==2) expectedDepths(i)=1.0+2.0*i;
+        else expectedDepths(i)=i+1;
+    }
+    bool depthsMatch=depthSamples.size()==count && depthSamples.size()==mse.size() && depthSamples.allFinite();
+    if (depthsMatch) {
+        depthsMatch=((depthSamples-expectedDepths).array().abs()<=1e-4).all() &&
+                    depthSamples(0)==near && depthSamples(count-1)==far;
+        for (int i=1;i<count;++i) if (!(depthSamples(i)>depthSamples(i-1))) depthsMatch=false;
+    }
+    std::cout << "期待出力 depthSamples:\n" << expectedDepths << "\n実際の出力 depthSamples:\n" << depthSamples << '\n';
     // shape確認後、丸めずに全候補MSEと固定期待値を比較する。
     bool passed = mse.size()==count && mse.size()==expectedMSE.size() && mse.allFinite() &&
         (mse.array()>=0).all() && std::isfinite(optNear) && std::isfinite(optFar) &&
@@ -65,7 +80,7 @@ bool runCase(const char* category, int number, const char* name,
     if (stack.img.dimensions()==original.img.dimensions()) {
         for (Eigen::Index i=0;i<stack.img.size();++i) if (stack.img.data()[i]!=original.img.data()[i]) unchanged=false;
     }
-    passed = passed && unchanged;
+    passed = passed && unchanged && depthsMatch;
     std::cout << "実際の出力 optNear: " << optNear << "、optFar: " << optFar << "\n実際の出力 MSEResult:\n" << mse
               << "\n入力保持: " << (unchanged?"合格":"不合格") << "\n期待出力との比較: " << (passed?"一致":"不一致")
               << "\n[" << category << ' ' << number << "] " << (passed?"合格":"不合格") << '\n';

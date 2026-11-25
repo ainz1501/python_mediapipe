@@ -486,7 +486,7 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     return {blurKernel, b, sigma, beforeBlurKernel};
 }
 
-std::tuple<double, double, Eigen::VectorXd> gridSearch(
+std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
     Eigen::Index y, Eigen::Index x, int maxKernelSize,
     double near, double far, int SamplingNum) {
@@ -536,6 +536,6 @@ std::tuple<double, double, Eigen::VectorXd> gridSearch(
         optNear = depthSamples(optMSEIdx - 1);
         optFar = depthSamples(optMSEIdx + 1);
     }
-    // 処理フロー 10: 近側・遠側のdouble値と候補順のMSE配列を返す。
-    return {optNear, optFar, MSEResult};
+    // 処理フロー 10: 近側・遠側のdouble値、MSE配列、候補深度配列の順で返す。
+    return {optNear, optFar, MSEResult, depthSamples};
 }
