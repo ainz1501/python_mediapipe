@@ -11,6 +11,9 @@ inline double mu = 13.0;
 inline double smoothnessWeight = 0.04;
 inline int maxKernelSize = 17;
 inline int minBlurRadius = 2;
+inline double nearDepth = 0.1;
+inline double farDepth = 10.0;
+inline int depthSamplingNum = 100;
 }
 
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
@@ -103,3 +106,14 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     double apertureDiameter, double pixelSize,
     int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
     int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);
+
+// 各深度候補の画素MSEから、最適候補の前後の深度と候補順のMSE配列を返す。
+// 座標順はy、x。画像とスタックは対応するCHW・KCHW、各次元1以上・値域[0,255]。
+// 有効な光学値、画像内座標、正の奇数サイズ、0<near<far、SamplingNum>=2を呼び出し側が保証する。
+std::tuple<double, double, Eigen::VectorXd> gridSearch(
+    const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
+    Eigen::Index y, Eigen::Index x,
+    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
+    double near = depthFromDefocusDefaults::nearDepth,
+    double far = depthFromDefocusDefaults::farDepth,
+    int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);

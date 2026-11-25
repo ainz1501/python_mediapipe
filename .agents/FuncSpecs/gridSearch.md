@@ -5,6 +5,29 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-25）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `std::tuple<double,double,Eigen::VectorXd> gridSearch(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, double near = depthFromDefocusDefaults::nearDepth, double far = depthFromDefocusDefaults::farDepth, int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);`
+- CHWのTensor画像と実FocalStackを受け取り、optNear、optFar、候補順のMSEResultを返す。座標はy・xの順。画像・スタックの全プロパティを変更しない。
+- 入力チェックは既存C++方針で省略し、本文の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
+- 本文の処理フロー1〜10と目視チェック8項目を適用する。linspaceはVectorXd::LinSpaced、argminは昇順走査して厳密な減少時だけインデックスを更新する処理へ置き換え、同点時は先頭を保つ。フロー10はdouble、double、VectorXdの順に返す。
+- カーネル生成とMSEの補助出力は使用せず、どちらもtupleの第1要素だけを取得する。focalPixels・blurPixelsはK×C、calcMSEへは両方を転置したC×Kを渡す。calcBlurPixelへはx・yの順に渡す。
+- ヘッダ上部へ変更可能なinline変数nearDepth=0.1、farDepth=10.0、depthSamplingNum=100を追加する。サイズは既存のmaxKernelSize=17を参照する。カーネル生成へのminBlurRadiusは本文どおり2を明示指定する。
+
+### C++版のテスト
+
+- `src/other/test/gridSearchTest.cpp`で実関数と実補助関数を一括実行する。test.cppは変更しない。
+- 個別1〜4: 2画像・2チャネル・2×2の1〜16と先頭画像のAIF、画素サイズ1、y=0・x=1。既定省略・既定明示ではMSE全100要素32と区間(0.1,0.2)、候補[1,2,3]は(1,2)、2候補・サイズ1は(1,3)を確認する。
+- 個別5: 2画像・2チャネル・2×3画像を用い、y=0・x=1でMSE全3要素337を確認する。AIFは先頭画像、画像0はC=0が1〜6、C=1が7〜12。画像1は対象画素だけC=0が20、C=1が40、その他0。座標順・画像順・チャネル対応を確認する。
+- 個別6〜8: 本文の1画素9の合焦候補が先頭・内部・末尾となる3ケース。独立Decimal計算（60桁）の全候補MSEと区間を比較する。
+- 個別9: 公開設定をサイズ1・near=1・far=3・候補数2へ変更し、省略呼び出しがMSE[32,32]・区間(1,3)を返すことを確認し、設定を戻す。
+- 統合1: makeGaussianBlurKernel仕様の既知入力と候補[1,2,3]でMSE[10,2.2035441384018838,2.2453635274327951]・区間(1,3)を確認する。
+- 統合2〜4: 本文の3×3インパルス画像と独立計算した1・3・5mのボケ画像を用い、候補5要素すべてのMSE、先頭・内部・末尾の唯一の最小候補と期待区間を確認する。
+- 3戻り値の型、MSE配列の要素数・有限・非負、探索範囲内の区間、固定期待値、全入力保持を検証する。浮動小数点比較はrtol=0、atol=1e-4、型・要素数は完全一致。
+- 関連するmakeGaussianBlurKernel・calcBlurPixel・calcMSEの専用C++テストも実行する。C++では内部変数を観測するためのAPIや関数置換を追加せず、全候補MSEの既知値と目視の行列生成・転置順で接続を確認する。
+- 未検証: optimizeDepthMap・goldenSectionSearchのC++版は未実装。実装後に取得区間が黄金分割探索へ渡ることと、本文の同点入力の終了深度を検証する。今回の完了は実補助関数を用いたグリッド探索を対象とし、最終深度精度の保証とは区別する。
+
 ## 実装段階
 
 本関数、makeGaussianBlurKernel()、calcBlurPixel()、calcMSE()は実装済み。呼び出し契約は[optimizeDepthMap.md](optimizeDepthMap.md)に合わせる。

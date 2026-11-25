@@ -485,3 +485,57 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     // 処理フロー 6: 正規化したカーネル、b、sigma、正規化前カーネルの順で返す。
     return {blurKernel, b, sigma, beforeBlurKernel};
 }
+
+std::tuple<double, double, Eigen::VectorXd> gridSearch(
+    const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
+    Eigen::Index y, Eigen::Index x, int maxKernelSize,
+    double near, double far, int SamplingNum) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: 両端を含む昇順の深度候補を作成する。
+    const Eigen::VectorXd depthSamples = Eigen::VectorXd::LinSpaced(SamplingNum, near, far);
+    // 処理フロー 2: 候補ごとのMSE保存用配列を用意する。
+    Eigen::VectorXd MSEResult(SamplingNum);
+    const Eigen::Index imageCount = focalStack.img.dimension(0);
+    const Eigen::Index channelCount = focalStack.img.dimension(1);
+    // 処理フロー 3: 各候補を取り出し、画素値の内部行列を用意する。
+    for (Eigen::Index i = 0; i < SamplingNum; ++i) {
+        const double depth = depthSamples(i);
+        Eigen::MatrixXd focalPixels(imageCount, channelCount);
+        Eigen::MatrixXd blurPixels(imageCount, channelCount);
+        // 処理フロー 4: 各画像の対象画素の全チャネル値を格納する。
+        for (Eigen::Index k = 0; k < imageCount; ++k) {
+            for (Eigen::Index c = 0; c < channelCount; ++c) {
+                focalPixels(k, c) = focalStack.img(k, c, y, x);
+            }
+            // 処理フロー 5: 光学パラメータと候補深度から局所カーネルを取得する。
+            const auto kernelResult = makeGaussianBlurKernel(
+                depth, focalStack.focalLength, focalStack.focusDistance(k),
+                focalStack.apertureDiameter, focalStack.pixelSize, maxKernelSize, 2);
+            const auto& blurKernel = std::get<0>(kernelResult);
+            // 処理フロー 6: 対象画素の畳み込み結果を画像順に格納する。
+            blurPixels.row(k) = calcBlurPixel(AIFImage, blurKernel, x, y).transpose();
+        }
+        // 処理フロー 7: 全画像の画素行列を転置し、候補のMSEを保存する。
+        MSEResult(i) = std::get<0>(calcMSE(blurPixels.transpose(), focalPixels.transpose()));
+    }
+    // 処理フロー 8: 最小MSEの候補を取得する。同点では先頭を選ぶ。
+    Eigen::Index optMSEIdx = 0;
+    for (Eigen::Index i = 1; i < SamplingNum; ++i) {
+        if (MSEResult(i) < MSEResult(optMSEIdx)) optMSEIdx = i;
+    }
+    // 処理フロー 9: 先頭・末尾・内部に応じて近側と遠側の候補を選ぶ。
+    double optNear, optFar;
+    if (optMSEIdx == 0) {
+        optNear = depthSamples(0);
+        optFar = depthSamples(1);
+    } else if (optMSEIdx == SamplingNum - 1) {
+        optNear = depthSamples(SamplingNum - 2);
+        optFar = depthSamples(SamplingNum - 1);
+    } else {
+        optNear = depthSamples(optMSEIdx - 1);
+        optFar = depthSamples(optMSEIdx + 1);
+    }
+    // 処理フロー 10: 近側・遠側のdouble値と候補順のMSE配列を返す。
+    return {optNear, optFar, MSEResult};
+}
