@@ -1,3 +1,6 @@
+#include <iomanip>
+#include <iostream>
+
 #include "include/depthFromDefocus.hpp"
 
 int main() {
@@ -33,6 +36,17 @@ int main() {
     const double near = 1.0;               // 探索範囲の近側 [m]
     const double far = 5.0;                // 探索範囲の遠側 [m]
     const int SamplingNum = 5;
+
+    // 対象の実行: 用意した入力を渡し、4つの戻り値を受け取る。
+    const auto [optNear, optFar, MSEResult, depthSamples] = gridSearch(
+        AIFImage, focalStack, y, x, maxKernelSize, near, far, SamplingNum);
+
+    // 関数の各戻り値だけを表示する。
+    std::cout << std::setprecision(17)
+              << "optNear: " << optNear << '\n'
+              << "optFar: " << optFar << '\n'
+              << "MSEResult:\n" << MSEResult << '\n'
+              << "depthSamples:\n" << depthSamples << '\n';
 
     return 0;
 }
