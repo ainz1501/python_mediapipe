@@ -107,10 +107,10 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
     int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);
 
-// 最適候補の前後の深度、候補順のMSE配列、候補深度配列の順で返す。
+// 最適候補の前後の深度、最終候補のfocalPixels・blurPixels(K,C)、MSE配列、候補深度配列の順で返す。
 // 座標順はy、x。画像とスタックは対応するCHW・KCHW、各次元1以上・値域[0,255]。
 // 有効な光学値、画像内座標、正の奇数サイズ、0<near<far、SamplingNum>=2を呼び出し側が保証する。
-std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
+std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
     Eigen::Index y, Eigen::Index x,
     int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,

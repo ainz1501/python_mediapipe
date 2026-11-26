@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <iostream>
 #include <type_traits>
+#include <string>
 
 namespace {
 // 入力を表示して実関数へ直接渡し、固定期待区間・全候補MSE・入力保持を確認する。
@@ -38,7 +39,7 @@ bool runCase(const char* category, int number, const char* name,
               << "\n期待出力 MSEResult:\n" << expectedMSE << '\n';
     const Eigen::Tensor<double,3> originalImage = image;
     const FocalStack original = stack;
-    const auto [optNear,optFar,mse,depthSamples] = omit ? gridSearch(image,stack,y,x) : gridSearch(image,stack,y,x,size,near,far,count);
+    const auto [optNear,optFar,focalPixels,blurPixels,mse,depthSamples] = omit ? gridSearch(image,stack,y,x) : gridSearch(image,stack,y,x,size,near,far,count);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(optNear)>,double>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(optFar)>,double>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(mse)>,Eigen::VectorXd>);
@@ -57,6 +58,43 @@ bool runCase(const char* category, int number, const char* name,
         for (int i=1;i<count;++i) if (!(depthSamples(i)>depthSamples(i-1))) depthsMatch=false;
     }
     std::cout << "期待出力 depthSamples:\n" << expectedDepths << "\n実際の出力 depthSamples:\n" << depthSamples << '\n';
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(focalPixels)>,Eigen::MatrixXd>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(blurPixels)>,Eigen::MatrixXd>);
+    // 最終候補のK×C行列を固定期待値と比較する。最適候補の値とは区別する。
+    Eigen::MatrixXd expectedFocal,expectedBlur;
+    if (std::string(category)=="個別テスト") {
+        if (number==5) {
+            expectedFocal.resize(2,2);expectedFocal<<2,8,20,40;
+            expectedBlur.resize(2,2);expectedBlur<<2,8,2,8;
+        } else if (number>=6 && number<=8) {
+            const double lastPixels[]={1.0058722558643327,1.023643889457404,9};
+            expectedFocal=Eigen::MatrixXd::Constant(1,1,9);
+            expectedBlur=Eigen::MatrixXd::Constant(1,1,lastPixels[number-6]);
+        } else {
+            expectedFocal.resize(2,2);expectedFocal<<2,6,10,14;
+            expectedBlur.resize(2,2);expectedBlur<<2,6,2,6;
+        }
+    } else if (number==1) {
+        expectedFocal.resize(2,1);expectedFocal<<2,4;
+        expectedBlur.resize(2,1);expectedBlur<<1.2994808675949028,6;
+    } else {
+        const double centers[]={1.000185198045466,1.0046376702720943,1.1208086804222452};
+        expectedFocal=Eigen::MatrixXd::Constant(1,1,centers[number-2]);
+        expectedBlur=Eigen::MatrixXd::Constant(1,1,1.1208086804222452);
+    }
+    bool pixelsMatch=focalPixels.rows()==stack.img.dimension(0) && focalPixels.cols()==stack.img.dimension(1) &&
+        focalPixels.rows()==expectedFocal.rows() && focalPixels.cols()==expectedFocal.cols() &&
+        blurPixels.rows()==expectedBlur.rows() && blurPixels.cols()==expectedBlur.cols();
+    if (pixelsMatch) {
+        pixelsMatch=focalPixels.allFinite() && blurPixels.allFinite() &&
+            (focalPixels.array()>=0).all() && (focalPixels.array()<=255).all() &&
+            (blurPixels.array()>=0).all() && (blurPixels.array()<=255).all() &&
+            ((focalPixels-expectedFocal).array().abs()<=1e-4).all() &&
+            ((blurPixels-expectedBlur).array().abs()<=1e-4).all();
+    }
+    std::cout << "期待出力 focalPixels:\n" << expectedFocal << "\n実際の出力 focalPixels:\n" << focalPixels
+              << "\n期待出力 blurPixels（最終候補）:\n" << expectedBlur
+              << "\n実際の出力 blurPixels:\n" << blurPixels << '\n';
     // shape確認後、丸めずに全候補MSEと固定期待値を比較する。
     bool passed = mse.size()==count && mse.size()==expectedMSE.size() && mse.allFinite() &&
         (mse.array()>=0).all() && std::isfinite(optNear) && std::isfinite(optFar) &&
@@ -80,7 +118,7 @@ bool runCase(const char* category, int number, const char* name,
     if (stack.img.dimensions()==original.img.dimensions()) {
         for (Eigen::Index i=0;i<stack.img.size();++i) if (stack.img.data()[i]!=original.img.data()[i]) unchanged=false;
     }
-    passed = passed && unchanged && depthsMatch;
+    passed = passed && unchanged && depthsMatch && pixelsMatch;
     std::cout << "実際の出力 optNear: " << optNear << "、optFar: " << optFar << "\n実際の出力 MSEResult:\n" << mse
               << "\n入力保持: " << (unchanged?"合格":"不合格") << "\n期待出力との比較: " << (passed?"一致":"不一致")
               << "\n[" << category << ' ' << number << "] " << (passed?"合格":"不合格") << '\n';

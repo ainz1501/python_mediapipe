@@ -486,7 +486,7 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     return {blurKernel, b, sigma, beforeBlurKernel};
 }
 
-std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
+std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
     Eigen::Index y, Eigen::Index x, int maxKernelSize,
     double near, double far, int SamplingNum) {
@@ -499,10 +499,10 @@ std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     const Eigen::Index imageCount = focalStack.img.dimension(0);
     const Eigen::Index channelCount = focalStack.img.dimension(1);
     // 処理フロー 3: 各候補を取り出し、画素値の内部行列を用意する。
+    Eigen::MatrixXd focalPixels(imageCount, channelCount);
+    Eigen::MatrixXd blurPixels(imageCount, channelCount);
     for (Eigen::Index i = 0; i < SamplingNum; ++i) {
         const double depth = depthSamples(i);
-        Eigen::MatrixXd focalPixels(imageCount, channelCount);
-        Eigen::MatrixXd blurPixels(imageCount, channelCount);
         // 処理フロー 4: 各画像の対象画素の全チャネル値を格納する。
         for (Eigen::Index k = 0; k < imageCount; ++k) {
             for (Eigen::Index c = 0; c < channelCount; ++c) {
@@ -536,8 +536,8 @@ std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
         optNear = depthSamples(optMSEIdx - 1);
         optFar = depthSamples(optMSEIdx + 1);
     }
-    // 処理フロー 10: 近側・遠側のdouble値、MSE配列、候補深度配列の順で返す。
-    return {optNear, optFar, MSEResult, depthSamples};
+    // 処理フロー 10: 近側・遠側の深度、最終候補の元画素・生成画素、MSE配列、候補深度配列の順で返す。
+    return {optNear, optFar, focalPixels, blurPixels, MSEResult, depthSamples};
 }
 
 double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,

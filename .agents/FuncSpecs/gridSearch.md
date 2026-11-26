@@ -8,25 +8,26 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 ## C++版（2026-11-25）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<double,double,Eigen::VectorXd,Eigen::VectorXd> gridSearch(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, double near = depthFromDefocusDefaults::nearDepth, double far = depthFromDefocusDefaults::farDepth, int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);`
-- CHWのTensor画像と実FocalStackを受け取り、optNear、optFar、候補順のMSEResult、候補深度配列depthSamplesの順で返す。両配列はSamplingNum要素のVectorXdで、同じインデックスが対応する。座標はy・xの順。画像・スタックの全プロパティを変更しない。
+- `std::tuple<double,double,Eigen::MatrixXd,Eigen::MatrixXd,Eigen::VectorXd,Eigen::VectorXd> gridSearch(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, double near = depthFromDefocusDefaults::nearDepth, double far = depthFromDefocusDefaults::farDepth, int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);`
+- CHWのTensor画像と実FocalStackを受け取り、optNear、optFar、focalPixels、blurPixels、候補順のMSEResult、候補深度配列depthSamplesの順で返す。追加行列はMatrixXdの(K,C)で、最後に評価した候補（depth=far）の値を返す。最小候補の行列ではない。両候補配列はSamplingNum要素のVectorXdで、同じインデックスが対応する。座標はy・xの順。画像・スタックの全プロパティを変更しない。
 - 入力チェックは既存C++方針で省略し、本文の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
-- 本文の処理フロー1〜10と目視チェック8項目を適用する。linspaceはVectorXd::LinSpaced、argminは昇順走査して厳密な減少時だけインデックスを更新する処理へ置き換え、同点時は先頭を保つ。フロー10と最後の目視項目はoptNear、optFar、MSEResult、depthSamplesの順に返すことを確認する。Python版の戻り値は変更しない。
+- 本文の処理フロー1〜10と目視チェック8項目を適用する。linspaceはVectorXd::LinSpaced、argminは昇順走査して厳密な減少時だけインデックスを更新する処理へ置き換え、同点時は先頭を保つ。フロー3では行列をループ外で用意し、候補ごとに全要素を上書きする。フロー10と最後の目視項目はoptNear、optFar、focalPixels、blurPixels、MSEResult、depthSamplesの順に返すことを確認する。Python版の戻り値は変更しない。
 - カーネル生成とMSEの補助出力は使用せず、どちらもtupleの第1要素だけを取得する。focalPixels・blurPixelsはK×C、calcMSEへは両方を転置したC×Kを渡す。calcBlurPixelへはx・yの順に渡す。
 - ヘッダ上部へ変更可能なinline変数nearDepth=0.1、farDepth=10.0、depthSamplingNum=100を追加する。サイズは既存のmaxKernelSize=17を参照する。カーネル生成へのminBlurRadiusは本文どおり2を明示指定する。
 
 ### C++版のテスト
 
 - `src/other/test/gridSearchTest.cpp`で実関数と実補助関数を一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。AIF画像`(2,3,3)`、焦点スタック`(2,2,3,3)`、座標`y=1,x=1`、`maxKernelSize=3`、`near=1.0,far=5.0,SamplingNum=5`を使用する。画像値は0〜20の固定整数、光学値はfocalLength=0.05、focusDistance=[1.0,2.0]、apertureDiameter=0.01、pixelSize=0.000005とする。用意済みの入力を実gridSearchへ渡し、optNear、optFar、MSEResult、depthSamplesだけを表示する。画像が各チャネルの中央に対して線形に並び、対称カーネルでは中央値が保持されるため、数学上のMSEは全候補0.5、候補深度は[1,2,3,4,5]。実計算では丸め誤差によりMSEに微小差が生じるため、区間は返却MSEを厳密比較した最小候補の隣接深度と照合する。今回の実行では3mと5mが0.49999999999999911で最小となり、先頭の3mによる区間(2,4)を返した。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。AIF画像`(2,3,3)`、焦点スタック`(2,2,3,3)`、座標`y=1,x=1`、`maxKernelSize=3`、`near=1.0,far=5.0,SamplingNum=5`を使用する。画像値は0〜20の固定整数、光学値はfocalLength=0.05、focusDistance=[1.0,2.0]、apertureDiameter=0.01、pixelSize=0.000005とする。用意済みの入力を実gridSearchへ渡し、optNear、optFar、focalPixels、blurPixels、MSEResult、depthSamplesだけを表示する。追加行列は最終候補5mの値で、focalPixels=[[5,15],[6,16]]、blurPixelsは両画像とも[5,15]を期待する。画像が各チャネルの中央に対して線形に並び、対称カーネルでは中央値が保持されるため、数学上のMSEは全候補0.5、候補深度は[1,2,3,4,5]。実計算では丸め誤差によりMSEに微小差が生じるため、区間は返却MSEを厳密比較した最小候補の隣接深度と照合する。今回の実行では3mと5mが0.49999999999999911で最小となり、先頭の3mによる区間(2,4)を返した。
 - 個別1〜4: 2画像・2チャネル・2×2の1〜16と先頭画像のAIF、画素サイズ1、y=0・x=1。既定省略・既定明示ではMSE全100要素32と区間(0.1,0.2)、候補[1,2,3]は(1,2)、2候補・サイズ1は(1,3)を確認する。
 - 個別5: 2画像・2チャネル・2×3画像を用い、y=0・x=1でMSE全3要素337を確認する。AIFは先頭画像、画像0はC=0が1〜6、C=1が7〜12。画像1は対象画素だけC=0が20、C=1が40、その他0。座標順・画像順・チャネル対応を確認する。
 - 個別6〜8: 本文の1画素9の合焦候補が先頭・内部・末尾となる3ケース。独立Decimal計算（60桁）の全候補MSEと区間を比較する。
 - 個別9: 公開設定をサイズ1・near=1・far=3・候補数2へ変更し、省略呼び出しがMSE[32,32]・区間(1,3)を返すことを確認し、設定を戻す。
 - 統合1: makeGaussianBlurKernel仕様の既知入力と候補[1,2,3]でMSE[10,2.2035441384018838,2.2453635274327951]・区間(1,3)を確認する。
 - 統合2〜4: 本文の3×3インパルス画像と独立計算した1・3・5mのボケ画像を用い、候補5要素すべてのMSE、先頭・内部・末尾の唯一の最小候補と期待区間を確認する。
-- 4戻り値の型、MSE配列の要素数・有限・非負、探索範囲内の区間、固定期待値、全入力保持を検証する。depthSamplesも全ケースで型・要素数・有限・昇順・両端を確認し、固定候補配列（既定は0.1,0.2,...,10.0、2候補は[1,3]、3候補は[1,2,3]、5候補は[1,2,3,4,5]）と比較する。MSE配列との要素数・インデックスの対応も確認する。浮動小数点比較はrtol=0、atol=1e-4、型・要素数は完全一致。
+- 6戻り値の型、MSE配列の要素数・有限・非負、探索範囲内の区間、固定期待値、全入力保持を検証する。depthSamplesも全ケースで型・要素数・有限・昇順・両端を確認し、固定候補配列（既定は0.1,0.2,...,10.0、2候補は[1,3]、3候補は[1,2,3]、5候補は[1,2,3,4,5]）と比較する。MSE配列との要素数・インデックスの対応も確認する。浮動小数点比較はrtol=0、atol=1e-4、型・要素数は完全一致。
 - 関連するmakeGaussianBlurKernel・calcBlurPixel・calcMSEの専用C++テストも実行する。C++では内部変数を観測するためのAPIや関数置換を追加せず、全候補MSEの既知値と目視の行列生成・転置順で接続を確認する。
+- 追加2行列は全ケースで型MatrixXd・shape(K,C)・有限・値域0〜255・固定期待値を確認する。共通入力はfocalPixels=[[2,6],[10,14]]、blurPixels=[[2,6],[2,6]]。長方形は[[2,8],[20,40]]と[[2,8],[2,8]]。個別6〜8の最終生成画素は独立Decimal計算の1.0058722558643327、1.023643889457404、9。統合1は元画素[[2],[4]]、生成画素[[1.2994808675949028],[6]]。統合2〜4は最終候補5mの生成画素1.1208086804222452を返すことを確認する。表示プログラムも既存入力を保持して6出力を受け取り、追加行列を表示する。
 - 未検証: optimizeDepthMap・goldenSectionSearchのC++版は未実装。実装後に取得区間が黄金分割探索へ渡ることと、本文の同点入力の終了深度を検証する。今回の完了は実補助関数を用いたグリッド探索を対象とし、最終深度精度の保証とは区別する。
 
 ## 実装段階
