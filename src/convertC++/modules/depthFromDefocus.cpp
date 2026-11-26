@@ -539,3 +539,31 @@ std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     // 処理フロー 10: 近側・遠側のdouble値、MSE配列、候補深度配列の順で返す。
     return {optNear, optFar, MSEResult, depthSamples};
 }
+
+double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
+                    const FocalStack& focalStack, Eigen::Index y, Eigen::Index x) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: K・Cを取得し、元画素・生成画素の格納用配列を用意する。
+    const Eigen::Index K = focalStack.img.dimension(0);
+    const Eigen::Index C = focalStack.img.dimension(1);
+    Eigen::MatrixXd focalPixels(K, C);
+    Eigen::MatrixXd blurPixels(K, C);
+    // 処理フロー 2: 各画像の対象画素の全チャネル値を格納する。
+    for (Eigen::Index k = 0; k < K; ++k) {
+        for (Eigen::Index c = 0; c < C; ++c) {
+            focalPixels(k, c) = focalStack.img(k, c, y, x);
+        }
+        // 処理フロー 3: デフォルト設定を使い、同じ画像の光学値からカーネルを取得する。
+        const auto kernelResult = makeGaussianBlurKernel(
+            depth, focalStack.focalLength, focalStack.focusDistance(k),
+            focalStack.apertureDiameter, focalStack.pixelSize);
+        const auto& blurKernel = std::get<0>(kernelResult);
+        // 処理フロー 4: x・yの順に渡し、生成した全チャネル値を格納する。
+        blurPixels.row(k) = calcBlurPixel(AIFImage, blurKernel, x, y).transpose();
+    }
+    // 処理フロー 5: 両配列を(C,K)へ転置し、全画像・全チャネルのMSEを取得する。
+    const double MSE = std::get<0>(calcMSE(blurPixels.transpose(), focalPixels.transpose()));
+    // 処理フロー 6: 取得したMSEを返す。
+    return MSE;
+}

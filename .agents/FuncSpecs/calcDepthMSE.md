@@ -14,6 +14,26 @@
 
 Python
 
+## C++版（2026-11-26）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `double calcDepthMSE(double depth, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);`
+- 本文の引数順・単位・前提条件を適用し、doubleのMSE1つを返す。入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系ケースは適用しない。
+- 処理フロー1〜6と目視チェック6項目を適用する。内部行列はMatrixXdのK×C。カーネル生成の第1戻り値だけを取得し、calcBlurPixelへx・yの順で渡す。両行列を転置したC×KをcalcMSEへ渡し、tupleの第1要素だけを返す。
+- makeGaussianBlurKernelへは必須5引数だけを渡し、サイズ・閾値は省略する。ヘッダ上部の変更可能なdepthFromDefocusDefaults::maxKernelSize（初期17）・minBlurRadius（初期2）を呼び出し時に使用する。本関数に同じ設定を重複定義しない。
+
+### C++版のテスト
+
+- `src/other/test/calcDepthMSETest.cpp`で実関数と実補助関数を一括実行する。test.cppは変更しない。
+- 個別1〜4: 本文の2画像・2チャネル・2×2共通入力を使用し、AIFそのまま32、AIF+1で25、別座標32、ゼロAIFで84を確認する。
+- 個別5〜6: 合焦1画素9で0、入力255・生成0で65025を確認する。
+- 個別7: 2画像・2チャネル・2×3入力で軸順を確認する。画像0はチャネルごとに1〜6・7〜12、画像1は(y,x)=(0,1)の2チャネルだけ20・40で他0、AIFは画像0。画素サイズ1の実恒等カーネルで期待MSE337。
+- 統合1: 本文のsigma=2・既定17×17カーネルの既知入力で期待MSE0.12824364321614135。
+- 統合2〜3: 同じ入力で公開設定をサイズ3・閾値2へ変更すると期待MSE1.3858249257145004（独立Decimal精度60桁）、次に閾値3へ変更すると恒等カーネルになり期待MSE81。実行後に元の設定へ戻し、関数の差し替えは行わない。
+- 各ケースでdouble型・有限・非負・65025以下、固定期待値との一致（rtol=0、atol=1e-4）、入力画像・FocalStack全プロパティ保持、実行時のカーネル設定値を確認・表示する。
+- C++では内部観測のためのAPIや関数置換を追加せず、固定期待MSEと目視の行列生成・転置順で接続を確認する。関連するカーネル生成・画素積和・MSEの専用C++テストも実行する。
+- 未検証: goldenSectionSearchのC++版は未実装。実装後にZ3・Z4の実MSEによる左右の選択・3回反復・上限停止・本文の終了深度を検証する。最終深度推定精度は今回保証しない。
+
 ## 実装段階
 
 入力検証と処理フロー1〜6を実装する。既存のmakeGaussianBlurKernel()・calcBlurPixel()・calcMSE()をそのまま使用し、候補深度の実MSEを返す。既存の補助関数の処理は変更しない。

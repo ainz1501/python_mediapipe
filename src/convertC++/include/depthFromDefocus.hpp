@@ -117,3 +117,9 @@ std::tuple<double, double, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     double near = depthFromDefocusDefaults::nearDepth,
     double far = depthFromDefocusDefaults::farDepth,
     int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);
+
+// 候補深度1つの対象画素MSEを返す。座標はy、xの順。
+// CHW画像とKCHWスタックの対応・有効な光学値・正の深度・画像内座標は呼び出し側が保証する。
+// カーネルサイズと閾値はmakeGaussianBlurKernelの現在のデフォルト値を使用する。
+double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
+                    const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);
