@@ -1,6 +1,7 @@
 #include "depthFromDefocus.hpp"
 
 #include <cmath>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -566,4 +567,38 @@ double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
     const double MSE = std::get<0>(calcMSE(blurPixels.transpose(), focalPixels.transpose()));
     // 処理フロー 6: 取得したMSEを返す。
     return MSE;
+}
+
+double goldenSectionSearch(double optNear, double optFar,
+                           const Eigen::Tensor<double, 3>& AIFImage,
+                           const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
+                           int maxIteretionLim, double comvergenceTolerance) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: 探索区間・画像全体・対象座標・反復条件を受け取る。
+    // 処理フロー 2: 探索区間と反復回数を初期化する。
+    double Z1 = optNear;
+    double Z2 = optFar;
+    int iterationCount = 0;
+    // 処理フロー 3: 黄金比を求める。
+    const double phi = (1.0 + std::sqrt(5.0)) / 2.0;
+    while (true) {
+        // 処理フロー 4: 現在の区間で左側の評価点Z3を求める。
+        const double Z3 = Z1 + (Z2 - Z1) / (1.0 + phi);
+        // 処理フロー 5: 右側の評価点Z4を求める。
+        const double Z4 = Z1 + (Z2 - Z3);
+        // 処理フロー 6: Z3における対象画素のMSEを取得する。
+        const double e3 = calcDepthMSE(Z3, AIFImage, focalStack, y, x);
+        // 処理フロー 7: 同じ条件でZ4におけるMSEを取得する。
+        const double e4 = calcDepthMSE(Z4, AIFImage, focalStack, y, x);
+        // 処理フロー 8: MSEを比較し、同点なら左側の区間を残す。
+        if (e4 < e3) Z1 = Z3;
+        else Z2 = Z4;
+        // 処理フロー 9: 反復回数を1増やす。
+        ++iterationCount;
+        // 処理フロー 10: 反復上限またはMSE閾値に達したら終了する。
+        if (iterationCount >= maxIteretionLim || std::min(e3, e4) <= comvergenceTolerance) {
+            // 処理フロー 11: 最終反復でMSEが小さい深度を返し、同点はZ3を選ぶ。
+            return e4 < e3 ? Z4 : Z3;
+        }
+    }
 }

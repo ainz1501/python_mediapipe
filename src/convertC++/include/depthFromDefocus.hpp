@@ -14,6 +14,8 @@ inline int minBlurRadius = 2;
 inline double nearDepth = 0.1;
 inline double farDepth = 10.0;
 inline int depthSamplingNum = 100;
+inline int goldenSectionMaxIteration = 100;
+inline double goldenSectionTolerance = 0.01;
 }
 
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
@@ -123,3 +125,12 @@ std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Ei
 // カーネルサイズと閾値はmakeGaussianBlurKernelの現在のデフォルト値を使用する。
 double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
                     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);
+
+// 黄金分割で1画素の深度を探索する。最終2評価点のうち低MSEの深度を返し、同点は左側。
+// MSE閾値は区間幅ではなく対象画素の誤差。画像・光学値・座標はcalcDepthMSEと同じ条件。
+// 0<optNear<optFar、反復上限1以上、有限非負のMSE閾値、目的関数の単峰性を呼び出し側が保証する。
+double goldenSectionSearch(
+    double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage,
+    const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
+    int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration,
+    double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);

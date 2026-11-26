@@ -16,6 +16,28 @@ gridSearch()で取得した区間を黄金分割探索し、生成ボケ画像�
 
 Python
 
+## C++版（2026-11-26）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `double goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
+- 本文と同じ引数順・単位・前提条件で、最終反復の低MSE側の深度doubleを1つ返す。同点はZ3。引数の綴りは既存Python版に合わせる。
+- 入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系テストは適用しない。
+- 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min、最終返却値はdoubleとする。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。
+- ヘッダ上部へ変更可能なinline変数goldenSectionMaxIteration=100、goldenSectionTolerance=0.01を追加する。許容誤差は深度幅ではなくMSEの閾値。カーネル設定は実calcDepthMSEの呼び出し先の既定値を使い、本関数内で指定しない。
+
+### C++版のテスト
+
+- `src/other/test/goldenSectionSearchTest.cpp`で実関数と実補助関数を一括実行する。test.cppは変更しない。
+- 個別1〜4: 本文の同じ画像2枚・2チャネル・2×2・画素サイズ1でMSE0。区間[1,2]の既定省略・明示は1.381966011250105、[4.9,5.1]は4.976393202250021、上限1・閾値0も1.381966011250105。
+- 個別5: AIFを全画素+1として実MSE1とし、閾値1と等しい場合は初回Z3で停止する。
+- 個別6: 同じ正のMSE1で上限3・閾値0とし、同点で左区間を3回更新した最終Z3=1.1458980337503155を返す。
+- 個別7〜9: 本文の非自明なGaussian入力で右更新1回（3.618033988749895）・右更新3回（3.8541019662496847）・左更新1回（1.2145898033750315）を確認する。MSEが閾値0より正のまま反復上限で停止する。
+- 個別10: 公開設定を上限3・閾値0へ変更し、MSE1の省略呼び出しが1.1458980337503155を返すことを確認し、設定を戻す。
+- 統合1〜2: 実gridSearchの区間[0.1,0.2]を渡す。MSE0の同一画像では初回深度0.13819660112501053、MSE32の同点画像では既定100反復で下限0.1に近づくことを確認する。gridSearchからは6要素tupleの先頭2要素を取得する。
+- 各ケースで戻り値double・有限・入力区間内・固定期待値との一致（rtol=0、atol=1e-4）、画像・FocalStack全プロパティ保持を検証する。実calcDepthMSEの専用テストも実行する。
+- C++では読み取り専用トレースのための公開APIや実装差し替えを追加しない。評価順と区間更新・カウント後の停止順は目視し、分岐・3回反復・停止条件の結果は既知の返却深度で確認する。
+- 未検証: C++版optimizeDepthMapは未実装。実装後に深度マップへの接続を検証する。実画像の真の最適深度・推定精度は今回保証しない。
+
 ## 実装段階
 
 主関数の入力検証と処理フロー1〜11を実装済み。calcDepthMSE()も実装し、実MSEによる同点・左右の選択・3回反復・反復上限単独での停止を確認する。実画像の真の最適深度と推定精度は未検証とする。
