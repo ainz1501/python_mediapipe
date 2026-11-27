@@ -29,26 +29,24 @@ int main() {
     const FocalStack focalStack(img, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
 
-    // 入力準備: 中央座標と探索条件を設定する。深度候補は1、2、3、4、5mとなる。
+    // 入力準備: 中央座標と探索条件を設定する。
     const Eigen::Index y = 1;
     const Eigen::Index x = 1;
-    const int maxKernelSize = 3;
-    const double near = 1.0;               // 探索範囲の近側 [m]
-    const double far = 5.0;                // 探索範囲の遠側 [m]
-    const int SamplingNum = 5;
+    const double optNear = 2.0;  // 探索下限 [m]
+	const double optFar = 4.0;   // 探索上限 [m]
+	const int maxIteretionLim = 5;
+	const double comvergenceTolerance = 0.01; // MSE閾値
 
-    // 対象の実行: 用意した入力を渡し、6つの戻り値を受け取る。
-    const auto [optNear, optFar, focalPixels, blurPixels, MSEResult, depthSamples] = gridSearch(
-        AIFImage, focalStack, y, x, maxKernelSize, near, far, SamplingNum);
+
+    // 対象の実行: 用意した入力を渡し、深度と黄金比を受け取る。
+    const auto [depth, phi] = goldenSectionSearch(
+        optNear, optFar, AIFImage, focalStack, y, x,
+        maxIteretionLim, comvergenceTolerance);
 
     // 関数の各戻り値だけを表示する。
     std::cout << std::setprecision(17)
-              << "optNear: " << optNear << '\n'
-              << "optFar: " << optFar << '\n'
-              << "focalPixels:\n" << focalPixels << '\n'
-              << "blurPixels:\n" << blurPixels << '\n'
-              << "MSEResult:\n" << MSEResult << '\n'
-              << "depthSamples:\n" << depthSamples << '\n';
+              << "depth: " << depth << '\n'
+              << "phi: " << phi << '\n';
 
     return 0;
 }
