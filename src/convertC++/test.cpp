@@ -34,19 +34,25 @@ int main() {
     const Eigen::Index x = 1;
     const double optNear = 2.0;  // 探索下限 [m]
 	const double optFar = 4.0;   // 探索上限 [m]
-	const int maxIteretionLim = 5;
+	const int maxIteretionLim = 1;
 	const double comvergenceTolerance = 0.01; // MSE閾値
 
 
-    // 対象の実行: 用意した入力を渡し、深度と黄金比を受け取る。
-    const auto [depth, phi] = goldenSectionSearch(
+    // 対象の実行: 用意した入力を渡し、8つの戻り値を受け取る。
+    const auto [depth, phi, Z1, Z2, Z3, Z4, e3, e4] = goldenSectionSearch(
         optNear, optFar, AIFImage, focalStack, y, x,
         maxIteretionLim, comvergenceTolerance);
 
     // 関数の各戻り値だけを表示する。
     std::cout << std::setprecision(17)
               << "depth: " << depth << '\n'
-              << "phi: " << phi << '\n';
+              << "phi: " << phi << '\n'
+			  << "Z1: " << Z1 << '\n'
+			  << "Z2: " << Z2 << '\n'
+			  << "Z3: " << Z3 << '\n'
+			  << "Z4: " << Z4 << '\n'
+              << "e3: " << e3 << '\n'
+              << "e4: " << e4 << '\n';
 
     return 0;
 }

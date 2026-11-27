@@ -569,7 +569,7 @@ double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
     return MSE;
 }
 
-std::pair<double, double> goldenSectionSearch(double optNear, double optFar,
+std::tuple<double, double, double, double, double, double, double, double> goldenSectionSearch(double optNear, double optFar,
                            const Eigen::Tensor<double, 3>& AIFImage,
                            const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
                            int maxIteretionLim, double comvergenceTolerance) {
@@ -598,8 +598,8 @@ std::pair<double, double> goldenSectionSearch(double optNear, double optFar,
         ++iterationCount;
         // 処理フロー 10: 反復上限またはMSE閾値に達したら終了する。
         if (iterationCount >= maxIteretionLim || std::min(e3, e4) <= comvergenceTolerance) {
-            // 処理フロー 11: 最終反復でMSEが小さい深度とphiを返し、同点はZ3を選ぶ。
-            return {e4 < e3 ? Z4 : Z3, phi};
+            // 処理フロー 11: 深度、phi、更新後のZ1・Z2、最終Z3・Z4、e3・e4の順で返す。同点はZ3を選ぶ。
+            return {e4 < e3 ? Z4 : Z3, phi, Z1, Z2, Z3, Z4, e3, e4};
         }
     }
 }
@@ -629,7 +629,7 @@ Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                 depthFromDefocusDefaults::goldenSectionMaxIteration,
                 depthFromDefocusDefaults::goldenSectionTolerance);
             // 処理フロー 5: 取得した深度を対応する画素へ格納する。
-            depthMap(y, x) = searchResult.first;
+            depthMap(y, x) = std::get<0>(searchResult);
         }
     }
     // 処理フロー 6: 全画素の処理後、深度マップを返す。

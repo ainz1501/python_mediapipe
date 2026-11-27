@@ -19,16 +19,16 @@ Python
 ## C++版（2026-11-26）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::pair<double,double> goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
-- 本文と同じ引数順・単位・前提条件で、最終反復の低MSE側の深度double、黄金比phiのdoubleをこの順に返す。同点はZ3。引数の綴りは既存Python版に合わせる。
+- `std::tuple<double,double,double,double,double,double,double,double> goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
+- 本文と同じ引数順・単位・前提条件で、深度、phi、更新後のZ1・Z2、最終評価点Z3・Z4、それぞれのMSEであるe3・e4をこの順で返す（全てdouble）。同点はZ3。引数の綴りは既存Python版に合わせる。
 - 入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系テストは適用しない。
-- 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min。ユーザー指定によりC++版フロー4では`Z3 = (Z2 + phi * Z1) / (1.0 + phi)`をそのまま使用する。フロー11と返却に関する目視項目は深度・phiの順で返すことを確認する。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。Python版は変更しない。
+- 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min。ユーザー指定によりC++版フロー4では`Z3 = (Z2 + phi * Z1) / (1.0 + phi)`をそのまま使用する。フロー11と返却に関する目視項目は深度、phi、Z1、Z2、Z3、Z4、e3、e4の順で返すことを確認する。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。Python版は変更しない。
 - ヘッダ上部へ変更可能なinline変数goldenSectionMaxIteration=100、goldenSectionTolerance=0.01を追加する。許容誤差は深度幅ではなくMSEの閾値。カーネル設定は実calcDepthMSEの呼び出し先の既定値を使い、本関数内で指定しない。
 
 ### C++版のテスト
 
 - `src/other/test/goldenSectionSearchTest.cpp`で実関数と実補助関数を一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。用意済みのAIF画像`(2,3,3)`とFocalStack`(2,2,3,3)`、座標`y=1,x=1`、区間`optNear=2.0,optFar=4.0`、`maxIteretionLim=5,comvergenceTolerance=0.01`を実関数へ渡し、戻り値depthとphiだけを表示する。入力は保持し、深度の有限性・区間内と黄金比の既知値1.618033988749895を確認する。カーネル設定は呼び出し先の既定値を使う。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。用意済みのAIF画像`(2,3,3)`とFocalStack`(2,2,3,3)`、座標`y=1,x=1`、区間`optNear=2.0,optFar=4.0`、`maxIteretionLim=1,comvergenceTolerance=0.01`を実関数へ渡し、8戻り値だけを表示する。入力は保持し、深度の有限性・区間内と黄金比の既知値1.618033988749895、Z3=2.76393202250021、Z4=3.23606797749979を確認する。e3・e4は有限かつ非負で、比較結果が返却深度・更新後区間と対応することを確認する。カーネル設定は呼び出し先の既定値を使う。
 - 個別1〜4: 本文の同じ画像2枚・2チャネル・2×2・画素サイズ1でMSE0。区間[1,2]の既定省略・明示は1.381966011250105、[4.9,5.1]は4.976393202250021、上限1・閾値0も1.381966011250105。
 - 個別5: AIFを全画素+1として実MSE1とし、閾値1と等しい場合は初回Z3で停止する。
 - 個別6: 同じ正のMSE1で上限3・閾値0とし、同点で左区間を3回更新した最終Z3=1.1458980337503155を返す。

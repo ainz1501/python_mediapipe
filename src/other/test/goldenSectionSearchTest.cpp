@@ -37,7 +37,9 @@ bool runCase(const char* category,int number,const char* name,double near,double
     // 実関数・実補助関数を使用し、入出力や実装を差し替えない。
     const Eigen::Tensor<double,3> originalImage=image;
     const FocalStack original=stack;
-    const auto [actual,phi]=omit ? goldenSectionSearch(near,far,image,stack,y,x) : goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);
+    const auto result=omit ? goldenSectionSearch(near,far,image,stack,y,x) : goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);
+    const auto actual = std::get<0>(result);
+    const auto phi = std::get<1>(result);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,double>);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(phi)>,double>);
     // 黄金比の追加出力を固定期待値と比較する。
