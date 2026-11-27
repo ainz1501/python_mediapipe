@@ -11,12 +11,13 @@
 - `Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack);`
 - 入力はCHW Tensor画像と実FocalStack、出力は(H,W)のMatrixXd深度マップ1つ（単位m）。入力画像・FocalStack全プロパティは変更しない。
 - 入力チェックは継続中のC++変換方針で省略し、本文の画像・光学値と補助関数の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
-- 本文の処理フロー1〜6と目視チェック7項目を適用する。各画素でgridSearchの6要素tupleの先頭2つを黄金分割の区間として渡し、goldenSectionSearchのpairの第1要素である深度を格納する。テスト用の補助出力は深度として使用しない。
+- 本文の処理フロー1〜6と目視チェック7項目を適用する。各画素でgridSearchの6要素tupleの先頭2つを黄金分割の区間として渡し、goldenSectionSearchの8要素tupleの第1要素である深度を格納する。テスト用の補助出力は深度として使用しない。
 - 両補助関数へ探索条件を明示して渡す。値はヘッダ上部のdepthFromDefocusDefaults（maxKernelSize、nearDepth、farDepth、depthSamplingNum、goldenSectionMaxIteration、goldenSectionTolerance）を参照する。公開引数や重複する設定定義は追加しない。
 
 ### C++版のテスト
 
-- `src/other/test/optimizeDepthMapTest.cpp`で実関数と実補助関数を一括実行する。test.cppは変更しない。
+- `src/other/test/optimizeDepthMapTest.cpp`で実関数と実補助関数を一括実行する。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。用意済みのAIF画像`(2,3,3)`とFocalStack`(2,2,3,3)`を実optimizeDepthMapへ直接渡し、戻り値depthMapだけを3×3行列で表示する。入力画像と光学条件は保持し、探索条件はヘッダの既定値を使用する。出力のshape・有限性・探索範囲内を確認する。
 - 個別1: 本文の1×2 AIF=[0,255]、2画像の焦点スタック=[0,255]と[255,0]、画素サイズ1。正の実MSEが同点で、既定100反復の出力は両画素0.1と許容誤差内で一致する。
 - 個別2〜4: 同じ画像の2チャネル2×2、ゼロの1チャネル3×2、合焦値9の1画素。実MSE0で、既定区間の初回評価点0.13819660112501053を全画素に返す。
 - 統合1: 1画像・1チャネル・2×3、AIF全0、焦点画像[[0,1,0],[1,0,1]]、画素サイズ1。期待深度は[[0.13819660112501053,0.1,0.13819660112501053],[0.1,0.13819660112501053,0.1]]。各画素の異なるMSEによる停止・格納位置と実探索接続を確認する。
