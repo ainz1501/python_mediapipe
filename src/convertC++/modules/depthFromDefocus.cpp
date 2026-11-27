@@ -635,3 +635,47 @@ Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
     // 処理フロー 6: 全画素の処理後、深度マップを返す。
     return depthMap;
 }
+
+Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap,
+                                      const FocalStack& focalStack, int maxKernelSize) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: depthMap・focalStackを受け取り、画像枚数と高さ・幅を取得する。
+    const Eigen::Index K = focalStack.img.dimension(0);
+    const Eigen::Index H = focalStack.img.dimension(2);
+    const Eigen::Index W = focalStack.img.dimension(3);
+    // 処理フロー 2: shape (K * H * W, H * W)の行列を0で初期化する。
+    Eigen::MatrixXd gaussianFullKernel = Eigen::MatrixXd::Zero(K * H * W, H * W);
+    // 処理フロー 3: 焦点スタック画像のインデックスkを取り出す。
+    for (Eigen::Index k = 0; k < K; ++k) {
+        // 処理フロー 4: 各画像の画素座標(y, x)を取り出す。
+        for (Eigen::Index y = 0; y < H; ++y) {
+            for (Eigen::Index x = 0; x < W; ++x) {
+                // 処理フロー 5: 深度・画像kの光学条件・指定サイズを渡し、局所カーネルを取得する。
+                const Eigen::MatrixXd blurKernel = std::get<0>(makeGaussianBlurKernel(
+                    depthMap(y, x), focalStack.focalLength, focalStack.focusDistance(k),
+                    focalStack.apertureDiameter, focalStack.pixelSize, maxKernelSize));
+                // 処理フロー 6: 画像kと対象画素から出力行列の行番号を求める。
+                const Eigen::Index fullRow = k * H * W + y * W + x;
+                // 処理フロー 7: 局所カーネルの中心位置を取得する。
+                const Eigen::Index r = blurKernel.rows() / 2;
+                // 処理フロー 8: 相対座標v・uをそれぞれ-rからrまで取り出す。
+                for (Eigen::Index v = -r; v <= r; ++v) {
+                    for (Eigen::Index u = -r; u <= r; ++u) {
+                        // 処理フロー 9: 参照するAIF画素の座標を求め、画像内外を判定する。
+                        const Eigen::Index refY = y + v;
+                        const Eigen::Index refX = x + u;
+                        if (refY >= 0 && refY < H && refX >= 0 && refX < W) {
+                            // 処理フロー 10: 画像内の列へ、反転しないカーネルの重みを配置する。
+                            const Eigen::Index col = refY * W + refX;
+                            gaussianFullKernel(fullRow, col) = blurKernel(v + r, u + r);
+                        }
+                    }
+                }
+                // 処理フロー 11: 境界の再正規化はせず、次の画素・画像へ進む。
+            }
+        }
+    }
+    // 処理フロー 12: 全画像・全画素の配置後、カーネル行列を返す。
+    return gaussianFullKernel;
+}

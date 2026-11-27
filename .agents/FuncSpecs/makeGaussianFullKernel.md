@@ -15,6 +15,23 @@
 
 Python
 
+## C++版（2026-11-27）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const FocalStack& focalStack, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize);`
+- depthMapは(H,W)のMatrixXd、画像は既存のKCHW FocalStack。戻り値は(KHW,HW)のMatrixXd密行列1つ。全入力を変更しない。本文の処理フロー1〜12と目視チェック8項目を適用する。
+- 既存C++変換方針に従い入力チェックを省略し、本文の前提条件は呼び出し側が保証する。Python固有の型・None・例外テストは適用しない。
+- maxKernelSizeの省略時はヘッダ上部の公開設定（初期値17）を使用する。局所カーネル関数へサイズを渡し、minBlurRadiusは省略して現在の公開設定（初期値2）を使用する。4要素tupleの先頭の正規化済みカーネルだけを配置する。
+
+### C++版のテスト
+
+- `src/other/test/makeGaussianFullKernelTest.cpp`で実関数・実補助関数を一括実行する。個別1〜9は本文と同じ固定期待値・条件とし、全入力保持、MatrixXd型、shape、全要素の有限性・非負性、rtol=0・atol=1e-4での一致を確認する。
+- 個別10: サイズ設定を3に変更した省略呼び出しは個別7と一致し、閾値設定を3に変更した省略呼び出しは単位行列と一致する。サイズ17の明示指定はサイズ設定3に優先する。各設定は復元する。
+- 統合1: 本文の2チャネル行列積と固定期待値を比較する。統合2: 本文の2×2行列積と実makeGaussianBlurKernel・calcBlurPixelの積和を比較する。画素順はy*W+x、全画像の出力はk*H*W+y*W+xとする。
+- 統合3: AIF画像と焦点スタックを実optimizeDepthMapへ渡し、得た深度マップを本関数へ直接渡す。画素幅1・焦点距離0.05・合焦距離1・開口径0.01・同じ2×2画像では期待深度は全画素0.13819660112501053、生成行列は4×4単位行列、行列積は入力画像と一致する。
+- 関連するmakeGaussianBlurKernelの専用C++テストも実行する。仮置き・モック・入出力の差し替えは使用しない。
+- 未検証: 未実装C++版alternatingMinimization・optimizeAIFImageへの受け渡しとAIF最適化の精度。実装後に親処理の統合テストを行う。実写の深度推定精度は今回の対象外。
+
 ## 実装段階
 
 入力検証、局所カーネルの実計算、画像内の参照画素に対応する列への配置を実装する。既存のmakeGaussianBlurKernel()をそのまま使用する。AIF画像の最適化自体は本関数の責務に含めない。

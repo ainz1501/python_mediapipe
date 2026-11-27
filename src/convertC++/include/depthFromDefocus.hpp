@@ -139,3 +139,10 @@ std::tuple<double, double, double, double, double, double, double, double> golde
 // 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
 Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                                 const FocalStack& focalStack);
+
+// 全画像・全画素の局所Gaussian重みをまとめた(K*H*W, H*W)の密行列を返す。
+// depthMapは(H,W)の有限・正の深度。画像・光学値はFocalStackと同じ前提条件。
+// サイズは正の奇数。画像外の重みは除外し、境界で再正規化しない。
+Eigen::MatrixXd makeGaussianFullKernel(
+    const Eigen::MatrixXd& depthMap, const FocalStack& focalStack,
+    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize);
