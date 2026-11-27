@@ -37,8 +37,12 @@ bool runCase(const char* category,int number,const char* name,double near,double
     // 実関数・実補助関数を使用し、入出力や実装を差し替えない。
     const Eigen::Tensor<double,3> originalImage=image;
     const FocalStack original=stack;
-    const auto actual=omit ? goldenSectionSearch(near,far,image,stack,y,x) : goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);
+    const auto [actual,phi]=omit ? goldenSectionSearch(near,far,image,stack,y,x) : goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,double>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(phi)>,double>);
+    // 黄金比の追加出力を固定期待値と比較する。
+    const bool phiMatches=std::isfinite(phi) && std::abs(phi-1.618033988749895)<=1e-4;
+    std::cout << "期待出力 phi: 1.618033988749895\n実際の出力 phi: " << phi << '\n';
     // shape・画像値・光学値・派生プロパティが全て保持されることを確認する。
     bool unchanged=image.dimensions()==originalImage.dimensions() && stack.img.dimensions()==original.img.dimensions() &&
         stack.allImg.rows()==original.allImg.rows() && stack.allImg.cols()==original.allImg.cols() &&
@@ -52,7 +56,7 @@ bool runCase(const char* category,int number,const char* name,double near,double
     if (stack.img.dimensions()==original.img.dimensions()) {
         for (Eigen::Index i=0;i<stack.img.size();++i) if (stack.img.data()[i]!=original.img.data()[i]) unchanged=false;
     }
-    bool passed=std::isfinite(actual) && actual>=near && actual<=far && std::abs(actual-expected)<=1e-4 && unchanged;
+    bool passed=std::isfinite(actual) && actual>=near && actual<=far && std::abs(actual-expected)<=1e-4 && unchanged && phiMatches;
     // 非自明なGaussianのケースでは、返却点でもMSE閾値に未達であることを確認する。
     if (std::string(category)=="個別テスト" && number>=7 && number<=9) {
         const double error=calcDepthMSE(actual,image,stack,y,x);

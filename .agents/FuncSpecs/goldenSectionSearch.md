@@ -19,10 +19,10 @@ Python
 ## C++版（2026-11-26）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `double goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
-- 本文と同じ引数順・単位・前提条件で、最終反復の低MSE側の深度doubleを1つ返す。同点はZ3。引数の綴りは既存Python版に合わせる。
+- `std::pair<double,double> goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
+- 本文と同じ引数順・単位・前提条件で、最終反復の低MSE側の深度double、黄金比phiのdoubleをこの順に返す。同点はZ3。引数の綴りは既存Python版に合わせる。
 - 入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系テストは適用しない。
-- 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min、最終返却値はdoubleとする。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。
+- 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min。ユーザー指定によりC++版フロー4では`Z3 = (Z2 + phi * Z1) / (1.0 + phi)`をそのまま使用する。フロー11と返却に関する目視項目は深度・phiの順で返すことを確認する。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。Python版は変更しない。
 - ヘッダ上部へ変更可能なinline変数goldenSectionMaxIteration=100、goldenSectionTolerance=0.01を追加する。許容誤差は深度幅ではなくMSEの閾値。カーネル設定は実calcDepthMSEの呼び出し先の既定値を使い、本関数内で指定しない。
 
 ### C++版のテスト
@@ -35,6 +35,7 @@ Python
 - 個別10: 公開設定を上限3・閾値0へ変更し、MSE1の省略呼び出しが1.1458980337503155を返すことを確認し、設定を戻す。
 - 統合1〜2: 実gridSearchの区間[0.1,0.2]を渡す。MSE0の同一画像では初回深度0.13819660112501053、MSE32の同点画像では既定100反復で下限0.1に近づくことを確認する。gridSearchからは6要素tupleの先頭2要素を取得する。
 - 各ケースで戻り値double・有限・入力区間内・固定期待値との一致（rtol=0、atol=1e-4）、画像・FocalStack全プロパティ保持を検証する。実calcDepthMSEの専用テストも実行する。
+- 追加出力phiも全ケースでdouble型・有限・固定期待値1.618033988749895との一致（rtol=0、atol=1e-4）を確認する。深度の既存期待値は維持する。
 - C++では読み取り専用トレースのための公開APIや実装差し替えを追加しない。評価順と区間更新・カウント後の停止順は目視し、分岐・3回反復・停止条件の結果は既知の返却深度で確認する。
 - 未検証: C++版optimizeDepthMapは未実装。実装後に深度マップへの接続を検証する。実画像の真の最適深度・推定精度は今回保証しない。
 
