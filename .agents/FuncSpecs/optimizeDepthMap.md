@@ -5,6 +5,26 @@
 配置ファイル名: `depthFromDefocus.py`
 使用言語: Python
 
+## C++版（2026-11-27）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack);`
+- 入力はCHW Tensor画像と実FocalStack、出力は(H,W)のMatrixXd深度マップ1つ（単位m）。入力画像・FocalStack全プロパティは変更しない。
+- 入力チェックは継続中のC++変換方針で省略し、本文の画像・光学値と補助関数の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
+- 本文の処理フロー1〜6と目視チェック7項目を適用する。各画素でgridSearchの6要素tupleの先頭2つを黄金分割の区間として渡し、goldenSectionSearchのpairの第1要素である深度を格納する。テスト用の補助出力は深度として使用しない。
+- 両補助関数へ探索条件を明示して渡す。値はヘッダ上部のdepthFromDefocusDefaults（maxKernelSize、nearDepth、farDepth、depthSamplingNum、goldenSectionMaxIteration、goldenSectionTolerance）を参照する。公開引数や重複する設定定義は追加しない。
+
+### C++版のテスト
+
+- `src/other/test/optimizeDepthMapTest.cpp`で実関数と実補助関数を一括実行する。test.cppは変更しない。
+- 個別1: 本文の1×2 AIF=[0,255]、2画像の焦点スタック=[0,255]と[255,0]、画素サイズ1。正の実MSEが同点で、既定100反復の出力は両画素0.1と許容誤差内で一致する。
+- 個別2〜4: 同じ画像の2チャネル2×2、ゼロの1チャネル3×2、合焦値9の1画素。実MSE0で、既定区間の初回評価点0.13819660112501053を全画素に返す。
+- 統合1: 1画像・1チャネル・2×3、AIF全0、焦点画像[[0,1,0],[1,0,1]]、画素サイズ1。期待深度は[[0.13819660112501053,0.1,0.13819660112501053],[0.1,0.13819660112501053,0.1]]。各画素の異なるMSEによる停止・格納位置と実探索接続を確認する。
+- 統合2: 同じ入力で公開設定をサイズ1・near=1・far=3・候補数3・反復上限3・MSE閾値0へ変更。期待深度はMSE0の画素が1.381966011250105、MSE1の画素が1.1458980337503155。変更した条件を両探索へ渡すことを確認し、設定を戻す。
+- 全ケースでMatrixXd型・画像対応shape・有限・現在の探索範囲内・固定期待値との一致（rtol=0、atol=1e-4）、全入力保持を確認する。既知深度はアルゴリズムの計算確認用であり、実写の真値とみなさない。
+- 関連するgridSearch・goldenSectionSearchの専用C++テストも実行する。
+- 未検証: C++版alternatingMinimizationとmakeGaussianFullKernelへの接続。各関数のC++実装後に深度マップの受け渡しを検証する。実画像の真の深度・最適化全体の精度は今回保証しない。
+
 ## 実装段階
 
 主関数、gridSearch()、goldenSectionSearch()、calcDepthMSE()、局所カーネル生成・画素畳み込み・calcMSE()は実装済み。実画像の深度推定精度の評価は未完了である。

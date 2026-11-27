@@ -134,3 +134,8 @@ std::pair<double, double> goldenSectionSearch(
     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
     int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration,
     double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);
+
+// 各画素でグリッド探索と黄金分割探索を行い、深度マップ(H, W)を返す。
+// 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
+Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
+                                const FocalStack& focalStack);

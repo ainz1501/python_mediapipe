@@ -603,3 +603,35 @@ std::pair<double, double> goldenSectionSearch(double optNear, double optFar,
         }
     }
 }
+
+Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
+                                const FocalStack& focalStack) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+
+    // 処理フロー 1: H、Wを取得し、深度マップを0で初期化する。
+    const Eigen::Index imageHeight = focalStack.img.dimension(2);
+    const Eigen::Index imageWidth = focalStack.img.dimension(3);
+    Eigen::MatrixXd depthMap = Eigen::MatrixXd::Zero(imageHeight, imageWidth);
+    // 処理フロー 2: 各画素位置(y, x)を取り出し、処理フロー3から5を行う。
+    for (Eigen::Index y = 0; y < imageHeight; ++y) {
+        for (Eigen::Index x = 0; x < imageWidth; ++x) {
+            // 処理フロー 3: gridSearch()から最適候補の前後の深度を取得する。
+            const auto gridResult = gridSearch(
+                AIFImage, focalStack, y, x,
+                depthFromDefocusDefaults::maxKernelSize,
+                depthFromDefocusDefaults::nearDepth, depthFromDefocusDefaults::farDepth,
+                depthFromDefocusDefaults::depthSamplingNum);
+            const double optNear = std::get<0>(gridResult);
+            const double optFar = std::get<1>(gridResult);
+            // 処理フロー 4: goldenSectionSearch()から1画素の深度を取得する。
+            const auto searchResult = goldenSectionSearch(
+                optNear, optFar, AIFImage, focalStack, y, x,
+                depthFromDefocusDefaults::goldenSectionMaxIteration,
+                depthFromDefocusDefaults::goldenSectionTolerance);
+            // 処理フロー 5: 取得した深度を対応する画素へ格納する。
+            depthMap(y, x) = searchResult.first;
+        }
+    }
+    // 処理フロー 6: 全画素の処理後、深度マップを返す。
+    return depthMap;
+}
