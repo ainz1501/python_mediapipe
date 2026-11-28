@@ -66,7 +66,29 @@ bool run(const char* category,int number,const char* name,const Eigen::MatrixXd&
                 for(Eigen::Index c=0;c<C;++c) for(Eigen::Index y=0;y<H;++y) for(Eigen::Index x=0;x<W;++x) actual.first(c,y,x)=std::get<0>(result)(c,y*W+x,0);
             } else {
                 auto result=optimizeAIFImage(A,s,input,times);
-                static_assert(std::is_same_v<decltype(result),std::pair<Eigen::Tensor<double,3>,int>>);actual=std::move(result);
+                static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,int,Eigen::Tensor<double,3>,Eigen::Tensor<double,3>,Eigen::Tensor<double,3>>>);
+                const auto& outJ=std::get<2>(result);const auto& outI=std::get<3>(result);const auto& updatedI=std::get<4>(result);
+                const Eigen::Index C=input.dimension(0),H=input.dimension(1),W=input.dimension(2);
+                Eigen::Tensor<double,3> expectedJ(C,s.allImg.cols(),1),expectedI(C,H*W,1),expectedUpdated(C,H*W,1);
+                for(Eigen::Index c=0;c<C;++c) {
+                    for(Eigen::Index i=0;i<s.allImg.cols();++i) expectedJ(c,i,0)=s.allImg(c,i);
+                    for(Eigen::Index y=0;y<H;++y) for(Eigen::Index x=0;x<W;++x) {
+                        expectedI(c,y*W+x,0)=input(c,y,x);expectedUpdated(c,y*W+x,0)=expected(c,y,x);
+                    }
+                }
+                show("期待出力 J",expectedJ);show("実際の出力 J",outJ);
+                show("期待出力 I",expectedI);show("実際の出力 I",outI);
+                show("期待出力 result(0)",expectedUpdated);show("実際の出力 result(0)",updatedI);
+                if(!equal(outJ,expectedJ) || !equal(outI,expectedI) || updatedI.dimensions()!=expectedUpdated.dimensions()) {
+                    std::cout<<"追加出力の比較: 不一致・不合格\n";return false;
+                }
+                for(Eigen::Index i=0;i<updatedI.size();++i) if(!std::isfinite(updatedI.data()[i])
+                    || std::abs(updatedI.data()[i]-expectedUpdated.data()[i])>1e-4) {
+                    std::cout<<"更新列ベクトルの比較: 不一致・不合格\n";return false;
+                }
+                actual.first=std::move(std::get<0>(result));actual.second=std::get<1>(result);
+                // 追加出力の変更が入力へ影響しないことを確認する。
+                std::get<2>(result).setZero();std::get<3>(result).setZero();std::get<4>(result).setZero();
             }
             show("実際の出力画像",actual.first);std::cout<<"実際の出力 次回回数: "<<actual.second<<'\n';
             passed=!error && actual.first.dimensions()==expected.dimensions() && actual.first.dimensions()==input.dimensions() && actual.second==expectedNext;

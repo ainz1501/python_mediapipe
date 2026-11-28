@@ -798,7 +798,7 @@ std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FIST
     return std::make_tuple(std::move(xCurrent), nextIterationTimes, t, std::move(y));
 }
 
-std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
+std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> optimizeAIFImage(
     const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
     const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
@@ -822,10 +822,10 @@ std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
     // 処理フロー 5: FISTAを1回呼び出し、全チャネルの更新結果と次回用回数を取得する。
     const auto result = FISTA(J, I, A, L, iterationTimes,
                               depthFromDefocusDefaults::fistaIterationMagnification);
-    // 処理フロー 6: 更新結果を(C,H,W)へ復元し、追加の倍率適用・クリッピングなしで返す。
+    // 処理フロー 6: 更新結果を(C,H,W)へ復元し、追加の倍率適用・クリッピングなしで、画像・次回回数・J・I・更新列ベクトルを返す。
     Eigen::Tensor<double, 3> updatedAIFImage(C, H, W);
     for (Eigen::Index c = 0; c < C; ++c)
         for (Eigen::Index y = 0; y < H; ++y)
             for (Eigen::Index x = 0; x < W; ++x) updatedAIFImage(c, y, x) = std::get<0>(result)(c, y * W + x, 0);
-    return {std::move(updatedAIFImage), std::get<1>(result)};
+    return std::make_tuple(std::move(updatedAIFImage), std::get<1>(result), J, I, std::get<0>(result));
 }

@@ -170,9 +170,9 @@ std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FIST
     const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
     const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);
 
-// 生成済みGaussian行列を用いてAIF画像(C,H,W)を更新し、画像と次回反復数を返す。
+// 更新画像(C,H,W)、次回反復数、J(C,KHW,1)、更新前I(C,HW,1)、更新後I(C,HW,1)の順。
 // 画像・カーネル・FocalStackのshape対応、有効な値域、反復数1以上は呼び出し側が保証する。
 // 入力は変更しない。計算不能時は実補助関数のstd::domain_errorを伝播する。
-std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
+std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> optimizeAIFImage(
     const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
     const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes);

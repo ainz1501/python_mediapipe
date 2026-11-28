@@ -20,7 +20,7 @@ Python
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - `std::tuple<Eigen::Tensor<double,3>,int,double,Eigen::Tensor<double,3>> FISTA(const Eigen::Tensor<double,3>& J, const Eigen::Tensor<double,3>& I, const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);`
 - ユーザー指定によりC++版の戻り値へ最終t・yを追加する。返却順は更新解、次回用反復回数、最終加速係数t、最終補助点y。yは(C,HW,1)でありクリッピングしない。フロー10と目視の返却順はこの4要素に読み替える。Python版の契約は変更しない。
-- 全正常系で追加出力の型・shape・有限性を確認する。1〜3反復のtは本文の固定値と比較し、個別11では各指定回数終了後のyを本文の固定値、個別12ではy=256.5451184115596と比較する。optimizeAIFImageはtuple先頭2要素だけを利用し、公開2出力を保持する。
+- 全正常系で追加出力の型・shape・有限性を確認する。1〜3反復のtは本文の固定値と比較し、個別11では各指定回数終了後のyを本文の固定値、個別12ではy=256.5451184115596と比較する。optimizeAIFImageはtuple先頭2要素だけを利用し、同関数の現在の出力契約に従って画像とテスト用内部配列を返す。
 - 本文のCHW列ベクトル契約、処理フロー1〜10、目視チェック9項目を適用する。既定引数・設定定数は追加せず、入力は変更しない。calcFISTAUpdateの6要素tuple先頭だけを次の解として取得し、最後のTensorと次回用回数を返す。
 - 入力チェックは従来のC++方針で省略し、本文の前提条件を呼び出し側が保証する。計算途中の非有限値は本文と同じ日本語メッセージのstd::domain_error。次回用回数はintとし、有限でもint上限を超える場合は同じ回数積の例外メッセージで拒否する。早期停止や回数の補正、補助点のクリッピングは追加しない。
 - `src/other/test/FISTATest.cpp`で実関数と実補助関数を実行する。個別1〜8・10〜12は本文の固定期待値と回数を確認する。個別9は実calcFISTAUpdateへ範囲外補助点を直接渡す。全ケースで型・shape・有限性・解の値域・全入力保持を確認し、rtol=0・atol=1e-4で比較する。
