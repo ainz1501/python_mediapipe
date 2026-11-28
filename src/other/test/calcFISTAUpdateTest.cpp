@@ -37,14 +37,36 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
     const auto yBefore=y,JBefore=J;const Eigen::MatrixXd ABefore=A;
     bool passed=false;
     try {
-        auto actual=calcFISTAUpdate(y,A,J,step);
-        static_assert(std::is_same_v<decltype(actual),Eigen::Tensor<double,3>>);
+        auto result=calcFISTAUpdate(y,A,J,step);
+        static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd>>);
+        auto& actual=std::get<0>(result);
+        const auto& residual=std::get<1>(result);
+        const auto& gradient=std::get<2>(result);
+        const auto& candidate=std::get<3>(result);
+        std::cout << "実際の出力 residual:\n" << residual << "\n実際の出力 gradient:\n" << gradient
+                  << "\n実際の出力 candidate:\n" << candidate << '\n';
         show("実際の出力 xNext",actual);
-        passed=!error && actual.dimensions()==expected.dimensions() && actual.dimensions()==y.dimensions()
+        passed=!error && residual.size()==A.rows() && gradient.size()==A.cols() && candidate.size()==A.cols()
+            && residual.allFinite() && gradient.allFinite() && candidate.allFinite() && actual.dimensions()==expected.dimensions() && actual.dimensions()==y.dimensions()
             && actual.data()!=y.data() && actual.data()!=J.data() && actual.data()!=A.data();
         if(passed) for(Eigen::Index i=0;i<actual.size();++i)
             passed=passed && std::isfinite(actual.data()[i]) && actual.data()[i]>=0 && actual.data()[i]<=255
                 && std::abs(actual.data()[i]-expected.data()[i])<=1e-4;
+        // 個別6の最後のチャネルを固定期待値と比較し、出力順と実計算値を確認する。
+        if(number==6 && std::string(category)=="個別テスト") {
+            Eigen::VectorXd r(4),g(2),v(2);r<<1,-1,1,1;g<<8,2;v<<1,3.5;
+            std::cout << "期待出力 residual:\n" << r << "\n期待出力 gradient:\n" << g
+                      << "\n期待出力 candidate:\n" << v << '\n';
+            passed=passed && (residual-r).cwiseAbs().maxCoeff()<=1e-4
+                && (gradient-g).cwiseAbs().maxCoeff()<=1e-4 && (candidate-v).cwiseAbs().maxCoeff()<=1e-4;
+        }
+        // クリッピング前の候補を返していることを、範囲外の固定値でも確認する。
+        if(std::string(category)=="個別テスト" && (number==3 || number==4)) {
+            const double r=number==3?-200:100,g=number==3?-400:200,v=number==3?400:-100;
+            std::cout << "期待出力 residual: " << r << "、gradient: " << g << "、candidate: " << v << '\n';
+            passed=passed && std::abs(residual(0)-r)<=1e-4 && std::abs(gradient(0)-g)<=1e-4
+                && std::abs(candidate(0)-v)<=1e-4;
+        }
         // 出力を書き換えても入力に影響しないことを確認する。
         actual.setConstant(123);
     } catch(const std::domain_error& e) {

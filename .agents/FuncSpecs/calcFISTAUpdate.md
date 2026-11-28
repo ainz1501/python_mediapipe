@@ -16,8 +16,11 @@ Python
 ## C++版（2026-11-28）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `Eigen::Tensor<double,3> calcFISTAUpdate(const Eigen::Tensor<double,3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double,3>& J, double stepSize);`
-- yは(C,HW,1)、Jは(C,KHW,1)、Aは(KHW,HW)。本文の処理フロー1〜7・目視チェック4項目を適用し、入力と独立したTensorを1つ返す。入力チェックは既存C++方針で省略し、前提条件は呼び出し側が保証する。
+- `std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double,3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double,3>& J, double stepSize);`
+- yは(C,HW,1)、Jは(C,KHW,1)、Aは(KHW,HW)。2026-11-29のユーザー指定により、xNext Tensor、最後のチャネルのresidual(KHW)、gradient(HW)、candidate(HW)の順に4要素tupleを返す。candidateはクリッピング前の値。全出力は入力と独立した値。入力チェックは既存C++方針で省略し、前提条件は呼び出し側が保証する。
+- 本文の処理フロー1〜7・目視チェック4項目を適用する。C++フロー1-2でテスト出力をループ外へ用意し、フロー3〜5で同じ変数へ代入する。フロー7は4要素の指定順で返却する。目視では変数をループ内で再宣言せず最終チャネルの値を保持すること、4出力の返却順も確認する。Python契約は変更しない。
+- 専用テストはtupleの先頭を更新解として検証し、追加ベクトルの型・長さ・有限性も確認する。個別6では最後のチャネルの固定期待値residual=[1,-1,1,1]、gradient=[8,2]、candidate=[1,3.5]と比較する（rtol=0、atol=1e-4）。
+- 個別3・4はクリッピング前のcandidateが400・-100であること、対応するresidualが-200・100、gradientが-400・200であることも固定期待値と比較する。
 - residual・gradient・candidateの非有限値は各計算直後に検出し、本文と同じ日本語メッセージのstd::domain_errorを送出する。クリッピングで計算異常を隠さない。
 - 専用テストは`src/other/test/calcFISTAUpdateTest.cpp`。個別1〜6は本文の固定期待値、7は複数チャネルのTensor軸対応（NumPy固有の非連続ビューは適用外）、8はゼロ行列と範囲外補助点、9は正の極小stepSize、10はA=256を確認する。型・shape・有限性・値域・全入力保持・出力の独立性を検証する。近似比較はrtol=0、atol=1e-4。
 - ユーザー指定の入力準備は`src/convertC++/test.cpp`へ配置する。個別6と同じyのshape`(2,2,1)`、Aのshape`(4,2)`、Jのshape`(2,4,1)`、stepSize=0.25を準備する。この段階ではcalcFISTAUpdateの呼び出し・出力表示は行わない。
