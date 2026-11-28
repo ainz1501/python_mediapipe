@@ -752,7 +752,7 @@ std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const
     return std::make_tuple(L, gramMatrix, w, wNorm);
 }
 
-std::pair<Eigen::Tensor<double, 3>, int> FISTA(
+std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FISTA(
     const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
     const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
@@ -794,8 +794,8 @@ std::pair<Eigen::Tensor<double, 3>, int> FISTA(
     if (!std::isfinite(nextCount) || nextCount > std::numeric_limits<int>::max())
         throw std::domain_error("反復回数と倍率の積は有限値である必要があります");
     const int nextIterationTimes = static_cast<int>(nextCount);
-    // 処理フロー 10: 最後の解と次回用反復回数をこの順で返す。
-    return {std::move(xCurrent), nextIterationTimes};
+    // 処理フロー 10: 最後の解、次回用反復回数、最終t・yの順で返す。
+    return std::make_tuple(std::move(xCurrent), nextIterationTimes, t, std::move(y));
 }
 
 std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
@@ -826,6 +826,6 @@ std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
     Eigen::Tensor<double, 3> updatedAIFImage(C, H, W);
     for (Eigen::Index c = 0; c < C; ++c)
         for (Eigen::Index y = 0; y < H; ++y)
-            for (Eigen::Index x = 0; x < W; ++x) updatedAIFImage(c, y, x) = result.first(c, y * W + x, 0);
-    return {std::move(updatedAIFImage), result.second};
+            for (Eigen::Index x = 0; x < W; ++x) updatedAIFImage(c, y, x) = std::get<0>(result)(c, y * W + x, 0);
+    return {std::move(updatedAIFImage), std::get<1>(result)};
 }

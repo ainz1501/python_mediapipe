@@ -10,7 +10,7 @@
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - `std::pair<Eigen::Tensor<double,3>,int> optimizeAIFImage(const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack, const Eigen::Tensor<double,3>& AIFImage, int iterationTimes);`
 - 本文の処理フロー1〜6と目視チェック8項目を適用する。画像はCHW Tensor、スタックはKCHW、行列Aは(KHW,HW)。画素順はy*W+xとし、Eigenの格納順に依存するreshapeは使用せず明示的にコピーする。入力は変更しない。
-- calcLipschitzの4要素tupleの先頭Lを取得し、全チャネルのJ・Iを実FISTAへ1回渡す。pair先頭を画像へ復元し、次回回数をそのまま返す。カーネル生成や追加クリッピングは行わない。
+- calcLipschitzの4要素tupleの先頭Lを取得し、全チャネルのJ・Iを実FISTAへ1回渡す。FISTAの4要素tupleの先頭を画像へ復元し、第2要素の次回回数をそのまま返す。追加されたt・yは使用せず、本関数の公開2出力を保持する。カーネル生成や追加クリッピングは行わない。
 - ヘッダ上部に変更可能な`powerIterationTimes=100`と`fistaIterationMagnification=1.05`をまとめる。公開4引数に既定値は追加せず、初期200回への再設定も行わない。
 - 入力チェックは既存C++方針で省略し、本文の前提条件を呼び出し側が保証する。計算不能時は実補助関数のstd::domain_errorを変更せず伝播する。
 - 専用テストは`src/other/test/optimizeAIFImageTest.cpp`。個別1〜4は本文の横長・縦長・2×2・値域境界、5は実calcLipschitzのL=4、6は実FISTAの平均画像・次回210、7は全要素256の既知カーネルと本文の固定解。統合1は基本入力を今回3回で実行し次回3回、統合2は実makeGaussianFullKernelの非ゼロ行列を入力する。型・shape・有限性・値域・入力保持、rtol=0・atol=1e-4で固定値と比較する。

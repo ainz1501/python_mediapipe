@@ -42,8 +42,28 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
         if(update) actual=std::get<0>(calcFISTAUpdate(I,A,J,1.0/L));
         else {
             auto result=FISTA(J,I,A,L,times,mag);
-            static_assert(std::is_same_v<decltype(result),std::pair<Eigen::Tensor<double,3>,int>>);
-            actual=std::move(result.first);next=result.second;
+            static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,int,double,Eigen::Tensor<double,3>>>);
+            actual=std::move(std::get<0>(result));next=std::get<1>(result);
+            const double finalT=std::get<2>(result);const auto& finalY=std::get<3>(result);
+            std::cout << "実際の出力 t: " << finalT << '\n';show("実際の出力 y",finalY);
+            if(!std::isfinite(finalT) || finalT<=0 || finalY.dimensions()!=I.dimensions()) return false;
+            for(Eigen::Index i=0;i<finalY.size();++i) if(!std::isfinite(finalY.data()[i])) return false;
+            if(times<=3) {
+                const double ts[]={0,1.618033988749895,2.193527085331054,2.749791340120445};
+                std::cout << "期待出力 t: " << ts[times] << '\n';
+                if(std::abs(finalT-ts[times])>1e-4) return false;
+            }
+            if(std::string(category)=="個別テスト" && number==11) {
+                const double v=times==1?0.5:times==2?0.9806575719219953:1.391962641502581;
+                Eigen::MatrixXd expectedY(2,2);expectedY<<v,4,2*v,8;
+                show("期待出力 y",tensor(expectedY));
+                for(Eigen::Index c=0;c<2;++c) for(Eigen::Index i=0;i<2;++i)
+                    if(std::abs(finalY(c,i,0)-expectedY(c,i))>1e-4) return false;
+            }
+            if(std::string(category)=="個別テスト" && number==12) {
+                std::cout << "期待出力 y: 256.5451184115596\n";
+                if(std::abs(finalY(0,0,0)-256.5451184115596)>1e-4) return false;
+            }
             std::cout << "実際の出力 次回回数: " << next << '\n';
         }
         show("実際の出力 解",actual);

@@ -162,11 +162,11 @@ std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::Ve
 // ゼロノルム・計算途中の非有限値は日本語メッセージのstd::domain_error。
 std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);
 
-// 指定回数のFISTA更新後の解(C,HW,1)と、floor(回数*倍率)の次回用回数を返す。
+// 更新解(C,HW,1)、次回用回数、最終加速係数t、最終補助点y(C,HW,1)の順で返す。
 // J:(C,KHW,1)、I:(C,HW,1)、A:(KHW,HW)。画像値は[0,255]、Aは非負・有限。
 // Lは有限正、反復数1以上、倍率は有限かつ1より大きいことを呼び出し側が保証する。
 // 計算異常・次回回数のint上限超過はstd::domain_error。入力は変更しない。
-std::pair<Eigen::Tensor<double, 3>, int> FISTA(
+std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FISTA(
     const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
     const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);
 

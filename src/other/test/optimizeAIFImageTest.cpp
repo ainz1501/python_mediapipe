@@ -62,8 +62,8 @@ bool run(const char* category,int number,const char* name,const Eigen::MatrixXd&
                 }
                 show("入力 J",J);show("入力 I",I);std::cout<<"入力 L=4、倍率=1.05\n";
                 const auto result=FISTA(J,I,A,4,times,1.05);
-                actual.first.resize(C,H,W);actual.second=result.second;
-                for(Eigen::Index c=0;c<C;++c) for(Eigen::Index y=0;y<H;++y) for(Eigen::Index x=0;x<W;++x) actual.first(c,y,x)=result.first(c,y*W+x,0);
+                actual.first.resize(C,H,W);actual.second=std::get<1>(result);
+                for(Eigen::Index c=0;c<C;++c) for(Eigen::Index y=0;y<H;++y) for(Eigen::Index x=0;x<W;++x) actual.first(c,y,x)=std::get<0>(result)(c,y*W+x,0);
             } else {
                 auto result=optimizeAIFImage(A,s,input,times);
                 static_assert(std::is_same_v<decltype(result),std::pair<Eigen::Tensor<double,3>,int>>);actual=std::move(result);
