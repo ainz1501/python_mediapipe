@@ -1,3 +1,6 @@
+#include <iomanip>
+#include <iostream>
+
 #include "include/depthFromDefocus.hpp"
 
 int main() {
@@ -29,6 +32,23 @@ int main() {
     // 入力準備: FISTAの今回の反復を1回、次回用反復回数の増加倍率を2倍にする。
     const int iterationTimes = 1;
     const double iterationMagnification = 2.0;
+
+    // 対象の実行: 用意した入力を渡し、更新解・次回用回数・加速係数・補助点を取得する。
+    const auto [updatedI, nextIterationTimes, t, y] = FISTA(
+        J, I, A, L, iterationTimes, iterationMagnification);
+
+    // 関数の各戻り値だけを表示する。画像と補助点はチャネル別の列ベクトルとする。
+    std::cout << std::setprecision(17);
+    for (Eigen::Index c = 0; c < updatedI.dimension(0); ++c) {
+        const Eigen::Tensor<double, 2> channel = updatedI.chip(c, 0);
+        std::cout << "updatedI C=" << c << ":\n" << channel << '\n';
+    }
+    std::cout << "nextIterationTimes: " << nextIterationTimes << '\n'
+              << "t: " << t << '\n';
+    for (Eigen::Index c = 0; c < y.dimension(0); ++c) {
+        const Eigen::Tensor<double, 2> channel = y.chip(c, 0);
+        std::cout << "y C=" << c << ":\n" << channel << '\n';
+    }
 
     return 0;
 }
