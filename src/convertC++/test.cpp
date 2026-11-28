@@ -33,8 +33,18 @@ int main() {
     const Eigen::MatrixXd gaussianFullKernel = makeGaussianFullKernel(
         trueDepthMap, focalStack, maxKernelSize);
 
-    // 関数の戻り値だけを表示する。
-    std::cout << std::fixed << std::setprecision(6)
-              << "gaussianFullKernel:\n" << gaussianFullKernel << '\n';
+    // 関数の戻り値だけを表示する。0は整数表記、その他は小数6桁で列を揃える。
+    std::cout << std::fixed << std::setprecision(6) << "gaussianFullKernel:\n";
+    for (Eigen::Index row = 0; row < gaussianFullKernel.rows(); ++row) {
+        for (Eigen::Index col = 0; col < gaussianFullKernel.cols(); ++col) {
+            const double value = gaussianFullKernel(row, col);
+            if (value == 0.0) {
+                std::cout << std::setw(10) << 0;
+            } else {
+                std::cout << std::setw(10) << value;
+            }
+        }
+        std::cout << '\n';
+    }
     return 0;
 }
