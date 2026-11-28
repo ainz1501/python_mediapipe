@@ -797,3 +797,35 @@ std::pair<Eigen::Tensor<double, 3>, int> FISTA(
     // 処理フロー 10: 最後の解と次回用反復回数をこの順で返す。
     return {std::move(xCurrent), nextIterationTimes};
 }
+
+std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
+    const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
+    const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: focalStack.imgからK、C、H、Wを取得する。
+    const Eigen::Index K = focalStack.img.dimension(0);
+    const Eigen::Index C = focalStack.img.dimension(1);
+    const Eigen::Index H = focalStack.img.dimension(2);
+    const Eigen::Index W = focalStack.img.dimension(3);
+    // 処理フロー 2: 入力されたカーネル行列を内部行列Aとして使用する。
+    const Eigen::MatrixXd& A = gaussianFullKernel;
+    // 処理フロー 3: JとIをチャネル軸付き列ベクトルへ変形する。
+    Eigen::Tensor<double, 3> J(C, K * H * W, 1);
+    Eigen::Tensor<double, 3> I(C, H * W, 1);
+    for (Eigen::Index c = 0; c < C; ++c) {
+        for (Eigen::Index i = 0; i < K * H * W; ++i) J(c, i, 0) = focalStack.allImg(c, i);
+        for (Eigen::Index y = 0; y < H; ++y)
+            for (Eigen::Index x = 0; x < W; ++x) I(c, y * W + x, 0) = AIFImage(c, y, x);
+    }
+    // 処理フロー 4: calcLipschitzへAと反復回数を渡し、Lを取得する。
+    const double L = std::get<0>(calcLipschitz(A, depthFromDefocusDefaults::powerIterationTimes));
+    // 処理フロー 5: FISTAを1回呼び出し、全チャネルの更新結果と次回用回数を取得する。
+    const auto result = FISTA(J, I, A, L, iterationTimes,
+                              depthFromDefocusDefaults::fistaIterationMagnification);
+    // 処理フロー 6: 更新結果を(C,H,W)へ復元し、追加の倍率適用・クリッピングなしで返す。
+    Eigen::Tensor<double, 3> updatedAIFImage(C, H, W);
+    for (Eigen::Index c = 0; c < C; ++c)
+        for (Eigen::Index y = 0; y < H; ++y)
+            for (Eigen::Index x = 0; x < W; ++x) updatedAIFImage(c, y, x) = result.first(c, y * W + x, 0);
+    return {std::move(updatedAIFImage), result.second};
+}

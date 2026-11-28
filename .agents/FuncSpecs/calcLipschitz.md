@@ -25,7 +25,7 @@ Python
 - `src/other/test/calcLipschitzTest.cpp`で個別1〜8の固定期待値・double型・有限性・入力保持を確認する。異常系1〜4はゼロ行列、Gramのオーバーフロー、ノルムのオーバーフロー、極小値によるゼロノルムを確認する。入力自体は有限とし、例外型・メッセージを比較する。rtol=0、atol=1e-4。
 - ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。先ほどのA=`[[1,0],[0,1],[1,1],[2,1]]`とpowerIterationTimes=1を実calcLipschitzへ渡し、戻り値L、gramMatrix、w、wNormを表示する。Gram行列は`[[6,3],[3,3]]`、初期v=[1/2,1/2]、更新・正規化後v=[3,2]/sqrt(13)となり、期待Lは204/13（約15.692307692307692）。
 - Python固有の型・None・入力検証ケースとsys.settrace観測は適用しない。Gram計算1回、指定回数の反復、各反復の正規化、内部shapeはソース目視で確認し、正常値の既知出力と計算異常を実関数で検証する。
-- 未検証: C++未実装のoptimizeAIFImage・FISTAとの統合と例外伝播、実画像の収束・精度。親関数実装後に本文の統合条件で確認する。
+- optimizeAIFImageから実LをFISTAへ渡す接続と、ゼロ・非有限計算の例外伝播はoptimizeAIFImageTest.cppで確認する。未検証: 実画像の収束・精度と交互最適化全体の評価。
 
 ## 実装段階
 

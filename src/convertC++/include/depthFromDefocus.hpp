@@ -16,6 +16,8 @@ inline double farDepth = 10.0;
 inline int depthSamplingNum = 100;
 inline int goldenSectionMaxIteration = 100;
 inline double goldenSectionTolerance = 0.01;
+inline int powerIterationTimes = 100;
+inline double fistaIterationMagnification = 1.05;
 }
 
 // 焦点スタック画像と撮影時の光学パラメータを保持する。
@@ -167,3 +169,10 @@ std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const
 std::pair<Eigen::Tensor<double, 3>, int> FISTA(
     const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
     const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);
+
+// 生成済みGaussian行列を用いてAIF画像(C,H,W)を更新し、画像と次回反復数を返す。
+// 画像・カーネル・FocalStackのshape対応、有効な値域、反復数1以上は呼び出し側が保証する。
+// 入力は変更しない。計算不能時は実補助関数のstd::domain_errorを伝播する。
+std::pair<Eigen::Tensor<double, 3>, int> optimizeAIFImage(
+    const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
+    const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes);

@@ -25,7 +25,7 @@ Python
 - Python固有の入力異常ケースとsys.settrace観測は適用しない。反復回数、共通加速係数、チャネル順、前回解の保持と補助点の非クリッピングは目視で確認し、1〜3反復の既知最終解で加速計算を数値検証する。
 - 異常系1〜4は極小の正Lの逆数非有限、実勾配計算異常の伝播、回数積の非有限、有限な回数積のint上限超過を確認する。例外型とメッセージも比較する。
 - 統合1は実FISTAから実calcFISTAUpdateへ接続し、A=1、L=2、I=10、J=20、今回3回・倍率1.5で解20・次回4回を確認する。
-- 未検証: C++未実装optimizeAIFImage・alternatingMinimizationとの統合と画像復元・周回引き継ぎ、任意行列での収束と実写精度。親実装後に本文の統合を実関数で確認する。
+- optimizeAIFImageからの呼び出しと画像復元はoptimizeAIFImageTest.cppで確認する。未検証: C++未実装alternatingMinimizationでの周回引き継ぎ、任意行列での収束と実写精度。
 
 ## 実装段階
 

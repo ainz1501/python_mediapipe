@@ -33,7 +33,7 @@ yc(HW)とjc(KHW)は最後のチャネルから取り出した列ベクトルで�
 - 専用テストは`src/other/test/calcFISTAUpdateTest.cpp`。個別1〜6は本文の固定期待値、7は複数チャネルのTensor軸対応（NumPy固有の非連続ビューは適用外）、8はゼロ行列と範囲外補助点、9は正の極小stepSize、10はA=256を確認する。型・shape・有限性・値域・全入力保持・出力の独立性を検証する。近似比較はrtol=0、atol=1e-4。
 - ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別6と同じyのshape`(2,2,1)`、Aのshape`(4,2)`、Jのshape`(2,4,1)`、stepSize=0.25を実calcFISTAUpdateへ渡す。戻り値xNextはチャネル別に表示し、最後のチャネルのresidual、gradient、candidateも表示する。入力・期待値・合否・集計は表示しない。期待出力はxNextのC=0が[3,2.5]、C=1が[1,3.5]、residual=[1,-1,1,1]、gradient=[8,2]、candidate=[1,3.5]。
 - 異常系1〜3は本文の有限入力によるresidual・gradient・candidateのオーバーフローを再現し、例外型と日本語メッセージを比較する。入力検証を省略するため、Python固有の型・None・shape等の入力異常ケースは実行しない。
-- C++版FISTAからの接続はFISTATest.cppの統合1で実更新解20・次回回数4を確認する。未検証: C++未実装の親画像最適化からの統合と、実画像の収束・推定精度。親実装後に実関数で検証する。
+- C++版FISTAからの接続はFISTATest.cppの統合1で実更新解20・次回回数4、親画像最適化からの接続はoptimizeAIFImageTest.cppで平均画像と次回回数を確認する。未検証: 実画像の収束・推定精度と交互最適化全体の評価。
 
 ## 実装段階
 

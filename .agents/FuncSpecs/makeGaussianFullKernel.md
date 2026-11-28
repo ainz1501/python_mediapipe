@@ -31,7 +31,7 @@ Python
 - 統合1: 本文の2チャネル行列積と固定期待値を比較する。統合2: 本文の2×2行列積と実makeGaussianBlurKernel・calcBlurPixelの積和を比較する。画素順はy*W+x、全画像の出力はk*H*W+y*W+xとする。
 - 統合3: AIF画像と焦点スタックを実optimizeDepthMapへ渡し、3要素tupleの先頭から得た深度マップを本関数へ直接渡す。画素幅1・焦点距離0.05・合焦距離1・開口径0.01・同じ2×2画像では期待深度は全画素0.13819660112501053、生成行列は4×4単位行列、行列積は入力画像と一致する。
 - 関連するmakeGaussianBlurKernelの専用C++テストも実行する。仮置き・モック・入出力の差し替えは使用しない。
-- 未検証: 未実装C++版alternatingMinimization・optimizeAIFImageへの受け渡しとAIF最適化の精度。実装後に親処理の統合テストを行う。実写の深度推定精度は今回の対象外。
+- optimizeAIFImageへの受け渡しはoptimizeAIFImageTest.cppの統合2で実カーネルと既知画像を使って確認する。未検証: 未実装C++版alternatingMinimizationとの接続と、一般の実画像の最適化・深度推定精度。
 
 ## 実装段階
 
