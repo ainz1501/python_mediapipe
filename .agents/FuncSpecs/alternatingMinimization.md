@@ -7,15 +7,16 @@
 ## C++版（2026-11-29）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::pair<Eigen::MatrixXd,Eigen::Tensor<double,3>> alternatingMinimization(const Eigen::Tensor<double,3>& initialAIFImage, const FocalStack& focalStack);`。入力はCHW TensorとKCHW FocalStack、返却順は深度(H,W)と画像(C,H,W)。全入力は変更しない。
+- `std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double> alternatingMinimization(const Eigen::Tensor<double,3>& initialAIFImage, const FocalStack& focalStack);`。入力はCHW TensorとKCHW FocalStack。ユーザー指定により返却順は最終深度(H,W)、画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSEの5要素とする。全入力は変更しない。
+- I・blurStack・MSEを反復外で保持し、フロー7・8で同じ変数へ代入する。フロー9と目視の返却項目はこの5要素の順に読み替える。Iは最終更新後画像を平坦化した行列、blurStackとMSEは終了判定に実際に使用した最終周回の値。Pythonの2出力は変更しない。
 - 本文の処理フロー1〜9と目視10項目を適用する。目視4項目目の旧「更新画像1つ」は、iterationTimesを第4引数で渡してoptimizeAIFImageの5要素tupleから先頭画像と第2要素の次回回数を取得することに読み替える。optimizeDepthMapとcalcMSEもtuple先頭だけを使用する。
 - 既存の変更可能なヘッダ上部の設定へ`fistaInitialIterationTimes=200`、`goalMSE=0.01`、`epoch=40`を追加する。epochは1以上、goalMSEは有限非負を呼び出し側が保証する。公開引数に追加せず、反復内で回数を初期化・二重増加しない。
 - 入力チェックは従来のC++方針で省略し、本文の前提条件を呼び出し側が保証する。計算不能例外は実補助関数のstd::domain_errorをそのまま伝播する。モックや仮置きは使用しない。
 - `src/other/test/alternatingMinimizationTest.cpp`で個別1〜6に2画像2チャネル横長平均、1画像の0/255境界、別初期画像、縦長、1画像2×2、ゼロ1画素を入力する。深度の型・shape・有限性・既定探索範囲と、画像の型・shape・値域・固定期待値・入力保持を確認する（rtol=0、atol=1e-4）。
-- 各ケースの最終深度から実カーネルを再取得し、返却画像を画素順y*W+xで並べた内部I・実行列積blurStack・実MSEを固定期待値と比較する。これは返却後の追加接続検証であり、関数内部変数の自動観測の代わりとは扱わない。
+- 各正常系で実際に返されたI・blurStack・MSEの型・shape・有限性と固定期待値を直接比較する。さらに最終深度から実カーネルを再取得し、返却画像を画素順y*W+xで並べたI・実行列積blurStack・実MSEとの一致も比較する。周回ごとの状態の自動観測とは区別する。
 - 個別5は初回の不一致入力に対する深度0.1と更新後MSE=0、個別6は深度0.13819660112501053とMSE=0を確認する。個別7は本文の非自明なカーネルを実optimizeAIFImageへ直接渡し、正規方程式の固定解と次回210を確認する。統合1は実initAIFImageの画像を本関数へ直接渡し、0/255の2画像の平均127.5を確認する。
 - Python固有の入力異常とsys.settraceは適用しない。40周回の上限、MSE条件、初回200・次回回数の引き継ぎと内部の呼び出し順はソース目視で確認する。上限までの実行回数や周回ごとの内部状態を自動観測したとは報告しない。テストでは設定を変更しない。
-- 関連するoptimizeAIFImage・makeGaussianFullKernel・calcMSEの専用C++テストも実行する。C++未実装depthFromDefocusからの統合、任意の実画像での深度精度・最適化収束は未検証。公開2出力は増やさない。
+- 関連するoptimizeAIFImage・makeGaussianFullKernel・calcMSEの専用C++テストも実行する。C++未実装depthFromDefocusからの統合、任意の実画像での深度精度・最適化収束は未検証。
 
 ## 使用外部ライブラリ・モジュール
 - NumPy: AIF画像の変形とボケ画像の行列積に使用する。

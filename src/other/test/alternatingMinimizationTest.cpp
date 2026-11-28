@@ -39,14 +39,16 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
              <<"\n入力合焦距離:\n"<<s.focusDistance<<"\n入力 imageHeight="<<s.imageHeight<<"、imageWidth="<<s.imageWidth
              <<"\n設定 初回回数="<<depthFromDefocusDefaults::fistaInitialIterationTimes<<"、epoch="<<depthFromDefocusDefaults::epoch
              <<"、goalMSE="<<depthFromDefocusDefaults::goalMSE<<"、倍率="<<depthFromDefocusDefaults::fistaIterationMagnification
-             <<"\n実行コード: alternatingMinimization(input,stack);\n期待条件: pair(MatrixXd(H,W),Tensor(C,H,W))、有限、深度は既定探索範囲内、画像[0,255]、入力保持、rtol=0,atol=1e-4\n";
+             <<"\n実行コード: alternatingMinimization(input,stack);\n期待条件: tuple(depthMap,AIFImage,I,blurStack,MSE)、有限、深度は既定探索範囲内、画像[0,255]、入力保持、rtol=0,atol=1e-4\n";
     if(expectedDepth>=0) std::cout<<"期待出力 深度全要素: "<<expectedDepth<<'\n';
     else std::cout<<"期待出力 深度: shape(H,W)、有限・[0.1,10]\n";
     show("期待出力 AIFImage",expected);
     const auto before=input;const FocalStack original=s;
     const auto result=alternatingMinimization(input,s);
-    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::pair<Eigen::MatrixXd,Eigen::Tensor<double,3>>>);
-    const auto& depth=result.first;const auto& actual=result.second;
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double>>);
+    const auto& depth=std::get<0>(result);const auto& actual=std::get<1>(result);
+    const auto& outI=std::get<2>(result);const auto& outBlur=std::get<3>(result);const double outMSE=std::get<4>(result);
+    std::cout<<"実際の返却I:\n"<<outI<<"\n実際の返却blurStack:\n"<<outBlur<<"\n実際の返却MSE: "<<outMSE<<'\n';
     std::cout<<"実際の出力 depthMap:\n"<<depth<<'\n';show("実際の出力 AIFImage",actual);
     const Eigen::Index K=s.img.dimension(0),C=s.img.dimension(1),H=s.img.dimension(2),W=s.img.dimension(3);
     bool passed=depth.rows()==H && depth.cols()==W && depth.allFinite() && (depth.array()>=0.1).all() && (depth.array()<=10).all()
@@ -71,6 +73,12 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
     passed=passed && A.rows()==expectedA.rows() && A.cols()==expectedA.cols() && (A-expectedA).cwiseAbs().maxCoeff()<=1e-4
         && (I-expectedI).cwiseAbs().maxCoeff()<=1e-4 && blurStack.rows()==C && blurStack.cols()==K*H*W
         && (blurStack-expectedBlur).cwiseAbs().maxCoeff()<=1e-4 && std::isfinite(MSE) && std::abs(MSE-expectedMSE)<=1e-4;
+    // 関数が実際に返した最終内部行列とMSEを固定期待値へ直接比較する。
+    passed=passed && outI.rows()==C && outI.cols()==H*W && outBlur.rows()==C && outBlur.cols()==K*H*W
+        && outI.allFinite() && outBlur.allFinite() && std::isfinite(outMSE)
+        && (outI-expectedI).cwiseAbs().maxCoeff()<=1e-4 && (outBlur-expectedBlur).cwiseAbs().maxCoeff()<=1e-4
+        && std::abs(outMSE-expectedMSE)<=1e-4 && (outI-I).cwiseAbs().maxCoeff()<=1e-4
+        && (outBlur-blurStack).cwiseAbs().maxCoeff()<=1e-4 && std::abs(outMSE-MSE)<=1e-4;
     passed=passed && equal(input,before) && s.img.dimensions()==original.img.dimensions()
         && s.allImg.rows()==original.allImg.rows() && s.allImg.cols()==original.allImg.cols() && (s.allImg.array()==original.allImg.array()).all()
         && s.focusDistance.size()==original.focusDistance.size() && (s.focusDistance.array()==original.focusDistance.array()).all()

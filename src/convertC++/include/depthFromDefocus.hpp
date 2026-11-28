@@ -180,8 +180,8 @@ std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tenso
     const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
     const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes);
 
-// 深度とAIF画像を交互に更新し、depthMap(H,W)・AIF画像(C,H,W)の順で返す。
+// 最終depthMap(H,W)、AIF画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSEの順で返す。
 // 入力は変更しない。初期画像と焦点スタックの有効な値・shape対応は呼び出し側が保証する。
 // goalMSEは有限非負、epoch・FISTA初回反復数は1以上とする。
-std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> alternatingMinimization(
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> alternatingMinimization(
     const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack);
