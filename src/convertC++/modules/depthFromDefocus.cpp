@@ -604,7 +604,7 @@ std::tuple<double, double, double, double, double, double, double, double> golde
     }
 }
 
-Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
+std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                                 const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
@@ -612,6 +612,9 @@ Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
     const Eigen::Index imageHeight = focalStack.img.dimension(2);
     const Eigen::Index imageWidth = focalStack.img.dimension(3);
     Eigen::MatrixXd depthMap = Eigen::MatrixXd::Zero(imageHeight, imageWidth);
+    // 最後の画素で取得したグリッドサーチの区間を返すため、ループ外で保持する。
+    double optNear = 0.0;
+    double optFar = 0.0;
     // 処理フロー 2: 各画素位置(y, x)を取り出し、処理フロー3から5を行う。
     for (Eigen::Index y = 0; y < imageHeight; ++y) {
         for (Eigen::Index x = 0; x < imageWidth; ++x) {
@@ -621,8 +624,8 @@ Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                 depthFromDefocusDefaults::maxKernelSize,
                 depthFromDefocusDefaults::nearDepth, depthFromDefocusDefaults::farDepth,
                 depthFromDefocusDefaults::depthSamplingNum);
-            const double optNear = std::get<0>(gridResult);
-            const double optFar = std::get<1>(gridResult);
+            optNear = std::get<0>(gridResult);
+            optFar = std::get<1>(gridResult);
             // 処理フロー 4: goldenSectionSearch()から1画素の深度を取得する。
             const auto searchResult = goldenSectionSearch(
                 optNear, optFar, AIFImage, focalStack, y, x,
@@ -632,8 +635,8 @@ Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
             depthMap(y, x) = std::get<0>(searchResult);
         }
     }
-    // 処理フロー 6: 全画素の処理後、深度マップを返す。
-    return depthMap;
+    // 処理フロー 6: 全画素の処理後、深度マップと最後の画素の探索区間を返す。
+    return std::make_tuple(depthMap, optNear, optFar);
 }
 
 Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap,

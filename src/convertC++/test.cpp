@@ -29,12 +29,14 @@ int main() {
     const FocalStack focalStack(img, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
 
-    // 対象の実行: AIF画像と焦点スタックを渡し、深度マップを取得する。
-    const Eigen::MatrixXd depthMap = optimizeDepthMap(AIFImage, focalStack);
+    // 対象の実行: AIF画像と焦点スタックを渡し、深度マップと最後の画素の探索区間を取得する。
+    const auto [depthMap, optNear, optFar] = optimizeDepthMap(AIFImage, focalStack);
 
     // 関数の戻り値だけを表示する。
     std::cout << std::setprecision(17)
-              << "depthMap:\n" << depthMap << '\n';
+              << "depthMap:\n" << depthMap << '\n'
+              << "optNear: " << optNear << '\n'
+              << "optFar: " << optFar << '\n';
 
     return 0;
 }

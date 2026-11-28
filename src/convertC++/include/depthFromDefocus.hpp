@@ -135,9 +135,9 @@ std::tuple<double, double, double, double, double, double, double, double> golde
     int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration,
     double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);
 
-// 各画素でグリッド探索と黄金分割探索を行い、深度マップ(H, W)を返す。
+// 深度マップ(H,W)、最後の画素のgridSearch探索区間optNear・optFarの順で返す。
 // 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
-Eigen::MatrixXd optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
+std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                                 const FocalStack& focalStack);
 
 // 全画像・全画素の局所Gaussian重みをまとめた(K*H*W, H*W)の密行列を返す。

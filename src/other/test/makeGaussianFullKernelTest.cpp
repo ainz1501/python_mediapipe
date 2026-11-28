@@ -175,7 +175,8 @@ int main() {
     Eigen::Tensor<double,4> identityImages(1,1,2,2);identityImages.setValues({{{{1,2},{3,4}}}});
     Eigen::Tensor<double,3> identityAIF=identityImages.chip(0,0);focus<<1;
     FocalStack identityStack(identityImages,0.05,focus,0.01,1);
-    const Eigen::MatrixXd optimized=optimizeDepthMap(identityAIF,identityStack);
+    const auto depthResult=optimizeDepthMap(identityAIF,identityStack);
+    const Eigen::MatrixXd& optimized=std::get<0>(depthResult);
     const Eigen::MatrixXd expectedDepth=Eigen::MatrixXd::Constant(2,2,0.13819660112501053);
     std::cout << "\n統合3の入力準備: optimizeDepthMap(identityAIF,identityStack);\n期待深度:\n" << expectedDepth
               << "\n実際の深度:\n" << optimized << '\n';

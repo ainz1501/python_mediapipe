@@ -32,11 +32,20 @@ bool runCase(const char* category,int number,const char* name,
               << ", nearDepth=" << nearDepth << ", farDepth=" << farDepth << ", depthSamplingNum=" << depthSamplingNum
               << ", goldenSectionMaxIteration=" << goldenSectionMaxIteration << ", goldenSectionTolerance=" << goldenSectionTolerance
               << "\n実行したコード: optimizeDepthMap(image,stack);\n"
-              << "期待条件: MatrixXd(H,W)、有限・探索範囲内、rtol=0・atol=1e-4、全入力保持\n期待出力 depthMap:\n" << expected << '\n';
+              << "期待条件: tuple(MatrixXd(H,W),double,double)、探索区間の固定期待値、有限・探索範囲内、rtol=0・atol=1e-4、全入力保持\n期待出力 depthMap:\n" << expected << '\n';
     const Eigen::Tensor<double,3> originalImage=image;
     const FocalStack original=stack;
-    const auto actual=optimizeDepthMap(image,stack);
-    static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,Eigen::MatrixXd>);
+    const auto result=optimizeDepthMap(image,stack);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,double,double>>);
+    const auto& actual=std::get<0>(result);
+    const double optNear=std::get<1>(result),optFar=std::get<2>(result);
+    // 全候補が同点の既知入力では、最後の画素も先頭と次候補が探索区間となる。
+    const double expectedNear=nearDepth;
+    const double expectedFar=nearDepth+(farDepth-nearDepth)/(depthSamplingNum-1);
+    const bool interval=std::isfinite(optNear) && std::isfinite(optFar) && optNear<optFar
+        && std::abs(optNear-expectedNear)<=1e-4 && std::abs(optFar-expectedFar)<=1e-4;
+    std::cout << "期待出力 optNear: " << expectedNear << "、optFar: " << expectedFar
+              << "\n実際の出力 optNear: " << optNear << "、optFar: " << optFar << '\n';
     bool unchanged=image.dimensions()==originalImage.dimensions() && stack.img.dimensions()==original.img.dimensions() &&
         stack.allImg.rows()==original.allImg.rows() && stack.allImg.cols()==original.allImg.cols() &&
         (stack.allImg.array()==original.allImg.array()).all() && stack.focusDistance.size()==original.focusDistance.size() &&
@@ -51,7 +60,7 @@ bool runCase(const char* category,int number,const char* name,
     }
     const bool shape=actual.rows()==stack.img.dimension(2) && actual.cols()==stack.img.dimension(3)
         && actual.rows()==expected.rows() && actual.cols()==expected.cols();
-    const bool passed=shape && actual.allFinite() && (actual.array()>=nearDepth).all()
+    const bool passed=interval && shape && actual.allFinite() && (actual.array()>=nearDepth).all()
         && (actual.array()<=farDepth).all() && (actual-expected).cwiseAbs().maxCoeff()<=1e-4 && unchanged;
     std::cout << "実際の出力 depthMap:\n" << actual << "\n入力保持: " << (unchanged?"合格":"不合格")
               << "\n期待出力との比較: " << (passed?"一致":"不一致")
