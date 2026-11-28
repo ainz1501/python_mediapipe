@@ -712,3 +712,35 @@ Eigen::Tensor<double, 3> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
     // 処理フロー 7: 全チャネルの処理後、新しい出力配列を返す。
     return xNext;
 }
+
+double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: カーネル行列Aを受け取り、列数Nを取得する。
+    const Eigen::MatrixXd& A = gaussianFullKernel;
+    const Eigen::Index N = A.cols();
+    // 処理フロー 2: gramMatrixを1回だけ計算し、有限性を確認する。
+    const Eigen::MatrixXd gramMatrix = A.transpose() * A;
+    if (!gramMatrix.allFinite()) throw std::domain_error("gramMatrixの要素は有限値である必要があります");
+    // 処理フロー 3: 全要素1/Nの初期ベクトルvを用意する。
+    Eigen::VectorXd v = Eigen::VectorXd::Ones(N) / static_cast<double>(N);
+    // 処理フロー 4: powerIterationTimes回、ベクトル更新と正規化を行う。
+    for (int i = 0; i < powerIterationTimes; ++i) {
+        // 処理フロー 5: gramMatrix * vでwを求め、有限性を確認する。
+        const Eigen::VectorXd w = gramMatrix * v;
+        if (!w.allFinite()) throw std::domain_error("wの要素は有限値である必要があります");
+        // 処理フロー 6: 有限かつ非ゼロのL2ノルムを確認してからvを正規化する。
+        const double wNorm = w.norm();
+        if (!std::isfinite(wNorm)) throw std::domain_error("wNormは有限値である必要があります");
+        if (wNorm == 0.0) throw std::domain_error("wNormは0より大きい必要があります");
+        v = w / wNorm;
+        if (!v.allFinite()) throw std::domain_error("vの要素は有限値である必要があります");
+    }
+    // 処理フロー 7: 反復後のvから最大固有値を近似し、有限性を確認する。
+    const double maxEigenvalue = v.dot(gramMatrix * v);
+    if (!std::isfinite(maxEigenvalue)) throw std::domain_error("maxEigenvalueは有限値である必要があります");
+    // 処理フロー 8: 最大固有値の2倍をLとして求め、有限性を確認する。
+    const double L = 2.0 * maxEigenvalue;
+    if (!std::isfinite(L)) throw std::domain_error("Lは有限値である必要があります");
+    // 処理フロー 9: Lをdouble値1つとして返す。
+    return L;
+}

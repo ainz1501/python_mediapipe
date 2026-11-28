@@ -15,6 +15,15 @@ Gaussianカーネル行列から、FISTA()のステップサイズに使用す�
 
 Python
 
+## C++版（2026-11-29）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);`。既定引数・重複する設定定数は追加しない。
+- 本文の処理フロー1〜9と目視チェック8項目を適用する。入力チェックは従来のC++方針で省略し、本文の前提条件は呼び出し側が保証する。ゼロノルムと計算途中の非有限値は本文と同じ日本語メッセージのstd::domain_errorで拒否する。
+- `src/other/test/calcLipschitzTest.cpp`で個別1〜8の固定期待値・double型・有限性・入力保持を確認する。異常系1〜4はゼロ行列、Gramのオーバーフロー、ノルムのオーバーフロー、極小値によるゼロノルムを確認する。入力自体は有限とし、例外型・メッセージを比較する。rtol=0、atol=1e-4。
+- Python固有の型・None・入力検証ケースとsys.settrace観測は適用しない。Gram計算1回、指定回数の反復、各反復の正規化、内部shapeはソース目視で確認し、正常値の既知出力と計算異常を実関数で検証する。
+- 未検証: C++未実装のoptimizeAIFImage・FISTAとの統合と例外伝播、実画像の収束・精度。親関数実装後に本文の統合条件で確認する。
+
 ## 実装段階
 
 入力検証と処理フロー1〜9を実装する。A.T @ Aを1回だけ計算し、指定回数のべき乗法とレイリー商で最大固有値を近似してLを求める。FISTA()の最適化・制約・内部反復は本関数の責務に含めない。
