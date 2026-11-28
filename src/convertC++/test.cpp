@@ -1,3 +1,6 @@
+#include <iomanip>
+#include <iostream>
+
 #include "include/depthFromDefocus.hpp"
 
 int main() {
@@ -31,6 +34,12 @@ int main() {
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
 
+    // 焦点スタックの画像配列から画像枚数・チャネル数・高さ・幅を取得する。
+    const Eigen::Index K = focalStack.img.dimension(0);
+    const Eigen::Index C = focalStack.img.dimension(1);
+    const Eigen::Index H = focalStack.img.dimension(2);
+    const Eigen::Index W = focalStack.img.dimension(3);
+
     // 入力準備: (KHW, HW)=(12,6)のカーネル行列を用意する。
     // 上6行が画像0、下6行が画像1。列はy*W+x順で同じ画素位置へ対応する。
     Eigen::MatrixXd gaussianFullKernel = Eigen::MatrixXd::Zero(12, 6);
@@ -39,6 +48,34 @@ int main() {
 
     // 入力準備: 現在の反復回数100を維持する。
     const int iterationTimes = 100;
+
+    // 対象の実行: 更新画像、次回反復数、変形後J・I、更新後列ベクトルを取得する。
+    const auto [updatedAIFImage, nextIterationTimes, J, I, updatedI] = optimizeAIFImage(
+        gaussianFullKernel, focalStack, AIFImage, iterationTimes);
+
+    // 取得した寸法と各戻り値を表示する。画像は2×3、内部ベクトルは要素順に横並びとする。
+    std::cout << std::setprecision(17)
+              << "K: " << K << "\nC: " << C << "\nH: " << H << "\nW: " << W << '\n';
+    for (Eigen::Index c = 0; c < C; ++c) {
+        const Eigen::Tensor<double, 2> image = updatedAIFImage.chip(c, 0);
+        std::cout << "updatedAIFImage C=" << c << ":\n" << image << '\n';
+    }
+    std::cout << "nextIterationTimes: " << nextIterationTimes << '\n';
+    for (Eigen::Index c = 0; c < C; ++c) {
+        std::cout << "J C=" << c << ":";
+        for (Eigen::Index i = 0; i < K * H * W; ++i) std::cout << ' ' << J(c, i, 0);
+        std::cout << '\n';
+    }
+    for (Eigen::Index c = 0; c < C; ++c) {
+        std::cout << "I C=" << c << ":";
+        for (Eigen::Index i = 0; i < H * W; ++i) std::cout << ' ' << I(c, i, 0);
+        std::cout << '\n';
+    }
+    for (Eigen::Index c = 0; c < C; ++c) {
+        std::cout << "updatedI C=" << c << ":";
+        for (Eigen::Index i = 0; i < H * W; ++i) std::cout << ' ' << updatedI(c, i, 0);
+        std::cout << '\n';
+    }
 
     return 0;
 }
