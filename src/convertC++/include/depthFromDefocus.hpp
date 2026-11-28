@@ -155,7 +155,7 @@ std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::Ve
                                       const Eigen::MatrixXd& A,
                                       const Eigen::Tensor<double, 3>& J, double stepSize);
 
-// A(KHW,HW)のGram行列に指定回数のべき乗法を適用し、固有値近似の2倍Lを返す。
+// L、gramMatrix(HW,HW)、最終反復の正規化前w(HW)とwNormの順で返す。
 // 有限・非負の非空行列、反復回数1以上は呼び出し側が保証する。
 // ゼロノルム・計算途中の非有限値は日本語メッセージのstd::domain_error。
-double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);
+std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);

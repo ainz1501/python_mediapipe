@@ -18,10 +18,21 @@ bool run(const char* category,int number,const char* name,const Eigen::MatrixXd&
     else std::cout << "期待出力 L: " << expected << '\n';
     const Eigen::MatrixXd before=A;bool passed=false;
     try {
-        const auto actual=calcLipschitz(A,times);
-        static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,double>);
+        const auto result=calcLipschitz(A,times);
+        static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<double,Eigen::MatrixXd,Eigen::VectorXd,double>>);
+        const auto& [actual,gramMatrix,w,wNorm]=result;
+        std::cout << "実際の出力 gramMatrix:\n" << gramMatrix << "\n実際の出力 w:\n" << w
+                  << "\n実際の出力 wNorm: " << wNorm << '\n';
         std::cout << "実際の出力 L: " << actual << '\n';
-        passed=!error && std::isfinite(actual) && actual>0 && std::abs(actual-expected)<=1e-4;
+        passed=!error && gramMatrix.rows()==A.cols() && gramMatrix.cols()==A.cols()
+            && w.size()==A.cols() && gramMatrix.allFinite() && w.allFinite() && std::isfinite(wNorm) && wNorm>0 && std::isfinite(actual) && actual>0 && std::abs(actual-expected)<=1e-4;
+        // 個別9は表示入力と同じ固定Gram・最終w・ノルムを比較する。
+        if(number==9 && std::string(category)=="個別テスト") {
+            Eigen::MatrixXd g(2,2);g<<6,3,3,3;Eigen::VectorXd v(2);v<<4.5,3;
+            const double n=5.408326913195984;
+            std::cout << "期待出力 gramMatrix:\n" << g << "\n期待出力 w:\n" << v << "\n期待出力 wNorm: " << n << '\n';
+            passed=passed && (gramMatrix-g).cwiseAbs().maxCoeff()<=1e-4 && (w-v).cwiseAbs().maxCoeff()<=1e-4 && std::abs(wNorm-n)<=1e-4;
+        }
     } catch(const std::domain_error& e) {
         std::cout << "実際の出力: std::domain_error: " << e.what() << '\n';
         passed=error && std::string(error)==e.what();
@@ -34,10 +45,10 @@ bool run(const char* category,int number,const char* name,const Eigen::MatrixXd&
 int main() {
     std::cout << std::setprecision(17);int individual=0,abnormal=0;
     auto finish=[&]() {
-        std::cout << "\n個別テスト: " << individual << "/8件合格\n統合テスト: 0/0件（C++親関数未実装・未検証）\n異常系テスト: "
-                  << abnormal << "/4件合格\n全体: " << individual+abnormal << "/12件合格\n";
-        if(individual+abnormal<12) std::cout << "最初の不合格で停止。後続は未実行。\n";
-        return individual==8 && abnormal==4?0:1;
+        std::cout << "\n個別テスト: " << individual << "/9件合格\n統合テスト: 0/0件（C++親関数未実装・未検証）\n異常系テスト: "
+                  << abnormal << "/4件合格\n全体: " << individual+abnormal << "/13件合格\n";
+        if(individual+abnormal<13) std::cout << "最初の不合格で停止。後続は未実行。\n";
+        return individual==9 && abnormal==4?0:1;
     };
     // [個別テスト 1] calcLipschitz: 単位行列の最大固有値1からL=2。
     if(!run("個別テスト",1,"単位行列",Eigen::MatrixXd::Identity(2,2),100,2)) return finish();++individual;
@@ -58,6 +69,9 @@ int main() {
     // [個別テスト 8] calcLipschitz: 非対角行列の独立した既知固有値。
     Eigen::MatrixXd triangular(2,2);triangular<<1,2,0,1;
     if(!run("個別テスト",8,"非対角行列",triangular,100,11.65685424949238)) return finish();++individual;
+    // [個別テスト 9] calcLipschitz: 4出力を独立した既知値と比較。
+    Eigen::MatrixXd sample(4,2);sample<<1,0,0,1,1,1,2,1;
+    if(!run("個別テスト",9,"Gram・最終ベクトル・ノルム",sample,1,204.0/13)) return finish();++individual;
     // [異常系テスト 1] calcLipschitz: ゼロノルムで0除算しない。
     if(!run("異常系テスト",1,"ゼロ行列",Eigen::MatrixXd::Zero(1,1),100,0,"wNormは0より大きい必要があります")) return finish();++abnormal;
     // [異常系テスト 2] calcLipschitz: 有限入力からGramが非有限になる。

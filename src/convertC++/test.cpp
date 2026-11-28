@@ -13,9 +13,12 @@ int main() {
     const int powerIterationTimes = 1;
 
     // 対象の実行: べき乗法を1回反復したリプシッツ定数を取得する。
-    const double L = calcLipschitz(A, powerIterationTimes);
+    const auto [L, gramMatrix, w, wNorm] = calcLipschitz(A, powerIterationTimes);
 
     // 関数の戻り値だけを表示する。
-    std::cout << std::setprecision(17) << "L: " << L << '\n';
+    std::cout << std::setprecision(17) << "L: " << L << '\n'
+              << "gramMatrix:\n" << gramMatrix << '\n'
+              << "w:\n" << w << '\n'
+              << "wNorm: " << wNorm << '\n';
     return 0;
 }

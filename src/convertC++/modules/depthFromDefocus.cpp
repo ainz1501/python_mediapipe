@@ -716,7 +716,7 @@ std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::Ve
     return std::make_tuple(xNext, yc, jc, residual, gradient, candidate);
 }
 
-double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {
+std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: カーネル行列Aを受け取り、列数Nを取得する。
     const Eigen::MatrixXd& A = gaussianFullKernel;
@@ -726,13 +726,16 @@ double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterati
     if (!gramMatrix.allFinite()) throw std::domain_error("gramMatrixの要素は有限値である必要があります");
     // 処理フロー 3: 全要素1/Nの初期ベクトルvを用意する。
     Eigen::VectorXd v = Eigen::VectorXd::Ones(N) / static_cast<double>(N);
+    // 最後の反復の正規化前ベクトルとノルムを保持する。
+    Eigen::VectorXd w = Eigen::VectorXd::Zero(N);
+    double wNorm = 0.0;
     // 処理フロー 4: powerIterationTimes回、ベクトル更新と正規化を行う。
     for (int i = 0; i < powerIterationTimes; ++i) {
         // 処理フロー 5: gramMatrix * vでwを求め、有限性を確認する。
-        const Eigen::VectorXd w = gramMatrix * v;
+        w = gramMatrix * v;
         if (!w.allFinite()) throw std::domain_error("wの要素は有限値である必要があります");
         // 処理フロー 6: 有限かつ非ゼロのL2ノルムを確認してからvを正規化する。
-        const double wNorm = w.norm();
+        wNorm = w.norm();
         if (!std::isfinite(wNorm)) throw std::domain_error("wNormは有限値である必要があります");
         if (wNorm == 0.0) throw std::domain_error("wNormは0より大きい必要があります");
         v = w / wNorm;
@@ -744,6 +747,6 @@ double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterati
     // 処理フロー 8: 最大固有値の2倍をLとして求め、有限性を確認する。
     const double L = 2.0 * maxEigenvalue;
     if (!std::isfinite(L)) throw std::domain_error("Lは有限値である必要があります");
-    // 処理フロー 9: Lをdouble値1つとして返す。
-    return L;
+    // 処理フロー 9: L、gramMatrix、最後の反復のw・wNormの順で返す。
+    return std::make_tuple(L, gramMatrix, w, wNorm);
 }
