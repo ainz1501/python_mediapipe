@@ -38,15 +38,23 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
     bool passed=false;
     try {
         auto result=calcFISTAUpdate(y,A,J,step);
-        static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd>>);
+        static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd>>);
         auto& actual=std::get<0>(result);
-        const auto& residual=std::get<1>(result);
-        const auto& gradient=std::get<2>(result);
-        const auto& candidate=std::get<3>(result);
+        const auto& residual=std::get<3>(result);
+        const auto& gradient=std::get<4>(result);
+        const auto& candidate=std::get<5>(result);
         std::cout << "実際の出力 residual:\n" << residual << "\n実際の出力 gradient:\n" << gradient
                   << "\n実際の出力 candidate:\n" << candidate << '\n';
+        const auto& yc=std::get<1>(result);const auto& jc=std::get<2>(result);
+        Eigen::VectorXd expectedY(y.dimension(1)),expectedJ(J.dimension(1));
+        for(Eigen::Index i=0;i<expectedY.size();++i) expectedY(i)=y(y.dimension(0)-1,i,0);
+        for(Eigen::Index i=0;i<expectedJ.size();++i) expectedJ(i)=J(J.dimension(0)-1,i,0);
+        std::cout << "期待出力 yc:\n" << expectedY << "\n期待出力 jc:\n" << expectedJ
+                  << "\n実際の出力 yc:\n" << yc << "\n実際の出力 jc:\n" << jc << '\n';
         show("実際の出力 xNext",actual);
-        passed=!error && residual.size()==A.rows() && gradient.size()==A.cols() && candidate.size()==A.cols()
+        passed=!error && yc.size()==expectedY.size() && jc.size()==expectedJ.size()
+            && yc.allFinite() && jc.allFinite() && (yc.array()==expectedY.array()).all()
+            && (jc.array()==expectedJ.array()).all() && residual.size()==A.rows() && gradient.size()==A.cols() && candidate.size()==A.cols()
             && residual.allFinite() && gradient.allFinite() && candidate.allFinite() && actual.dimensions()==expected.dimensions() && actual.dimensions()==y.dimensions()
             && actual.data()!=y.data() && actual.data()!=J.data() && actual.data()!=A.data();
         if(passed) for(Eigen::Index i=0;i<actual.size();++i)
@@ -68,7 +76,7 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
                 && std::abs(candidate(0)-v)<=1e-4;
         }
         // 出力を書き換えても入力に影響しないことを確認する。
-        actual.setConstant(123);
+        actual.setConstant(123);std::get<1>(result).setZero();std::get<2>(result).setZero();
     } catch(const std::domain_error& e) {
         std::cout << "実際の出力: std::domain_error: " << e.what() << '\n';
         passed=error && std::string(error)==e.what();

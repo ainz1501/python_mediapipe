@@ -149,9 +149,9 @@ Eigen::MatrixXd makeGaussianFullKernel(
 
 // チャネルごとのFISTA勾配ステップを[0,255]へ投影する。
 // y:(C,HW,1)、A:(KHW,HW)、J:(C,KHW,1)。有効な入力条件は呼び出し側が保証する。
-// xNext、最後のチャネルのresidual(KHW)、gradient(HW)、candidate(HW)の順。
+// xNext、最後のチャネルのyc(HW)、jc(KHW)、residual(KHW)、gradient(HW)、candidate(HW)の順。
 // 途中計算の非有限値はstd::domain_error。各出力は入力と独立した値。
-std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
+std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
                                       const Eigen::MatrixXd& A,
                                       const Eigen::Tensor<double, 3>& J, double stepSize);
 

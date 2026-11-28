@@ -15,6 +15,14 @@ Python
 
 ## C++版（2026-11-28）
 
+### 6出力への変更（2026-11-29）
+
+ユーザー指定によりC++戻り値を`tuple<Tensor<double,3>,VectorXd,VectorXd,VectorXd,VectorXd,VectorXd>`へ変更する。返却順は`xNext, yc, jc, residual, gradient, candidate`。以下の4出力記述より本項を優先し、Python契約は変更しない。
+
+yc(HW)とjc(KHW)は最後のチャネルから取り出した列ベクトルであり、入力と独立した値。フロー1-2でループ外へ用意し、フロー2で再宣言せず値を格納する。残差計算も同じjcを使用し、フロー7で6要素を指定順に返す。目視4項目に加えて変数の隠蔽がないことと返却順を確認する。
+
+専用テストの全正常系でyc・jcの型、長さ、有限性、最後の入力チャネルとの完全一致と入力からの独立性を確認する。個別6およびtest.cppの表示期待値はyc=[3,4]、jc=[2,5,6,9]。既存13件の更新解・中間値・計算異常も継続検証し、test.cppは6要素を構造化束縛で受け取り全出力を表示する。
+
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - `std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double,3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double,3>& J, double stepSize);`
 - yは(C,HW,1)、Jは(C,KHW,1)、Aは(KHW,HW)。2026-11-29のユーザー指定により、xNext Tensor、最後のチャネルのresidual(KHW)、gradient(HW)、candidate(HW)の順に4要素tupleを返す。candidateはクリッピング前の値。全出力は入力と独立した値。入力チェックは既存C++方針で省略し、前提条件は呼び出し側が保証する。

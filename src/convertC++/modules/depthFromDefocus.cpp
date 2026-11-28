@@ -684,22 +684,23 @@ Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap,
     return gaussianFullKernel;
 }
 
-std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double, 3>& J, double stepSize) {
+std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double, 3>& J, double stepSize) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: チャネル数を取得し、入力とメモリを共有しない出力配列を用意する。
     const Eigen::Index C = y.dimension(0);
     Eigen::Tensor<double, 3> xNext(C, y.dimension(1), 1);
     // 処理フロー 1-2: 最後のチャネルのテスト出力を保持する
+    Eigen::VectorXd yc = Eigen::VectorXd::Zero(y.dimension(1));
+    Eigen::VectorXd jc = Eigen::VectorXd::Zero(J.dimension(1));
     Eigen::VectorXd gradient = Eigen::VectorXd::Zero(y.dimension(1));
     Eigen::VectorXd residual = Eigen::VectorXd::Zero(A.rows());
     Eigen::VectorXd candidate = Eigen::VectorXd::Zero(y.dimension(1));
     // 処理フロー 2: チャネルを1つずつ取り出し、残差から近接演算までを繰り返す。
     for (Eigen::Index c = 0; c < C; ++c) {
-        Eigen::VectorXd yc(y.dimension(1)), Jc(J.dimension(1));
         for (Eigen::Index i = 0; i < yc.size(); ++i) yc(i) = y(c, i, 0);
-        for (Eigen::Index i = 0; i < Jc.size(); ++i) Jc(i) = J(c, i, 0);
+        for (Eigen::Index i = 0; i < jc.size(); ++i) jc(i) = J(c, i, 0);
         // 処理フロー 3: 対象チャネルの残差を求め、有限性を確認する。
-        residual = A * yc - Jc;
+        residual = A * yc - jc;
         if (!residual.allFinite()) throw std::domain_error("residualの要素は有限値である必要があります");
         // 処理フロー 4: 転置カーネルと残差から勾配を求め、有限性を確認する。
         gradient = 2.0 * A.transpose() * residual;
@@ -711,8 +712,8 @@ std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::Ve
         for (Eigen::Index i = 0; i < candidate.size(); ++i)
             xNext(c, i, 0) = std::clamp(candidate(i), 0.0, 255.0);
     }
-    // 処理フロー 7: 全チャネルの処理後、xNextと最後のチャネルのresidual・gradient・candidateを返す。
-    return std::make_tuple(xNext, residual, gradient, candidate);
+    // 処理フロー 7: 全チャネルの処理後、xNextと最後のチャネルのyc・jc・residual・gradient・candidateを返す。
+    return std::make_tuple(xNext, yc, jc, residual, gradient, candidate);
 }
 
 double calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {

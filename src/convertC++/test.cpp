@@ -28,14 +28,16 @@ int main() {
     const double stepSize = 0.25;
 
     // 対象の実行: 用意した入力を渡し、更新解と最後のチャネルの中間値を受け取る。
-    const auto [xNext, residual, gradient, candidate] = calcFISTAUpdate(y, A, J, stepSize);
+    const auto [xNext, yc, jc, residual, gradient, candidate] = calcFISTAUpdate(y, A, J, stepSize);
 
     // 関数の戻り値だけを表示する。更新解はチャネル別の列ベクトルとして表示する。
     for (Eigen::Index c = 0; c < xNext.dimension(0); ++c) {
         const Eigen::Tensor<double, 2> channel = xNext.chip(c, 0);
         std::cout << "xNext C=" << c << ":\n" << channel << '\n';
     }
-    std::cout << "residual:\n" << residual << '\n'
+    std::cout << "yc:\n" << yc << '\n'
+              << "jc:\n" << jc << '\n'
+              << "residual:\n" << residual << '\n'
               << "gradient:\n" << gradient << '\n'
               << "candidate:\n" << candidate << '\n';
 
