@@ -146,3 +146,10 @@ std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor
 Eigen::MatrixXd makeGaussianFullKernel(
     const Eigen::MatrixXd& depthMap, const FocalStack& focalStack,
     int maxKernelSize = depthFromDefocusDefaults::maxKernelSize);
+
+// チャネルごとのFISTA勾配ステップを[0,255]へ投影する。
+// y:(C,HW,1)、A:(KHW,HW)、J:(C,KHW,1)。有効な入力条件は呼び出し側が保証する。
+// 途中計算の非有限値はstd::domain_error。出力は入力と独立した新規Tensor。
+Eigen::Tensor<double, 3> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
+                                      const Eigen::MatrixXd& A,
+                                      const Eigen::Tensor<double, 3>& J, double stepSize);

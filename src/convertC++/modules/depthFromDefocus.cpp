@@ -1,6 +1,7 @@
 #include "depthFromDefocus.hpp"
 
 #include <cmath>
+#include <stdexcept>
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -681,4 +682,33 @@ Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap,
     }
     // 処理フロー 12: 全画像・全画素の配置後、カーネル行列を返す。
     return gaussianFullKernel;
+}
+
+Eigen::Tensor<double, 3> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
+                                      const Eigen::MatrixXd& A,
+                                      const Eigen::Tensor<double, 3>& J, double stepSize) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: チャネル数を取得し、入力とメモリを共有しない出力配列を用意する。
+    const Eigen::Index C = y.dimension(0);
+    Eigen::Tensor<double, 3> xNext(C, y.dimension(1), 1);
+    // 処理フロー 2: チャネルを1つずつ取り出し、残差から近接演算までを繰り返す。
+    for (Eigen::Index c = 0; c < C; ++c) {
+        Eigen::VectorXd yc(y.dimension(1)), Jc(J.dimension(1));
+        for (Eigen::Index i = 0; i < yc.size(); ++i) yc(i) = y(c, i, 0);
+        for (Eigen::Index i = 0; i < Jc.size(); ++i) Jc(i) = J(c, i, 0);
+        // 処理フロー 3: 対象チャネルの残差を求め、有限性を確認する。
+        const Eigen::VectorXd residual = A * yc - Jc;
+        if (!residual.allFinite()) throw std::domain_error("residualの要素は有限値である必要があります");
+        // 処理フロー 4: 転置カーネルと残差から勾配を求め、有限性を確認する。
+        const Eigen::VectorXd gradient = 2.0 * A.transpose() * residual;
+        if (!gradient.allFinite()) throw std::domain_error("gradientの要素は有限値である必要があります");
+        // 処理フロー 5: 勾配ステップ後の候補を求め、投影前に有限性を確認する。
+        const Eigen::VectorXd candidate = yc - stepSize * gradient;
+        if (!candidate.allFinite()) throw std::domain_error("candidateの要素は有限値である必要があります");
+        // 処理フロー 6: 候補を0〜255へ投影し、対象チャネルの出力位置へ格納する。
+        for (Eigen::Index i = 0; i < candidate.size(); ++i)
+            xNext(c, i, 0) = std::clamp(candidate(i), 0.0, 255.0);
+    }
+    // 処理フロー 7: 全チャネルの処理後、新しい出力配列を返す。
+    return xNext;
 }

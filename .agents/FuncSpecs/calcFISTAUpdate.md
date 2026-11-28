@@ -13,6 +13,16 @@ FISTAの補助点から勾配ステップを1回計算し、画像値域0〜255�
 
 Python
 
+## C++版（2026-11-28）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `Eigen::Tensor<double,3> calcFISTAUpdate(const Eigen::Tensor<double,3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double,3>& J, double stepSize);`
+- yは(C,HW,1)、Jは(C,KHW,1)、Aは(KHW,HW)。本文の処理フロー1〜7・目視チェック4項目を適用し、入力と独立したTensorを1つ返す。入力チェックは既存C++方針で省略し、前提条件は呼び出し側が保証する。
+- residual・gradient・candidateの非有限値は各計算直後に検出し、本文と同じ日本語メッセージのstd::domain_errorを送出する。クリッピングで計算異常を隠さない。
+- 専用テストは`src/other/test/calcFISTAUpdateTest.cpp`。個別1〜6は本文の固定期待値、7は複数チャネルのTensor軸対応（NumPy固有の非連続ビューは適用外）、8はゼロ行列と範囲外補助点、9は正の極小stepSize、10はA=256を確認する。型・shape・有限性・値域・全入力保持・出力の独立性を検証する。近似比較はrtol=0、atol=1e-4。
+- 異常系1〜3は本文の有限入力によるresidual・gradient・candidateのオーバーフローを再現し、例外型と日本語メッセージを比較する。入力検証を省略するため、Python固有の型・None・shape等の入力異常ケースは実行しない。
+- 未検証: C++未実装のFISTA・親画像最適化からの統合2件と、実画像の収束・推定精度。C++親関数の実装後に実関数で統合検証する。主関数は仮置きなしで詳細実装する。
+
 ## 実装段階
 
 確定した入力検証と処理フロー1〜7を詳細実装する。ゼロ配列を返す仮置きを廃止し、各チャネルの残差・勾配・候補を計算して0〜255へ投影する。FISTA()の加速・反復や、親の画像復元処理は変更しない。
