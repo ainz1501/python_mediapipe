@@ -1,80 +1,44 @@
-#include <iomanip>
-#include <iostream>
-
 #include "include/depthFromDefocus.hpp"
 
 int main() {
-    // 入力準備: 前々回の補助点yを初期画像I(C, HW, 1)として使用する。
-    Eigen::Tensor<double, 3> I(2, 2, 1);
-    I.setValues({
-        {{1.0}, {2.0}},
-        {{3.0}, {4.0}}
+    // 入力準備: 行と列を区別できる2チャネル・2×3のAIF画像を作成する。
+    Eigen::Tensor<double, 3> AIFImage(2, 2, 3);
+    AIFImage.setValues({
+        {{21, 22, 23}, {24, 25, 26}},  // C=0
+        {{31, 32, 33}, {34, 35, 36}}   // C=1
     });
+    // 変形後I(C, HW, 1)の並び: C=0は21〜26、C=1は31〜36。
 
-    // 入力準備: 前々回と同じ焦点スタック内部行列J(C, KHW, 1)を使用する。
-    Eigen::Tensor<double, 3> J(2, 4, 1);
-    J.setValues({
-        {{2.0}, {1.0}, {4.0}, {5.0}},
-        {{2.0}, {5.0}, {6.0}, {9.0}}
+    // 入力準備: (K, C, H, W)=(2,2,2,3)の焦点スタックを作成する。
+    // 画素は行優先の連番、チャネルが変わると+10、画像が変わると+100とする。
+    Eigen::Tensor<double, 4> imgs(2, 2, 2, 3);
+    imgs.setValues({
+        {{{1, 2, 3}, {4, 5, 6}},          // K=0, C=0
+         {{11, 12, 13}, {14, 15, 16}}},   // K=0, C=1
+        {{{101, 102, 103}, {104, 105, 106}},   // K=1, C=0
+         {{111, 112, 113}, {114, 115, 116}}}  // K=1, C=1
     });
+    // 変形後J(C, KHW, 1)の並び:
+    // C=0: [1,2,3,4,5,6,101,102,103,104,105,106]
+    // C=1: [11,12,13,14,15,16,111,112,113,114,115,116]
 
-    // 入力準備: 前回と同じ4×2の行列Aを使用する。
-    Eigen::MatrixXd A(4, 2);
-    A << 1.0, 0.0,
-         0.0, 1.0,
-         1.0, 1.0,
-         2.0, 1.0;
+    // 入力準備: 正常な光学パラメータでFocalStackを構築する。
+    const double focalLength = 0.05;
+    Eigen::VectorXd focusDistance(2);
+    focusDistance << 1.0, 2.0;
+    const double apertureDiameter = 0.01;
+    const double pixelSize = 0.000005;
+    const FocalStack focalStack(imgs, focalLength, focusDistance,
+                                apertureDiameter, pixelSize);
 
-    // 入力準備: 現在のべき乗法100回の設定を維持し、先頭出力Lを取得する。
-    const int powerIterationTimes = 100;
-    const double L = std::get<0>(calcLipschitz(A, powerIterationTimes));
+    // 入力準備: (KHW, HW)=(12,6)のカーネル行列を用意する。
+    // 上6行が画像0、下6行が画像1。列はy*W+x順で同じ画素位置へ対応する。
+    Eigen::MatrixXd gaussianFullKernel = Eigen::MatrixXd::Zero(12, 6);
+    gaussianFullKernel.topRows(6).setIdentity();
+    gaussianFullKernel.bottomRows(6).setIdentity();
 
-    // 入力準備: FISTAの今回の反復を100回、次回用反復回数の増加倍率を1.05倍にする。
+    // 入力準備: 現在の反復回数100を維持する。
     const int iterationTimes = 100;
-    const double iterationMagnification = 1.05;
-
-    // 対象の実行: 用意した入力を渡し、更新解・次回用回数・加速係数・補助点を取得する。
-    const auto [updatedI, nextIterationTimes, t, y] = FISTA(
-        J, I, A, L, iterationTimes, iterationMagnification);
-
-    // ぼかし画像を作成: チャネルごとにAと更新前・更新後の画像ベクトルを掛ける。
-    Eigen::MatrixXd blurStack(I.dimension(0), A.rows());
-    Eigen::MatrixXd updatedBlurStack(I.dimension(0), A.rows());
-    Eigen::MatrixXd allImg(J.dimension(0), J.dimension(1));
-    for (Eigen::Index c = 0; c < I.dimension(0); ++c) {
-        Eigen::VectorXd Ic(A.cols()), updatedIc(A.cols());
-        for (Eigen::Index i = 0; i < A.cols(); ++i) {
-            Ic(i) = I(c, i, 0);
-            updatedIc(i) = updatedI(c, i, 0);
-        }
-        blurStack.row(c) = (A * Ic).transpose();
-        updatedBlurStack.row(c) = (A * updatedIc).transpose();
-        for (Eigen::Index i = 0; i < J.dimension(1); ++i) {
-            allImg(c, i) = J(c, i, 0);
-        }
-    }
-
-    // MSE比較: 更新前後のぼかし画像と同じ並びの焦点スタック行列を比較する。
-    const double mseBefore = std::get<0>(calcMSE(blurStack, allImg));
-    const double mseAfter = std::get<0>(calcMSE(updatedBlurStack, allImg));
-
-    // 関数の各戻り値だけを表示する。画像と補助点はチャネル別の列ベクトルとする。
-    std::cout << std::setprecision(17);
-    for (Eigen::Index c = 0; c < updatedI.dimension(0); ++c) {
-        const Eigen::Tensor<double, 2> channel = updatedI.chip(c, 0);
-        std::cout << "updatedI C=" << c << ":\n" << channel << '\n';
-    }
-    std::cout << "nextIterationTimes: " << nextIterationTimes << '\n'
-              << "t: " << t << '\n';
-    std::cout << "stepSize: " << 1.0 / L << '\n'
-              << "blurStack:\n" << blurStack << '\n'
-              << "updatedBlurStack:\n" << updatedBlurStack << '\n'
-              << "mseBefore: " << mseBefore << '\n'
-              << "mseAfter: " << mseAfter << '\n';
-    for (Eigen::Index c = 0; c < y.dimension(0); ++c) {
-        const Eigen::Tensor<double, 2> channel = y.chip(c, 0);
-        std::cout << "y C=" << c << ":\n" << channel << '\n';
-    }
 
     return 0;
 }
