@@ -22,7 +22,7 @@
 - 全ケースでelementCountがEigen::Index型かつ固定期待値および行数×列数と完全一致することを確認する。個別1〜8の期待値は順に4、6、1、2、2、2、4、2。統合1は8。引数を入れ替えても同じ値を返す。
 - 統合1: 本文の`(K,C,H,W)=(2,2,1,2)`の実FocalStackから得たallImgを入力し、期待値0.5と比較する。光学パラメータはfocalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06。allImgの固定期待行列と全プロパティ保持も確認する。
 - 各ケースでerrorMatのMatrixXd型・入力と同じshape・有限性・固定期待行列との一致を確認する。個別1〜8の期待行列は順に`[[0,0],[0,0]]`、`[[1,0,-1],[2,0,-2]]`、`[[-3]]`、`[[0.5,0.5]]`、`[[0,0]]`、`[[0,0]]`、`[[0,2],[1,0]]`、`[[-255,255]]`。統合1は`[[0,1,0,1],[-1,0,-1,0]]`。引数を入れ替えた場合は符号が反転する。比較はrtol=0、atol=1e-4。
-- C++版gridSearchからの呼び出しと実MSEによる探索区間の選択はgridSearchTest.cppで確認する。未検証: alternatingMinimizationからの呼び出し・終了判定と最適化精度。
+- C++版gridSearchの探索区間選択はgridSearchTest.cpp、alternatingMinimizationからの実接続と既知MSEはalternatingMinimizationTest.cppで確認する。終了判定の分岐と反復上限はソース目視で確認する。実画像の最適化精度は未検証。
 
 ## 実装段階
 

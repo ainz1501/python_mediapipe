@@ -829,3 +829,42 @@ std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tenso
             for (Eigen::Index x = 0; x < W; ++x) updatedAIFImage(c, y, x) = std::get<0>(result)(c, y * W + x, 0);
     return std::make_tuple(std::move(updatedAIFImage), std::get<1>(result), J, I, std::get<0>(result));
 }
+
+std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> alternatingMinimization(
+    const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: 初期AIF画像を取得し、画像枚数・チャネル数・高さ・幅を取得する。
+    Eigen::Tensor<double, 3> AIFImage = initialAIFImage;
+    const Eigen::Index K = focalStack.img.dimension(0);
+    const Eigen::Index C = focalStack.img.dimension(1);
+    const Eigen::Index H = focalStack.img.dimension(2);
+    const Eigen::Index W = focalStack.img.dimension(3);
+    Eigen::MatrixXd depthMap = Eigen::MatrixXd::Zero(H, W);
+    // 処理フロー 2: 連結済み入力行列を取得し、FISTA初回反復数を一度だけ初期化する。
+    const Eigen::MatrixXd& J = focalStack.allImg;
+    int iterationTimes = depthFromDefocusDefaults::fistaInitialIterationTimes;
+    // 処理フロー 3: 深度更新からMSE判定までを最大epoch回繰り返す。
+    for (int epoch = 0; epoch < depthFromDefocusDefaults::epoch; ++epoch) {
+        // 処理フロー 4: 現在のAIF画像から深度マップを更新する。
+        depthMap = std::get<0>(optimizeDepthMap(AIFImage, focalStack));
+        // 処理フロー 5: 更新した深度からGaussianカーネル行列を生成する。
+        const Eigen::MatrixXd gaussianFullKernel = makeGaussianFullKernel(depthMap, focalStack);
+        // 処理フロー 6: AIF画像を更新し、次回用反復数を次の周回へ保持する。
+        auto update = optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage, iterationTimes);
+        AIFImage = std::move(std::get<0>(update));
+        iterationTimes = std::get<1>(update);
+        // 処理フロー 7: 更新画像を内部行列Iへ変形し、チャネルごとにボケ画像を生成する。
+        Eigen::MatrixXd I(C, H * W);
+        for (Eigen::Index c = 0; c < C; ++c)
+            for (Eigen::Index y = 0; y < H; ++y)
+                for (Eigen::Index x = 0; x < W; ++x) I(c, y * W + x) = AIFImage(c, y, x);
+        const Eigen::MatrixXd& A = gaussianFullKernel;
+        Eigen::MatrixXd blurStack(C, K * H * W);
+        for (Eigen::Index c = 0; c < C; ++c) blurStack.row(c) = (A * I.row(c).transpose()).transpose();
+        // 処理フロー 8: 実MSEを取得し、目標値以下なら反復を終了する。
+        const double MSE = std::get<0>(calcMSE(blurStack, J));
+        if (MSE <= depthFromDefocusDefaults::goalMSE) break;
+    }
+    // 処理フロー 9: 最後の深度マップとAIF画像をこの順で返す。
+    return {std::move(depthMap), std::move(AIFImage)};
+}

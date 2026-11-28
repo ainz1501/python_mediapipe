@@ -25,7 +25,7 @@
 - 統合2: 同じ入力で公開設定をサイズ1・near=1・far=3・候補数3・反復上限3・MSE閾値0へ変更。期待深度はMSE0の画素が1.381966011250105、MSE1の画素が1.1458980337503155。変更した条件を両探索へ渡すことを確認し、設定を戻す。
 - 全ケースで3要素tuple型・先頭MatrixXdの画像対応shape・有限・現在の探索範囲内・固定期待値との一致（rtol=0、atol=1e-4）、全入力保持を確認する。後2つのdoubleも同じ許容誤差で確認し、既知の同点入力では既定区間(0.1,0.2)、設定変更では(1,2)を期待する。既知深度はアルゴリズムの計算確認用であり、実写の真値とみなさない。
 - 関連するgridSearch・goldenSectionSearchの専用C++テストも実行する。
-- C++版makeGaussianFullKernelへの深度マップの受け渡しはmakeGaussianFullKernelTest.cppの統合3で確認する。未検証: 未実装C++版alternatingMinimizationへの接続。実画像の真の深度・最適化全体の精度は今回保証しない。
+- C++版makeGaussianFullKernelへの深度マップの受け渡しはmakeGaussianFullKernelTest.cppの統合3、alternatingMinimizationからの実接続はalternatingMinimizationTest.cppで確認する。実画像の真の深度・最適化全体の精度は今回保証しない。
 
 ## 実装段階
 
