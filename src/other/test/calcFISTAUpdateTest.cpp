@@ -90,7 +90,7 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
 int main() {
     std::cout << std::setprecision(17);int individual=0,abnormal=0;
     auto finish=[&]() {
-        std::cout << "\n個別テスト: " << individual << "/10件合格\n統合テスト: 0/0件（C++親関数未実装、2件未検証）\n異常系テスト: "
+        std::cout << "\n個別テスト: " << individual << "/10件合格\n統合テスト: 0/0件（C++親画像最適化未実装、1件未検証。FISTA接続はFISTATest.cppで確認）\n異常系テスト: "
                   << abnormal << "/3件合格\n全体: " << individual+abnormal << "/13件合格\n";
         if(individual+abnormal<13) std::cout << "最初の不合格で停止。後続ケース未実行。\n";
         return individual==10 && abnormal==3?0:1;

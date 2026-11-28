@@ -15,6 +15,18 @@
 
 Python
 
+## C++版（2026-11-29）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `std::pair<Eigen::Tensor<double,3>,int> FISTA(const Eigen::Tensor<double,3>& J, const Eigen::Tensor<double,3>& I, const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);`
+- 本文のCHW列ベクトル契約、処理フロー1〜10、目視チェック9項目を適用する。既定引数・設定定数は追加せず、入力は変更しない。calcFISTAUpdateの6要素tuple先頭だけを次の解として取得し、最後のTensorと次回用回数を返す。
+- 入力チェックは従来のC++方針で省略し、本文の前提条件を呼び出し側が保証する。計算途中の非有限値は本文と同じ日本語メッセージのstd::domain_error。次回用回数はintとし、有限でもint上限を超える場合は同じ回数積の例外メッセージで拒否する。早期停止や回数の補正、補助点のクリッピングは追加しない。
+- `src/other/test/FISTATest.cpp`で実関数と実補助関数を実行する。個別1〜8・10〜12は本文の固定期待値と回数を確認する。個別9は実calcFISTAUpdateへ範囲外補助点を直接渡す。全ケースで型・shape・有限性・解の値域・全入力保持を確認し、rtol=0・atol=1e-4で比較する。
+- Python固有の入力異常ケースとsys.settrace観測は適用しない。反復回数、共通加速係数、チャネル順、前回解の保持と補助点の非クリッピングは目視で確認し、1〜3反復の既知最終解で加速計算を数値検証する。
+- 異常系1〜4は極小の正Lの逆数非有限、実勾配計算異常の伝播、回数積の非有限、有限な回数積のint上限超過を確認する。例外型とメッセージも比較する。
+- 統合1は実FISTAから実calcFISTAUpdateへ接続し、A=1、L=2、I=10、J=20、今回3回・倍率1.5で解20・次回4回を確認する。
+- 未検証: C++未実装optimizeAIFImage・alternatingMinimizationとの統合と画像復元・周回引き継ぎ、任意行列での収束と実写精度。親実装後に本文の統合を実関数で確認する。
+
 ## 実装段階
 
 チャネル軸付きの3次元入出力へコード・専用テストを更新した。J・Iは3次元、Aは2次元として検証し、補助点をチャネルごとに更新する。旧2次元列ベクトル入力は拒否する。calcFISTAUpdate()も勾配・近接演算・入力保持を詳細実装済みである。

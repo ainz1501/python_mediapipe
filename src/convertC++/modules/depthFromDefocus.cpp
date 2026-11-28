@@ -1,6 +1,7 @@
 #include "depthFromDefocus.hpp"
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <algorithm>
 #include <array>
@@ -749,4 +750,50 @@ std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const
     if (!std::isfinite(L)) throw std::domain_error("Lは有限値である必要があります");
     // 処理フロー 9: L、gramMatrix、最後の反復のw・wNormの順で返す。
     return std::make_tuple(L, gramMatrix, w, wNorm);
+}
+
+std::pair<Eigen::Tensor<double, 3>, int> FISTA(
+    const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
+    const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: 入力と反復条件を受け取り、内部行列のサイズを取得する。
+    const Eigen::Index C = I.dimension(0);
+    const Eigen::Index pixelCount = I.dimension(1);
+    // 処理フロー 2: 初期解・補助点・加速係数を用意する。
+    Eigen::Tensor<double, 3> xCurrent = I;
+    Eigen::Tensor<double, 3> y = xCurrent;
+    double t = 1.0;
+    // 処理フロー 3: ステップサイズを求め、有限性を確認する。
+    const double stepSize = 1.0 / L;
+    if (!std::isfinite(stepSize)) throw std::domain_error("stepSizeは有限値である必要があります");
+    // 処理フロー 4: iterationTimes回、解・加速係数・補助点を更新する。
+    for (int iteration = 0; iteration < iterationTimes; ++iteration) {
+        // 処理フロー 5: 実calcFISTAUpdateから次の解を取得し、有限性を確認する。
+        Eigen::Tensor<double, 3> xNext = std::get<0>(calcFISTAUpdate(y, A, J, stepSize));
+        for (Eigen::Index i = 0; i < xNext.size(); ++i)
+            if (!std::isfinite(xNext.data()[i])) throw std::domain_error("xNextの要素は有限値である必要があります");
+        // 処理フロー 6: 次の加速係数を求め、有限性を確認する。
+        const double tNext = (1.0 + std::sqrt(1.0 + 4.0 * t * t)) / 2.0;
+        if (!std::isfinite(tNext)) throw std::domain_error("tNextは有限値である必要があります");
+        // 処理フロー 7: 前回の解を保持して、チャネルごとに次の補助点を求める。
+        Eigen::Tensor<double, 3> yNext(C, pixelCount, 1);
+        for (Eigen::Index c = 0; c < C; ++c) {
+            for (Eigen::Index i = 0; i < pixelCount; ++i) {
+                yNext(c, i, 0) = xNext(c, i, 0) + ((t - 1.0) / tNext) *
+                    (xNext(c, i, 0) - xCurrent(c, i, 0));
+                if (!std::isfinite(yNext(c, i, 0))) throw std::domain_error("yNextの要素は有限値である必要があります");
+            }
+        }
+        // 処理フロー 8: 解・補助点・加速係数を次の状態へ更新する。
+        xCurrent = std::move(xNext);
+        y = std::move(yNext);
+        t = tNext;
+    }
+    // 処理フロー 9: 倍率を1度だけ適用し、切り捨てで次回用回数を求める。
+    const double nextCount = std::floor(static_cast<double>(iterationTimes) * iterationMagnification);
+    if (!std::isfinite(nextCount) || nextCount > std::numeric_limits<int>::max())
+        throw std::domain_error("反復回数と倍率の積は有限値である必要があります");
+    const int nextIterationTimes = static_cast<int>(nextCount);
+    // 処理フロー 10: 最後の解と次回用反復回数をこの順で返す。
+    return {std::move(xCurrent), nextIterationTimes};
 }
