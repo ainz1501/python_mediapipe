@@ -870,3 +870,14 @@ std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::Ma
     // 処理フロー 9: 最後の深度・AIF画像・I・blurStack・MSEの順で返す。
     return std::make_tuple(std::move(depthMap), std::move(AIFImage), std::move(I), std::move(blurStack), MSE);
 }
+
+std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack) {
+    // これまでのC++変換方針に合わせ、入力チェックは行わない。
+    // 処理フロー 1: 焦点スタックから初期AIF画像を作成する。
+    const auto initialResult = initAIFImage(focalStack);
+    const Eigen::Tensor<double, 3>& initialAIFImage = initialResult.first;
+    // 処理フロー 2: 初期AIF画像から深度マップとAIF画像を交互に最適化する。
+    auto result = alternatingMinimization(initialAIFImage, focalStack);
+    // 処理フロー 3: 深度マップとAIF画像をこの順で返す。
+    return {std::move(std::get<0>(result)), std::move(std::get<1>(result))};
+}

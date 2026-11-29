@@ -17,7 +17,7 @@
 - 各正常系で実際に返されたI・blurStack・MSEの型・shape・有限性と固定期待値を直接比較する。さらに最終深度から実カーネルを再取得し、返却画像を画素順y*W+xで並べたI・実行列積blurStack・実MSEとの一致も比較する。周回ごとの状態の自動観測とは区別する。
 - 個別5は初回の不一致入力に対する深度0.1と更新後MSE=0、個別6は深度0.13819660112501053とMSE=0を確認する。個別7は本文の非自明なカーネルを実optimizeAIFImageへ直接渡し、正規方程式の固定解と次回210を確認する。統合1は実initAIFImageの画像を本関数へ直接渡し、0/255の2画像の平均127.5を確認する。
 - Python固有の入力異常とsys.settraceは適用しない。40周回の上限、MSE条件、初回200・次回回数の引き継ぎと内部の呼び出し順はソース目視で確認する。上限までの実行回数や周回ごとの内部状態を自動観測したとは報告しない。テストでは設定を変更しない。
-- 関連するoptimizeAIFImage・makeGaussianFullKernel・calcMSEの専用C++テストも実行する。C++未実装depthFromDefocusからの統合、任意の実画像での深度精度・最適化収束は未検証。
+- 関連するoptimizeAIFImage・makeGaussianFullKernel・calcMSEの専用C++テストも実行する。depthFromDefocusからの実統合はdepthFromDefocusTest.cppで確認する。任意の実画像での深度精度・最適化収束は未検証。
 
 ## 使用外部ライブラリ・モジュール
 - NumPy: AIF画像の変形とボケ画像の行列積に使用する。

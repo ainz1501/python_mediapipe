@@ -4,6 +4,17 @@
 配置ファイル名: depthFromDefocus.py
 使用言語: python
 
+## C++版（2026-11-29）
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- `std::pair<Eigen::MatrixXd,Eigen::Tensor<double,3>> depthFromDefocus(const FocalStack& focalStack);`。返却順は深度(H,W)、画像(C,H,W)。全入力は変更しない。
+- 処理フロー1〜3・目視6項目を適用する。実initAIFImageのpair先頭を初期画像として取得し、実alternatingMinimizationの5要素tupleの先頭2つだけを返す。ラベル・I・blurStack・MSEは公開出力へ追加しない。引数・設定値の追加も行わない。
+- 入力チェックは従来のC++方針で省略し、本文と補助関数の前提条件を呼び出し側が保証する。補助関数の計算異常例外をそのまま伝播する。Python固有の入力異常ケースは対象外。
+- 専用テストは`src/other/test/depthFromDefocusTest.cpp`。個別1は単一画像3チャネル2×2を実initAIFImageへ渡し同じ画像、個別2は実alternatingMinimizationへ渡し同じ最終画像と深度条件を確認する。
+- 統合1〜5は本関数へ単一画像3チャネル2×2、2画像2チャネル横長・縦長、0/255の2画像、ゼロ1画素を渡し、単一入力画像・既知平均画像3〜6・127.5・ゼロと比較する。最終AIFはFISTAによる更新結果であり、初期ラベル選択画像と同じとは限らない。rtol=0、atol=1e-4。
+- 統合6は2画像3チャネル2×2・画素幅5e-6の非自明なぼけ条件で、未知の最適解を推測せず、深度の有限性・[0.1,10]、画像の有限性・[0,255]と規定shapeを検証し全画素を表示する。全ケースで型・shapeと全入力保持も確認する。
+- initAIFImageとalternatingMinimizationの専用C++テストも実行する。設定・関数・入出力の差し替えは行わない。未検証: 実写の真の深度精度、任意画像での最適化収束・処理性能。
+
 ## 使用外部ライブラリ・モジュール
 - NumPy: ランドマーク、カメラパラメータ、回転行列、並進ベクトルの表現に使用する
     - 呼び出し方: `import NumPy as np`
@@ -40,9 +51,9 @@
 |AIF画像|np.ndarray|(C, H, W)|float|シーンの点全てのピントが合っている状態の画像|
 
 ## 処理フロー
-- `initAIFImage`を呼び出し、焦点スタックから初期AIF画像を作成する
-- `alternatingMinimization`を呼び出し、初期AIF画像をもとに深度マップとAIF画像を交互に最適化する
-- 深度マップとAIF画像を返す
+1. `initAIFImage()`を呼び出し、焦点スタックから初期AIF画像を作成する。
+2. `alternatingMinimization()`を呼び出し、初期AIF画像をもとに深度マップとAIF画像を交互に最適化する。
+3. 深度マップとAIF画像を返す。
 
 ## 使用関数の呼び出し
 
