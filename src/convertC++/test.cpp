@@ -1,4 +1,5 @@
 #include "include/depthFromDefocus.hpp"
+#include <iostream>
 
 int main() {
     // 入力準備: 行と列を区別できる2チャネル・2×3のAIF画像を作成する。
@@ -30,6 +31,32 @@ int main() {
     const double pixelSize = 1.0;  // 形状確認用。探索範囲内でボケなしのカーネルにする。
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
+
+    // 対象関数を呼び出し、戻り値を定義順に受け取る。
+    const auto [depthMap, AIFImage, I, blurStack, MSE] =
+        alternatingMinimization(initialAIFImage, focalStack);
+
+    // 各出力の形状と要素を表示する。
+    std::cout << "depthMap (" << depthMap.rows() << ", "
+              << depthMap.cols() << "):\n" << depthMap << "\n\n";
+    std::cout << "AIFImage (" << AIFImage.dimension(0) << ", "
+              << AIFImage.dimension(1) << ", " << AIFImage.dimension(2)
+              << "):\n";
+    for (Eigen::Index c = 0; c < AIFImage.dimension(0); ++c) {
+        std::cout << "C=" << c << '\n';
+        for (Eigen::Index y = 0; y < AIFImage.dimension(1); ++y) {
+            for (Eigen::Index x = 0; x < AIFImage.dimension(2); ++x) {
+                if (x > 0) std::cout << ' ';
+                std::cout << AIFImage(c, y, x);
+            }
+            std::cout << '\n';
+        }
+    }
+    std::cout << "\nI (" << I.rows() << ", " << I.cols() << "):\n"
+              << I << "\n\n";
+    std::cout << "blurStack (" << blurStack.rows() << ", "
+              << blurStack.cols() << "):\n" << blurStack << "\n\n";
+    std::cout << "MSE: " << MSE << '\n';
 
     return 0;
 }
