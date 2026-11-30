@@ -8,9 +8,9 @@
 ## C++版（2026-11-27）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<Eigen::MatrixXd,double,double> optimizeDepthMap(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack);`
-- 入力はCHW Tensor画像と実FocalStack。2026-11-28のユーザー指定により、深度マップ(H,W)、optNear、optFarの3要素tupleを返す（全て単位m）。後2つは最後の画素(y=H-1,x=W-1)でgridSearchから取得した区間であり、黄金分割後の区間や全画素分の配列ではない。入力画像・FocalStack全プロパティは変更しない。
-- C++版処理フロー1で区間をループ外へ初期化し、フロー3で各画素の取得値へ更新する。フロー6は`return std::make_tuple(depthMap, optNear, optFar);`とする。目視チェックの返却項目はこの3要素の順と、最後の画素の区間の保持を確認する。Python版の契約は変更しない。
+- `std::tuple<Eigen::MatrixXd,double,double,double> optimizeDepthMap(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack);`
+- 入力はCHW Tensor画像と実FocalStack。深度マップ(H,W)、optNear、optFar、MSEの4要素tupleを返す。最初の3要素は単位m。optNear・optFarは最後の画素(y=H-1,x=W-1)でgridSearchから取得した区間であり、黄金分割後の区間や全画素分の配列ではない。MSEは同じ最後の画素の黄金分割探索が返すe3・e4の最小値（画素値の二乗）であり、画像全体のMSEではない。入力画像・FocalStack全プロパティは変更しない。
+- C++版処理フロー1で区間とMSEをループ外へ初期化し、フロー3で各画素の区間へ更新する。フロー5で深度とMSEを更新する。フロー6は`return std::make_tuple(depthMap, optNear, optFar, MSE);`とする。目視チェックの返却項目はこの4要素の順と、最後の画素の区間・MSEの保持を確認する。Python版の契約は変更しない。
 - 入力チェックは継続中のC++変換方針で省略し、本文の画像・光学値と補助関数の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
 - 本文の処理フロー1〜6と目視チェック7項目を適用する。各画素でgridSearchの6要素tupleの先頭2つを黄金分割の区間として渡し、goldenSectionSearchの8要素tupleの第1要素である深度を格納する。テスト用の補助出力は深度として使用しない。
 - 両補助関数へ探索条件を明示して渡す。値はヘッダ上部のdepthFromDefocusDefaults（maxKernelSize、nearDepth、farDepth、depthSamplingNum、goldenSectionMaxIteration、goldenSectionTolerance）を参照する。公開引数や重複する設定定義は追加しない。
@@ -18,12 +18,12 @@
 ### C++版のテスト
 
 - `src/other/test/optimizeDepthMapTest.cpp`で実関数と実補助関数を一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。用意済みのAIF画像`(2,3,3)`とFocalStack`(2,2,3,3)`を実optimizeDepthMapへ直接渡し、3要素を構造化束縛で受け取り、depthMapを3×3行列、optNear・optFarをスカラーで表示する。入力画像と光学条件は保持し、探索条件はヘッダの既定値を使用する。出力のshape・有限性・探索範囲内を確認する。
+- 専用テストは4要素tupleを受け取り、depthMapを行列、optNear・optFar・MSEをスカラーで表示する。デモのtest.cppは今回のテスト修正対象外。
 - 個別1: 本文の1×2 AIF=[0,255]、2画像の焦点スタック=[0,255]と[255,0]、画素サイズ1。正の実MSEが同点で、既定100反復の出力は両画素0.1と許容誤差内で一致する。
 - 個別2〜4: 同じ画像の2チャネル2×2、ゼロの1チャネル3×2、合焦値9の1画素。実MSE0で、既定区間の初回評価点0.13819660112501053を全画素に返す。
 - 統合1: 1画像・1チャネル・2×3、AIF全0、焦点画像[[0,1,0],[1,0,1]]、画素サイズ1。期待深度は[[0.13819660112501053,0.1,0.13819660112501053],[0.1,0.13819660112501053,0.1]]。各画素の異なるMSEによる停止・格納位置と実探索接続を確認する。
 - 統合2: 同じ入力で公開設定をサイズ1・near=1・far=3・候補数3・反復上限3・MSE閾値0へ変更。期待深度はMSE0の画素が1.381966011250105、MSE1の画素が1.1458980337503155。変更した条件を両探索へ渡すことを確認し、設定を戻す。
-- 全ケースで3要素tuple型・先頭MatrixXdの画像対応shape・有限・現在の探索範囲内・固定期待値との一致（rtol=0、atol=1e-4）、全入力保持を確認する。後2つのdoubleも同じ許容誤差で確認し、既知の同点入力では既定区間(0.1,0.2)、設定変更では(1,2)を期待する。既知深度はアルゴリズムの計算確認用であり、実写の真値とみなさない。
+- 全ケースで4要素tuple型・先頭MatrixXdの画像対応shape・有限・現在の探索範囲内・固定期待値との一致（rtol=0、atol=1e-4）、全入力保持を確認する。後3つのdoubleも同じ許容誤差で確認し、既知の同点入力では既定区間(0.1,0.2)、設定変更では(1,2)を期待する。MSEの固定期待値は個別1が32512.5、個別2〜4が0、統合1〜2が1。MSEの有限性・[0,65025]も確認する。これらは画素幅1またはサイズ1の単位カーネルで、最後の画素の既知の差分二乗から得る。既知深度はアルゴリズムの計算確認用であり、実写の真値とみなさない。
 - 関連するgridSearch・goldenSectionSearchの専用C++テストも実行する。
 - C++版makeGaussianFullKernelへの深度マップの受け渡しはmakeGaussianFullKernelTest.cppの統合3、alternatingMinimizationからの実接続はalternatingMinimizationTest.cppで確認する。実画像の真の深度・最適化全体の精度は今回保証しない。
 

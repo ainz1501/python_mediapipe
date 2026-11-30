@@ -8,7 +8,7 @@ namespace {
 // 実関数へ直接入力し、固定期待値・shape・範囲・全入力の保持を比較する。
 bool runCase(const char* category,int number,const char* name,
              const Eigen::Tensor<double,3>& image,const FocalStack& stack,
-             const Eigen::MatrixXd& expected) {
+             const Eigen::MatrixXd& expected, double expectedMSE) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: optimizeDepthMap\n概要: 実探索による全画素の深度マップを固定期待値と比較\n入力 AIFImage(C,H,W): ("
               << image.dimension(0) << ',' << image.dimension(1) << ',' << image.dimension(2) << ")\n";
@@ -32,13 +32,17 @@ bool runCase(const char* category,int number,const char* name,
               << ", nearDepth=" << nearDepth << ", farDepth=" << farDepth << ", depthSamplingNum=" << depthSamplingNum
               << ", goldenSectionMaxIteration=" << goldenSectionMaxIteration << ", goldenSectionTolerance=" << goldenSectionTolerance
               << "\n実行したコード: optimizeDepthMap(image,stack);\n"
-              << "期待条件: tuple(MatrixXd(H,W),double,double)、探索区間の固定期待値、有限・探索範囲内、rtol=0・atol=1e-4、全入力保持\n期待出力 depthMap:\n" << expected << '\n';
+              << "期待条件: tuple(MatrixXd(H,W),double,double,double)、探索区間とMSEの固定期待値、MSEは有限・[0,65025]、深度は有限・探索範囲内、rtol=0・atol=1e-4、全入力保持\n期待出力 depthMap:\n" << expected << '\n';
     const Eigen::Tensor<double,3> originalImage=image;
     const FocalStack original=stack;
     const auto result=optimizeDepthMap(image,stack);
-    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,double,double>>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,double,double,double>>);
     const auto& actual=std::get<0>(result);
     const double optNear=std::get<1>(result),optFar=std::get<2>(result);
+    // 第4戻り値は最後の画素のMSE。固定期待値と比較する。
+    const double mse=std::get<3>(result);
+    const bool validMSE=std::isfinite(mse) && mse>=0 && mse<=65025 && std::abs(mse-expectedMSE)<=1e-4;
+    std::cout << "期待出力 MSE: " << expectedMSE << "\n実際の出力 MSE: " << mse << '\n';
     // 全候補が同点の既知入力では、最後の画素も先頭と次候補が探索区間となる。
     const double expectedNear=nearDepth;
     const double expectedFar=nearDepth+(farDepth-nearDepth)/(depthSamplingNum-1);
@@ -60,7 +64,7 @@ bool runCase(const char* category,int number,const char* name,
     }
     const bool shape=actual.rows()==stack.img.dimension(2) && actual.cols()==stack.img.dimension(3)
         && actual.rows()==expected.rows() && actual.cols()==expected.cols();
-    const bool passed=interval && shape && actual.allFinite() && (actual.array()>=nearDepth).all()
+    const bool passed=validMSE && interval && shape && actual.allFinite() && (actual.array()>=nearDepth).all()
         && (actual.array()<=farDepth).all() && (actual-expected).cwiseAbs().maxCoeff()<=1e-4 && unchanged;
     std::cout << "実際の出力 depthMap:\n" << actual << "\n入力保持: " << (unchanged?"合格":"不合格")
               << "\n期待出力との比較: " << (passed?"一致":"不一致")
@@ -83,32 +87,32 @@ int main() {
     Eigen::Tensor<double,4> opposite(2,1,1,2);opposite.setValues({{{{0,255}}},{{{255,0}}}});
     Eigen::Tensor<double,3> image=opposite.chip(0,0);
     FocalStack stack(opposite,0.05,focus,0.01,1);
-    if (!runCase("個別テスト",1,"正の同点MSE",image,stack,Eigen::MatrixXd::Constant(1,2,0.1))) return finish();
+    if (!runCase("個別テスト",1,"正の同点MSE",image,stack,Eigen::MatrixXd::Constant(1,2,0.1),32512.5)) return finish();
     ++individual;
     // [個別テスト 2] optimizeDepthMap: 複数チャネルの同一画像でMSE0の初回深度を比較する。
     Eigen::Tensor<double,4> multi(1,2,2,2);multi.setValues({{{{1,2},{3,4}},{{5,6},{7,8}}}});
     Eigen::Tensor<double,3> multiImage=multi.chip(0,0);
     FocalStack multiStack(multi,0.05,oneFocus,0.01,1);
-    if (!runCase("個別テスト",2,"2チャネルの同一画像",multiImage,multiStack,Eigen::MatrixXd::Constant(2,2,0.13819660112501053))) return finish();
+    if (!runCase("個別テスト",2,"2チャネルの同一画像",multiImage,multiStack,Eigen::MatrixXd::Constant(2,2,0.13819660112501053),0.0)) return finish();
     ++individual;
     // [個別テスト 3] optimizeDepthMap: 非正方形の全画素が出力されることを確認する。
     Eigen::Tensor<double,4> zeros(1,1,3,2);zeros.setZero();
     Eigen::Tensor<double,3> zeroImage=zeros.chip(0,0);
     FocalStack zeroStack(zeros,0.05,oneFocus,0.01,1);
-    if (!runCase("個別テスト",3,"3行2列のゼロ画像",zeroImage,zeroStack,Eigen::MatrixXd::Constant(3,2,0.13819660112501053))) return finish();
+    if (!runCase("個別テスト",3,"3行2列のゼロ画像",zeroImage,zeroStack,Eigen::MatrixXd::Constant(3,2,0.13819660112501053),0.0)) return finish();
     ++individual;
     // [個別テスト 4] optimizeDepthMap: 最小1画素でも行列として返す。
     Eigen::Tensor<double,4> single(1,1,1,1);single.setConstant(9);
     Eigen::Tensor<double,3> singleImage=single.chip(0,0);
     FocalStack singleStack(single,0.05,oneFocus,0.01,1);
-    if (!runCase("個別テスト",4,"1画素",singleImage,singleStack,Eigen::MatrixXd::Constant(1,1,0.13819660112501053))) return finish();
+    if (!runCase("個別テスト",4,"1画素",singleImage,singleStack,Eigen::MatrixXd::Constant(1,1,0.13819660112501053),0.0)) return finish();
     ++individual;
     // [統合テスト 1] optimizeDepthMap: 画素ごとに異なるMSEによる停止と格納位置を確認する。
     Eigen::Tensor<double,4> pattern(1,1,2,3);pattern.setValues({{{{0,1,0},{1,0,1}}}});
     Eigen::Tensor<double,3> patternImage(1,2,3);patternImage.setZero();
     FocalStack patternStack(pattern,0.05,oneFocus,0.01,1);
     Eigen::MatrixXd expected(2,3);expected<<0.13819660112501053,0.1,0.13819660112501053,0.1,0.13819660112501053,0.1;
-    if (!runCase("統合テスト",1,"各画素の実探索と格納",patternImage,patternStack,expected)) return finish();
+    if (!runCase("統合テスト",1,"各画素の実探索と格納",patternImage,patternStack,expected,1.0)) return finish();
     ++integration;
     // [統合テスト 2] optimizeDepthMap: 公開探索設定を変更して実補助関数への受け渡しを確認する。
     using namespace depthFromDefocusDefaults;
@@ -116,7 +120,7 @@ int main() {
     const double savedNear=nearDepth,savedFar=farDepth,savedTolerance=goldenSectionTolerance;
     maxKernelSize=1;nearDepth=1;farDepth=3;depthSamplingNum=3;goldenSectionMaxIteration=3;goldenSectionTolerance=0;
     expected<<1.381966011250105,1.1458980337503155,1.381966011250105,1.1458980337503155,1.381966011250105,1.1458980337503155;
-    const bool passed=runCase("統合テスト",2,"探索条件の反映",patternImage,patternStack,expected);
+    const bool passed=runCase("統合テスト",2,"探索条件の反映",patternImage,patternStack,expected,1.0);
     // 他のテストへ影響しないよう、通常の公開設定を復元する。
     maxKernelSize=savedSize;nearDepth=savedNear;farDepth=savedFar;depthSamplingNum=savedSamples;
     goldenSectionMaxIteration=savedIterations;goldenSectionTolerance=savedTolerance;
