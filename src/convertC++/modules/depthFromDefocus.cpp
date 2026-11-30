@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <vector>
 
-Eigen::MatrixXd makeGaussianWeight(double mu) {
+Eigen::MatrixXd _makeGaussianWeight(double mu) {
     // ユーザー指定により入力チェックは行わない。
 
     // 処理フロー 1: ceil(2 * mu)を整数へ変換してpatchRadiusを求め、patchSizeを計算する。
@@ -54,8 +54,8 @@ std::pair<Eigen::MatrixXd, Eigen::MatrixXd>
 calcGaussianWeightedSharpness(const Eigen::MatrixXd& pixelGradientStrength, double mu) {
     // 前回のC++変換方針に合わせ、入力チェックは行わない。
 
-    // 処理フロー 1: makeGaussianWeight(mu)へmuのみを渡し、shape (patchSize, patchSize)のgaussianWeightを取得する。
-    Eigen::MatrixXd gaussianWeight = makeGaussianWeight(mu);
+    // 処理フロー 1: _makeGaussianWeight(mu)へmuのみを渡し、shape (patchSize, patchSize)のgaussianWeightを取得する。
+    Eigen::MatrixXd gaussianWeight = _makeGaussianWeight(mu);
     const Eigen::Index patchRadius = (gaussianWeight.rows() - 1) / 2;
     const Eigen::Index imageHeight = pixelGradientStrength.rows();
     const Eigen::Index imageWidth = pixelGradientStrength.cols();
