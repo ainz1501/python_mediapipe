@@ -1,5 +1,131 @@
 # 更新履歴
 
+## v7.0.0（2026-11-29）
+
+- `v6.1.0`以降のコミット済みコード（2026-11-20〜2026-11-29、最終コミット`d7285be`）を反映。C++実装・ヘッダー・デモ・関数別テストの新規追加に伴い、メジャーバージョンを更新。
+
+### `src/convertC++/include/depthFromDefocus.hpp`
+
+- Eigenの行列とTensorを使うC++版の`FocalStack`と、初期AIF生成・深度探索・AIF最適化・交互最適化・`depthFromDefocus`の公開インターフェースを追加。
+- `depthFromDefocusDefaults`へ標準偏差・平滑化重み・カーネルサイズ・探索条件・反復条件を集約。`inline`変数として実行中に変更でき、省略引数で参照する構成にした。C++版の遠側探索上限の初期値は10m。
+- 画像を`(C, H, W)`、焦点スタックを`(K, C, H, W)`、内部の画像行列を`(C, HW)`・`(C, KHW)`として定義。確認用の中間値も`std::pair`・`std::tuple`で返す。
+
+### `src/convertC++/modules/depthFromDefocus.cpp`
+
+- `FocalStack`で画像・光学パラメータを保持し、高さ・幅をTensorから取得。`getFlattenedImage`と`makeAllImage`で画素を`y * W + x`の順に並べ、画像順に結合する処理を実装。
+- `makeGaussianWeight`で半径`ceil(2 * mu)`の正規化Gaussian重みを生成。`calcGaussianWeightedSharpness`で画像外を0として集約し、鮮鋭度と重みを返す。
+- `calcPixelGradientStrength`でチャネル別Sobel勾配、勾配強度、チャネル統合、指数変換を実装。`calcDataCost`で画像を正規化してデータコストを格納し、最後の画像の鮮鋭度も返す。
+- `calcTotalCost`でデータ項と右・下の近傍平滑化項を計算。`determineLabelsByAlphaExpansion`で候補ラベルを順に評価し、総コストが厳密に減少する更新を採用。`initAIFImage`で選択画像の全チャネル値から初期AIF画像を合成し、ラベルマップも返す。
+- `calcMSE`で内部行列の平均二乗誤差を求め、差分行列と要素数も返す。`makeGaussianBlurKernel`で光学条件から局所カーネルを生成し、錯乱円直径・半径・正規化前カーネルも返す。`calcBlurPixel`で画像外を0とする局所積和を計算。
+- `gridSearch`で候補深度ごとの実MSEを比較し、探索区間・最終候補の画素行列・MSE配列・候補深度配列を返す。`calcDepthMSE`と`goldenSectionSearch`で単一候補の評価と区間更新を行い、`optimizeDepthMap`で画素ごとの深度を更新。
+- `makeGaussianFullKernel`で局所重みを`(KHW, HW)`の密行列へ配置。画像外の重みを除外し、境界で再正規化しない。
+- `calcFISTAUpdate`で残差・勾配・更新候補を計算して0〜255へ投影。`calcLipschitz`のべき乗法、`FISTA`の加速反復、次回用反復回数の引き継ぎ、`optimizeAIFImage`の画像と列ベクトル間の変形・復元を実装。勾配更新・べき乗法・FISTAの計算途中の非有限値などには`std::domain_error`を送出。
+- `alternatingMinimization`で深度更新・カーネル生成・AIF更新・チャネル別行列積・実MSE判定を接続。既定では最大40周回、目標MSEは0.01で、FISTAの次回用回数を保持する。深度・AIF画像に加え、最終内部行列・ボケ画像・MSEを返す。
+- `depthFromDefocus`で実`initAIFImage`と実`alternatingMinimization`を呼び出し、深度マップ`(H, W)`とAIF画像`(C, H, W)`の順に返す。
+- C++版は入力の型・shape・値域などの前提条件を呼び出し側で保証する構成で、Python版と同等の入力チェックは実装していない。実画像の精度・収束・性能評価は未完成。
+
+### `src/convertC++/test.cpp`
+
+- 各移植段階で実関数を呼び出し、中間値・形状・出力を表示する確認処理を追加・更新。最終コミットでは2画像・2チャネル・3×3の焦点スタックを実`depthFromDefocus`へ渡し、深度マップとチャネル別AIF画像を表示する。
+- 戻り値の追加・変更に合わせて構造化束縛と表示順を更新。自動比較を行う関数別テストは`src/other/test/`へ分離。
+
+### `src/convertC++/tensorShuffle.cpp`
+
+- Eigen Tensorの軸入れ替えを、各要素の添字と値を付けて表示するデモを追加。コミット済み版は`(C, H, W) = (2, 2, 3)`から`(H, W, C) = (2, 3, 2)`へ変換し、`output(y, x, c) = input(c, y, x)`の対応を表示する。
+
+### `src/modules/depthFromDefocus.py`
+
+- ラベル決定・グリッド探索・黄金分割探索・FISTA・交互最適化のデバッグ用進捗表示をコメントアウト。データコスト計算にもコメントアウトした進捗表示を追加。計算処理と入出力の変更なし。
+
+### `src/other/test/FocalStackTest.cpp`
+
+- 4次元画像の保持、平坦化と画像順の連結を確認するC++専用テストを追加。
+
+### `src/other/test/calcPixelGradientStrengthTest.cpp`
+
+- Sobel勾配と5つの戻り値を確認するC++専用テストを追加。
+
+### `src/other/test/calcDataCostTest.cpp`
+
+- 画像の正規化、データコストの軸順と鮮鋭度を確認するC++専用テストを追加。
+
+### `src/other/test/calcTotalCostTest.cpp`
+
+- データ項・平滑化項・総コストを確認するC++専用テストを追加。
+
+### `src/other/test/determineLabelsByAlphaExpansionTest.cpp`
+
+- 候補更新と最終コストを確認するC++専用テストを追加。
+
+### `src/other/test/initAIFImageTest.cpp`
+
+- 画素・チャネルの選択、ラベル、平滑化重みを確認するC++専用テストを追加。
+
+### `src/other/test/calcMSETest.cpp`
+
+- MSE、差分行列、全要素数を確認するC++専用テストを追加。
+
+### `src/other/test/calcBlurPixelTest.cpp`
+
+- 局所積和、チャネル対応、画像境界を確認するC++専用テストを追加。
+
+### `src/other/test/makeGaussianBlurKernelTest.cpp`
+
+- 局所カーネルと正規化前の中間値を確認するC++専用テストを追加。
+
+### `src/other/test/gridSearchTest.cpp`
+
+- 候補評価と探索区間、画素行列・MSE・深度配列を確認するC++専用テストを追加。
+
+### `src/other/test/calcDepthMSETest.cpp`
+
+- 実カーネル・局所積和による候補深度のMSEを確認するC++専用テストを追加。
+
+### `src/other/test/goldenSectionSearchTest.cpp`
+
+- 実MSEによる区間更新と探索中間値を確認するC++専用テストを追加。
+
+### `src/other/test/optimizeDepthMapTest.cpp`
+
+- 画素ごとの深度探索と最後の画素の探索区間を確認するC++専用テストを追加。
+
+### `src/other/test/makeGaussianFullKernelTest.cpp`
+
+- 既知行列との比較、局所重みの配置と境界を確認するC++専用テストを追加。
+
+### `src/other/test/calcFISTAUpdateTest.cpp`
+
+- 既知の勾配更新、上下限投影、中間値と計算異常を確認するC++専用テストを追加。
+
+### `src/other/test/calcLipschitzTest.cpp`
+
+- 既知固有値、べき乗法の中間値と計算異常を確認するC++専用テストを追加。
+
+### `src/other/test/FISTATest.cpp`
+
+- 加速更新、次回反復回数、最終加速係数・補助点を確認するC++専用テストを追加。
+
+### `src/other/test/optimizeAIFImageTest.cpp`
+
+- 画像の変形・復元、更新前後の列ベクトルと反復回数を確認するC++専用テストを追加。
+
+### `src/other/test/alternatingMinimizationTest.cpp`
+
+- 深度・AIFの実接続、最終内部行列・ボケ画像・MSEを確認するC++専用テストを追加。
+
+### `src/other/test/depthFromDefocusTest.cpp`
+
+- 実初期化・実交互最適化の接続、公開2出力の形状・値域を確認するC++専用テストを追加。
+
+### 動作確認
+
+- 保存済みの2026-11-29の結果では、`depthFromDefocus`の表示確認と専用・関連テスト26/26件が合格（個別13、統合13）。証跡は`data/test_results/depthFromDefocusCppDisplay/v6.1.0_d7285be_20261129_115541.txt`。
+- 同日の段階別記録では、`optimizeAIFImage`の表示・専用・関連テスト43/43件、`FISTA`の表示・専用・関連テスト30/30件、`alternatingMinimization`の専用・関連テスト42/42件が合格。関連ケースが重複するため合算しない。
+- 対応する証跡は`data/test_results/optimizeAIFImageCpp/v6.1.0_4cf8bcc_20261129_081352.txt`、`data/test_results/FISTACpp/v6.1.0_89d9aaf_20261129_065103.txt`、`data/test_results/alternatingMinimizationCpp/v6.1.0_e35245a_20261129_084103.txt`。各時点で構文確認・ビルド・実行の成功を記録。
+- これらは各コミット・実行条件に対応する過去の結果。今回のREADME更新ではC++・Pythonテストを再実行しておらず、現在の未コミット変更を検証した結果ではない。
+- 未検証: 実画像・真値に対する深度精度、任意画像での最適化の収束と性能。有限回のべき乗法の厳密な上界保証や、密な全体カーネル行列を使う構成での大画像処理の課題も残る。
+- 作業ツリーにあるC++ヘッダー・実装・表示コードの修正、`tensorShuffle.cpp`の削除、生成物などの未コミット変更は本項に含めていない。
+
 ## v6.1.0（2026-11-18）
 
 - コミット`f482c90`のコード変更を反映。既存ファイル内の深度探索条件の変更に伴い、マイナーバージョンを更新。
