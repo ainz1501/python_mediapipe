@@ -28,7 +28,7 @@ myExtrinsicParameterCalibration() [本体あり]
 │   │   ├── calcDataCost() [コンバート済]
 │   │   │   ├── calcPixelGradientStrength() [コンバート済]
 │   │   │   └── calcGaussianWeightedSharpness() [コンバート済]
-│   │   │       └── makeGaussianWeight() [コンバート済]
+│   │   │       └── _makeGaussianWeight() [コンバート済]
 │   │   └── determineLabelsByAlphaExpansion() [コンバート済]
 │   │       └── calcTotalCost() [コンバート済]
 │   └── alternatingMinimization() [コンバート済「]
@@ -80,7 +80,7 @@ FocalStack [クラス]
 |calcDataCost()|depthFromDefocus.py|[calcDataCost.md](calcDataCost.md)|
 |calcPixelGradientStrength()|depthFromDefocus.py|[calcPixelGradientStrength.md](calcPixelGradientStrength.md)|
 |calcGaussianWeightedSharpness()|depthFromDefocus.py|[calcGaussianWeightedSharpness.md](calcGaussianWeightedSharpness.md)|
-|makeGaussianWeight()|depthFromDefocus.py|[makeGaussianWeight.md](makeGaussianWeight.md)|
+|_makeGaussianWeight()|depthFromDefocus.py|[_makeGaussianWeight.md](_makeGaussianWeight.md)|
 |determineLabelsByAlphaExpansion()|depthFromDefocus.py|[determineLabelsByAlphaExpansion.md](determineLabelsByAlphaExpansion.md)|
 |calcTotalCost()|depthFromDefocus.py|[calcTotalCost.md](calcTotalCost.md)|
 |alternatingMinimization()|depthFromDefocus.py|[alternatingMinimization.md](alternatingMinimization.md)|

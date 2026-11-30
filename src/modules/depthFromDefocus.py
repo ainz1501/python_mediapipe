@@ -192,7 +192,7 @@ def calcPixelGradientStrength(
     return pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY
 
 
-def makeGaussianWeight(mu: float) -> np.ndarray:
+def _makeGaussianWeight(mu: float) -> np.ndarray:
     """正規化係数を省いたGaussian関数から、総和が1の2次元重みを作成する。"""
     # ===== 入力チェック開始 =====
     if mu is None:
@@ -244,8 +244,8 @@ def calcGaussianWeightedSharpness(pixelGradientStrength: np.ndarray) -> np.ndarr
         raise ValueError("pixelGradientStrengthの値は0以上1以下の有限値である必要があります")
     # ===== 入力チェック終了 =====
 
-    # 処理フロー 1: makeGaussianWeight(mu)へmuのみを渡し、Gaussian重みを取得する。
-    gaussianWeight = makeGaussianWeight(GAUSSIAN_MU)
+    # 処理フロー 1: _makeGaussianWeight(mu)へmuのみを渡し、Gaussian重みを取得する。
+    gaussianWeight = _makeGaussianWeight(GAUSSIAN_MU)
     imageHeight, imageWidth = pixelGradientStrength.shape
     sharpness = np.empty((imageHeight, imageWidth), dtype=float)
     # 処理フロー 2: 全画素を取り出す。

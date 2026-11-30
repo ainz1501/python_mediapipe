@@ -159,7 +159,7 @@ sharpness = calcGaussianWeightedSharpness(pixelGradientStrength)
 ### 配置・段階的実装
 
 - `src/other/test/calcDataCostTest.py`を作成し、`.venv/bin/python src/other/test/calcDataCostTest.py`で一括実行する。
-- `calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`makeGaussianWeight()`は本実装を使用する。テスト中にモックへ置き換えない。
+- `calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`_makeGaussianWeight()`は本実装を使用する。テスト中にモックへ置き換えない。
 - 1枚・複数枚・複数チャネル・長方形入力に対する、独立した高精度計算で算出した既知コスト、入力保持、日本語例外を検証する。コストの比較は`rtol=0.0`、`atol=1e-4`とする。
 - `calcPixelGradientStrength()`の戻り値を5要素のtupleとして受け取る仕様に合わせ、先頭の(H,W)配列2つと、後続の(C,H,W)配列3つを個別に確認する。ゼロ画像ではSと中間値4種類が0となることを確認し、指数変換値は型・shape・有限性・値域を検証する。
 - 中間値の数値比較は`calcPixelGradientStrengthTest.py`で行う。`calcDataCost()`では5要素の先頭だけをGaussian集約へ渡す流れを確認する。

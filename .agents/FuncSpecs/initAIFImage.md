@@ -163,7 +163,7 @@ labelMap = determineLabelsByAlphaExpansion(
 ### 配置・段階的実装
 
 - テストを`src/other/test/initAIFImageTest.py`へ記述し、`.venv/bin/python src/other/test/initAIFImageTest.py`で一括実行する。
-- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`makeGaussianWeight()`、`determineLabelsByAlphaExpansion()`、`calcTotalCost()`は実装済みとする。
+- `initAIFImage()`、`calcDataCost()`、`calcPixelGradientStrength()`、`calcGaussianWeightedSharpness()`、`_makeGaussianWeight()`、`determineLabelsByAlphaExpansion()`、`calcTotalCost()`は実装済みとする。
 - `calcDataCost()`は実際の勾配計算・Gaussian重み生成・集約を通してshape `(K, H, W)`のコストを返す。独立した高精度計算の既知出力と`rtol=0.0`、`atol=1e-4`で比較する。
 - `determineLabelsByAlphaExpansion()`は実際の総コスト比較でshape `(H, W)`のラベルマップを返す。全ラベルのコストが同じ場合は初期ラベル0を維持する。
 - テスト中に呼び出し先をモックへ置き換えず、実関数を使用する。

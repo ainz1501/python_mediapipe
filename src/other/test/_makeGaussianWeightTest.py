@@ -5,7 +5,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from src.modules.depthFromDefocus import makeGaussianWeight, calcGaussianWeightedSharpness
+from src.modules.depthFromDefocus import _makeGaussianWeight, calcGaussianWeightedSharpness
 
 
 if __name__ == "__main__":
@@ -65,12 +65,12 @@ if __name__ == "__main__":
         ("極小の有限mu", 1e-200, delta),
     ]
     for name, mu, expected in normalCases:
-        start("個別テスト", "makeGaussianWeight", name,
+        start("個別テスト", "_makeGaussianWeight", name,
               {"mu": mu}, expected,
-              f"actual = makeGaussianWeight({mu!r})")
+              f"actual = _makeGaussianWeight({mu!r})")
         print(f"期待条件: 浮動小数点配列、有限かつ非負、総和1、対称、中心最大、rtol=0、atol={ATOL}")
         try:
-            actual = makeGaussianWeight(mu)
+            actual = _makeGaussianWeight(mu)
             compare(actual, expected)
             if mu in (0.15, 0.24):
                 assert np.all(actual > 0.0)
@@ -111,12 +111,12 @@ if __name__ == "__main__":
         invalidCases.append((name, mu, ValueError, "muは0より大きい有限値である必要があります"))
     for name, mu, exception, message in invalidCases:
         expected = f"{exception.__name__}: {message}"
-        start("異常系テスト", "makeGaussianWeight", name,
+        start("異常系テスト", "_makeGaussianWeight", name,
               {"mu": mu}, expected,
-              f"makeGaussianWeight({mu!r})")
+              f"_makeGaussianWeight({mu!r})")
         print("期待条件: 例外型と日本語メッセージの完全一致")
         try:
-            makeGaussianWeight(mu)
+            _makeGaussianWeight(mu)
         except Exception as error:
             actual = f"{type(error).__name__}: {error}"
             print(f"実際の出力: {actual!r}")
@@ -128,7 +128,7 @@ if __name__ == "__main__":
             raise AssertionError("期待する例外が発生しませんでした")
         print("出力比較: 一致\n結果: 合格")
 
-    print("\nmakeGaussianWeight 集計")
+    print("\n_makeGaussianWeight 集計")
     for category, count in counts.items():
         print(f"{category}: {count}/{count}件合格")
     total = sum(counts.values())
