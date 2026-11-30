@@ -1,4 +1,5 @@
 #include "include/depthFromDefocus.hpp"
+#include <iomanip>
 #include <iostream>
 #include <string>
 
@@ -50,6 +51,7 @@ int main() {
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
     // 出力表示: 各画像をチャネル別に取り出し、行・列の配置を保って表示する。
+    std::cout << std::setprecision(7);
     for (Eigen::Index k = 0; k < K; ++k) {
         for (Eigen::Index c = 0; c < C; ++c) {
             Eigen::MatrixXd channelImage(H, W);
