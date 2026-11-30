@@ -8,8 +8,8 @@ int main() {
         "data/inputs/focalStacks/focusRange_1.00-1.40m_step_0.10m";
     const auto [images, filenames] = loadImagesFromDirectory(directoryPath, ".JPG");
 
-    // 画像配列は画素値を表示せず、shape (K, H, W, C)だけを表示する。
-    std::cout << "images shape (K, H, W, C): ("
+    // 画像配列は画素値を表示せず、shape (K, C, H, W)だけを表示する。
+    std::cout << "images shape (K, C, H, W): ("
               << images.dimension(0) << ", " << images.dimension(1) << ", "
               << images.dimension(2) << ", " << images.dimension(3) << ")\n";
 

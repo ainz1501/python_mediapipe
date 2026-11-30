@@ -920,9 +920,11 @@ std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDire
                 for (int c = 0; c < 3; ++c) images(static_cast<Eigen::Index>(k), y, x, c) = pixel[2 - c];
             }
     }
-    // 処理フロー 6: 読み込み順にファイル名を配列へ格納し、画像Tensorとファイル名配列をこの順で返す。
+    // 処理フロー 6: 読み込み順にファイル名を配列へ格納する。
     std::vector<std::string> filenames;
     filenames.reserve(paths.size());
     for (const auto& path : paths) filenames.push_back(path.filename().string());
-    return {std::move(images), std::move(filenames)};
+    // 処理フロー 7: shuffle()で画像を(K,C,H,W)へ変換して所有Tensorに評価し、画像Tensorとファイル名配列をこの順で返す。
+    Eigen::Tensor<double, 4> channelFirstImages = images.shuffle(Eigen::array<int, 4>{0, 3, 1, 2});
+    return {std::move(channelFirstImages), std::move(filenames)};
 }

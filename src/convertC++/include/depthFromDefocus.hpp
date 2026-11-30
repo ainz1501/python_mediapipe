@@ -192,8 +192,8 @@ std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::Ma
 // 入力は変更しない。画像・光学値・設定の前提条件は各補助関数と同じで呼び出し側が保証する。
 std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack);
 
-// RGBの(K,H,W,C=3)画像と、同じ辞書順の拡張子付きファイル名（ディレクトリなし）を返す。
+// RGBの(K,C=3,H,W)画像と、同じ辞書順の拡張子付きファイル名（ディレクトリなし）を返す。
 // 拡張子はドット省略可・大文字小文字を区別しない。正規化やリサイズは行わない。
-// FocalStackへ渡す場合は呼び出し側で軸順を(K,C,H,W)へ変換する。
+// 返却直前に軸順を変換済みのため、そのままFocalStackへ渡せる。
 std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDirectory(const std::string& directoryPath,
                                                 const std::string& extension);
