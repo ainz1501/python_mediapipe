@@ -49,5 +49,19 @@ int main() {
     // 生成した画像群と光学パラメータをまとめる。
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
+    // 出力表示: 各画像をチャネル別に取り出し、行・列の配置を保って表示する。
+    for (Eigen::Index k = 0; k < K; ++k) {
+        for (Eigen::Index c = 0; c < C; ++c) {
+            Eigen::MatrixXd channelImage(H, W);
+            for (Eigen::Index y = 0; y < H; ++y) {
+                for (Eigen::Index x = 0; x < W; ++x) {
+                    channelImage(y, x) = focalStack.img(k, c, y, x);
+                }
+            }
+            std::cout << "K=" << k << ", C=" << c << '\n'
+                      << channelImage << "\n\n";
+        }
+    }
+
     return 0;
 }
