@@ -131,10 +131,10 @@ int main() {
     // [個別テスト 13] makeGaussianBlurKernel: 閾値だけ省略した既定2。
     if (!runCase(13,"閾値省略",2,0.5,3,2,delta,2,true)) return finish(); ++individual;
     // [個別テスト 14] makeGaussianBlurKernel: 別ファイルからの設定変更と明示指定の優先。
-    const int savedSize = depthFromDefocusDefaults::maxKernelSize, savedMin = depthFromDefocusDefaults::minBlurRadius;
-    depthFromDefocusDefaults::maxKernelSize = 3; depthFromDefocusDefaults::minBlurRadius = 0;
+    const int savedSize = DfDDefaults::maxKernelSize, savedMin = DfDDefaults::minBlurRadius;
+    DfDDefaults::maxKernelSize = 3; DfDDefaults::minBlurRadius = 0;
     const bool runtimePassed = runCase(14,"実行中の既定値変更",2,0.5,3,0,sigma1,3);
-    depthFromDefocusDefaults::maxKernelSize = savedSize; depthFromDefocusDefaults::minBlurRadius = savedMin;
+    DfDDefaults::maxKernelSize = savedSize; DfDDefaults::minBlurRadius = savedMin;
     if (!runtimePassed) return finish(); ++individual;
 
     Eigen::Tensor<double,3> image(1,3,3); image.setValues({{{1,2,3},{4,5,6},{7,8,9}}});

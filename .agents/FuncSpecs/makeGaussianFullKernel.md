@@ -18,7 +18,7 @@ Python
 ## C++版（2026-11-27）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const FocalStack& focalStack, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize);`
+- `Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const FocalStack& focalStack, int maxKernelSize = DfDDefaults::maxKernelSize);`
 - depthMapは(H,W)のMatrixXd、画像は既存のKCHW FocalStack。戻り値は(KHW,HW)のMatrixXd密行列1つ。全入力を変更しない。本文の処理フロー1〜12と目視チェック8項目を適用する。
 - 既存C++変換方針に従い入力チェックを省略し、本文の前提条件は呼び出し側が保証する。Python固有の型・None・例外テストは適用しない。
 - maxKernelSizeの省略時はヘッダ上部の公開設定（初期値17）を使用する。局所カーネル関数へサイズを渡し、minBlurRadiusは省略して現在の公開設定（初期値2）を使用する。4要素tupleの先頭の正規化済みカーネルだけを配置する。

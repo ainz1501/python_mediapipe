@@ -8,18 +8,18 @@
 ## C++版（2026-11-24）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(const FocalStack& focalStack, double smoothnessWeight = depthFromDefocusDefaults::smoothnessWeight);`
+- `std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(const FocalStack& focalStack, double smoothnessWeight = DfDDefaults::smoothnessWeight);`
 - 入力画像は`(K,C,H,W)`。戻り値はinitialAIFImage（`(C,H,W)`のTensor）、labelMap（`(H,W)`のMatrixXi）の順。画素値は元画像の0〜255、ラベルは0以上K未満。全入力プロパティは変更しない。
 - 継続中のC++変換方針に従い入力チェックは省略し、本文の前提条件を呼び出し側が保証する。Python固有の例外テストは適用しない。
 - 本文の処理フロー1〜8・目視チェック9項目を適用する。フロー3ではcalcDataCostのpairの第1要素dataCost、フロー4ではdetermineLabelsByAlphaExpansionのpairの第1要素labelMapを受け取る。テスト用sharpness・currentCostは本関数では使用しない。
 - smoothnessWeightは0以上の有限値で、省略時は0.04。処理フロー4では受け取った引数をそのままラベル決定へ渡す。入力条件は呼び出し側が保証する。
-- C++の既定値はヘッダのinclude直後の`depthFromDefocusDefaults`へ集約する。`smoothnessWeight=0.04`と`mu=13.0`を変更可能なinline double変数で定義する。ヘッダを読み込んだ別ファイルから代入でき、各関数のデフォルト引数は呼び出し時の値を参照する。明示引数を渡した場合はその引数を使用する。GaussianのmuはcalcDataCostの呼び出し先の既定値を使用し、半径・サイズはmuから算出する。
+- C++の既定値はヘッダのinclude直後の`DfDDefaults`へ集約する。`smoothnessWeight=0.04`と`mu=13.0`を変更可能なinline double変数で定義する。ヘッダを読み込んだ別ファイルから代入でき、各関数のデフォルト引数は呼び出し時の値を参照する。明示引数を渡した場合はその引数を使用する。GaussianのmuはcalcDataCostの呼び出し先の既定値を使用し、半径・サイズはmuから算出する。
 - C++版の処理フロー8は「initialAIFImageとlabelMapの順で返す」とする。目視チェックの最終項目も2出力の返却順を確認する。Python版の戻り値は変更しない。
 
 ### C++版のテスト
 
 - `src/other/test/initAIFImageTest.cpp`で実関数と実補助関数を使用し、一括実行する。
-- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別3と同じ指定入力を準備し、呼び出し前に`depthFromDefocusDefaults::mu = 1.0`、`depthFromDefocusDefaults::smoothnessWeight = 0.5`を設定する。実関数は引数を省略して呼び、initialAIFImageをチャネル別の3×3行列、labelMapを3×3行列として表示する。期待出力は個別3と同じ。
+- ユーザー指定の表示プログラムは`src/convertC++/test.cpp`へ配置する。個別3と同じ指定入力を準備し、呼び出し前に`DfDDefaults::mu = 1.0`、`DfDDefaults::smoothnessWeight = 0.5`を設定する。実関数は引数を省略して呼び、initialAIFImageをチャネル別の3×3行列、labelMapを3×3行列として表示する。期待出力は個別3と同じ。
 - 個別1: 1枚・2チャネル・2×3画像をそのまま返す。座標・チャネル対応を確認する。
 - 個別2: 2枚・1画素（10と200）のコスト同値で、初期ラベル0の画素10を返す。
 - 個別3: 指定入力`(K,C,H,W)=(2,2,3,3)`へK・C・行・列の順に1〜36を格納し、focalLength=0.05、focusDistance=[1,2]、apertureDiameter=0.01、pixelSize=5e-06、smoothnessWeight=0.5を渡す。imageHeight・imageWidthは画像から3として設定される。initialAIFImageの各チャネル（C=0は19〜27、C=1は28〜36の3×3行列）と全要素1のlabelMapを表示し、固定期待値と比較する。

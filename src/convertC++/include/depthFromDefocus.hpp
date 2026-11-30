@@ -8,7 +8,7 @@
 #include <vector>
 
 // デフォルト値の初期値をここにまとめる。実行中は他のファイルからも代入できる。
-namespace depthFromDefocusDefaults {
+namespace DfDDefaults {
 inline double mu = 13.0;
 inline double smoothnessWeight = 0.04;
 inline int maxKernelSize = 17;
@@ -60,7 +60,7 @@ Eigen::MatrixXd makeGaussianWeight(double mu);
 // muは0より大きい有限値。入力条件は呼び出し側で保証する。
 // 画像外の寄与を0としたsharpness、生成したgaussianWeightの順で返す。
 std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
-    const Eigen::MatrixXd& pixelGradientStrength, double mu = depthFromDefocusDefaults::mu);
+    const Eigen::MatrixXd& pixelGradientStrength, double mu = DfDDefaults::mu);
 
 // 入力は(C, H, W)の正規化画像。各次元は1以上、全要素は0以上1以下の有限値。
 // 入力条件は呼び出し側で保証する。
@@ -93,7 +93,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
 // 平滑化重みは省略時に上部の既定値を使用する。入力条件は呼び出し側が保証する。
 std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
     const FocalStack& focalStack,
-    double smoothnessWeight = depthFromDefocusDefaults::smoothnessWeight);
+    double smoothnessWeight = DfDDefaults::smoothnessWeight);
 
 // 同じshape(C, N)の内部行列についてMSE、差分行列errorMat、全要素数elementCountの順で返す。
 // C・Nは1以上、両入力は有限値で[0, 255]。入力条件は呼び出し側が保証する。
@@ -113,8 +113,8 @@ Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
 std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKernel(
     double depth, double focalLength, double focusDistance,
     double apertureDiameter, double pixelSize,
-    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
-    int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);
+    int maxKernelSize = DfDDefaults::maxKernelSize,
+    int minBlurRadius = DfDDefaults::minBlurRadius);
 
 // 最適候補の前後の深度、最終候補のfocalPixels・blurPixels(K,C)、MSE配列、候補深度配列の順で返す。
 // 座標順はy、x。画像とスタックは対応するCHW・KCHW、各次元1以上・値域[0,255]。
@@ -122,10 +122,10 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
 std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
     const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
     Eigen::Index y, Eigen::Index x,
-    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize,
-    double near = depthFromDefocusDefaults::nearDepth,
-    double far = depthFromDefocusDefaults::farDepth,
-    int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);
+    int maxKernelSize = DfDDefaults::maxKernelSize,
+    double near = DfDDefaults::nearDepth,
+    double far = DfDDefaults::farDepth,
+    int SamplingNum = DfDDefaults::depthSamplingNum);
 
 // 候補深度1つの対象画素MSEを返す。座標はy、xの順。
 // CHW画像とKCHWスタックの対応・有効な光学値・正の深度・画像内座標は呼び出し側が保証する。
@@ -139,8 +139,8 @@ double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
 std::tuple<double, double, double, double, double, double, double, double> goldenSectionSearch(
     double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage,
     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
-    int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration,
-    double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);
+    int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration,
+    double comvergenceTolerance = DfDDefaults::goldenSectionTolerance);
 
 // 深度マップ(H,W)、最後の画素のgridSearch探索区間optNear・optFarの順で返す。
 // 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
@@ -152,7 +152,7 @@ std::tuple<Eigen::MatrixXd, double, double, double> optimizeDepthMap(const Eigen
 // サイズは正の奇数。画像外の重みは除外し、境界で再正規化しない。
 Eigen::MatrixXd makeGaussianFullKernel(
     const Eigen::MatrixXd& depthMap, const FocalStack& focalStack,
-    int maxKernelSize = depthFromDefocusDefaults::maxKernelSize);
+    int maxKernelSize = DfDDefaults::maxKernelSize);
 
 // チャネルごとのFISTA勾配ステップを[0,255]へ投影する。
 // y:(C,HW,1)、A:(KHW,HW)、J:(C,KHW,1)。有効な入力条件は呼び出し側が保証する。

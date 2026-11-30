@@ -19,7 +19,7 @@ Python
 ## C++版（2026-11-26）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<double,double,double,double,double,double,double,double> goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = depthFromDefocusDefaults::goldenSectionMaxIteration, double comvergenceTolerance = depthFromDefocusDefaults::goldenSectionTolerance);`
+- `std::tuple<double,double,double,double,double,double,double,double> goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration, double comvergenceTolerance = DfDDefaults::goldenSectionTolerance);`
 - 本文と同じ引数順・単位・前提条件で、深度、phi、更新後のZ1・Z2、最終評価点Z3・Z4、それぞれのMSEであるe3・e4をこの順で返す（全てdouble）。同点はZ3。引数の綴りは既存Python版に合わせる。
 - 入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系テストは適用しない。
 - 本文の処理フロー1〜11と目視チェック8項目を適用する。sqrtはstd::sqrt、最小MSEはstd::min。ユーザー指定によりC++版フロー4では`Z3 = (Z2 + phi * Z1) / (1.0 + phi)`をそのまま使用する。フロー11と返却に関する目視項目は深度、phi、Z1、Z2、Z3、Z4、e3、e4の順で返すことを確認する。評価済みMSEを再利用せず、Z3→Z4の順に毎回実calcDepthMSEで評価する。入力画像・FocalStackを変更しない。Python版は変更しない。

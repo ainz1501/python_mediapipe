@@ -8,7 +8,7 @@
 ## C++版（2026-11-24）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, int minBlurRadius = depthFromDefocusDefaults::minBlurRadius);`
+- `std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize = DfDDefaults::maxKernelSize, int minBlurRadius = DfDDefaults::minBlurRadius);`
 - 本文と同じ順・単位・前提条件で受け取り、blurKernel（MatrixXd）、b（double、m）、sigma（double、pixel）、beforeBlurKernel（MatrixXd）の順で返す。ユーザーが追加した正規化前カーネルを第4要素へ使用し、従来のkernelSumを置き換える。中心1の経路でも第4要素は中心1・他0の同じサイズの行列とし、bとsigmaは光学式で求めた値を保持する。入力チェックは既存C++方針で省略し、呼び出し側が前提条件を保証する。Python固有の型・None・例外テストは適用しない。
 - 処理フロー1〜6と目視チェック5項目を適用する。入力検証後という表現は呼び出し側の保証へ読み替える。Gaussian式には座標/sigmaを使用し、閾値以上の半径を丸めない。
 - C++版フロー4-1として「テスト用に正規化前のカーネルを保持する」を追加する。フロー3・6ではカーネル、b、sigma、正規化前カーネルをこの順で返す。目視チェックの最後も4出力の返却順と、正規化前のコピー取得を確認する。Python版の戻り値は変更しない。

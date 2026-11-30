@@ -20,7 +20,7 @@ Python
 - `double calcDepthMSE(double depth, const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);`
 - 本文の引数順・単位・前提条件を適用し、doubleのMSE1つを返す。入力チェックは継続中のC++変換方針で省略し、呼び出し側が条件を保証する。Python固有の型・None・異常系ケースは適用しない。
 - 処理フロー1〜6と目視チェック6項目を適用する。内部行列はMatrixXdのK×C。カーネル生成の第1戻り値だけを取得し、calcBlurPixelへx・yの順で渡す。両行列を転置したC×KをcalcMSEへ渡し、tupleの第1要素だけを返す。
-- makeGaussianBlurKernelへは必須5引数だけを渡し、サイズ・閾値は省略する。ヘッダ上部の変更可能なdepthFromDefocusDefaults::maxKernelSize（初期17）・minBlurRadius（初期2）を呼び出し時に使用する。本関数に同じ設定を重複定義しない。
+- makeGaussianBlurKernelへは必須5引数だけを渡し、サイズ・閾値は省略する。ヘッダ上部の変更可能なDfDDefaults::maxKernelSize（初期17）・minBlurRadius（初期2）を呼び出し時に使用する。本関数に同じ設定を重複定義しない。
 
 ### C++版のテスト
 

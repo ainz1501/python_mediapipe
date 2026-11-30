@@ -30,8 +30,8 @@ bool runCase(const char* category,int number,const char* name,double near,double
               << "\n入力 apertureDiameter: " << stack.apertureDiameter << "\n入力 pixelSize: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << "、imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg << "\n入力 y=" << y << "、x=" << x
-              << "\n呼び出し先の現在の設定: maxKernelSize=" << depthFromDefocusDefaults::maxKernelSize
-              << "、minBlurRadius=" << depthFromDefocusDefaults::minBlurRadius
+              << "\n呼び出し先の現在の設定: maxKernelSize=" << DfDDefaults::maxKernelSize
+              << "、minBlurRadius=" << DfDDefaults::minBlurRadius
               << "\n実行したコード: " << (omit ? "goldenSectionSearch(near,far,image,stack,y,x);\n" : "goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);\n")
               << "期待条件: double、有限・入力区間内、rtol=0・atol=1e-4、全入力保持\n期待出力 depth: " << expected << '\n';
     // 実関数・実補助関数を使用し、入出力や実装を差し替えない。
@@ -120,11 +120,11 @@ int main() {
     if (!runCase("個別テスト",9,"左更新・上限1",1.1,1.4,source,gaussian,0,0,1,0,1.2145898033750315)) return finish();
     ++individual;
     // [個別テスト 10] goldenSectionSearch: 別ファイルから反復条件を変更し、省略時へ反映する。
-    const int savedLimit=depthFromDefocusDefaults::goldenSectionMaxIteration;
-    const double savedTolerance=depthFromDefocusDefaults::goldenSectionTolerance;
-    depthFromDefocusDefaults::goldenSectionMaxIteration=3;depthFromDefocusDefaults::goldenSectionTolerance=0;
+    const int savedLimit=DfDDefaults::goldenSectionMaxIteration;
+    const double savedTolerance=DfDDefaults::goldenSectionTolerance;
+    DfDDefaults::goldenSectionMaxIteration=3;DfDDefaults::goldenSectionTolerance=0;
     const bool runtimePassed=runCase("個別テスト",10,"実行中の既定値変更",1,2,shifted,tied,0,1,3,0,1.1458980337503155,true);
-    depthFromDefocusDefaults::goldenSectionMaxIteration=savedLimit;depthFromDefocusDefaults::goldenSectionTolerance=savedTolerance;
+    DfDDefaults::goldenSectionMaxIteration=savedLimit;DfDDefaults::goldenSectionTolerance=savedTolerance;
     if (!runtimePassed) return finish();
     ++individual;
     // [統合テスト 1] gridSearch・goldenSectionSearch: 同点区間を引き継ぎ、実MSE0で初回終了。

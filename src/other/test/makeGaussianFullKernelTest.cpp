@@ -36,8 +36,8 @@ bool runCase(const char* category,int number,const char* name,const Eigen::Matri
     std::cout << "入力 focalLength=" << stack.focalLength << "\n入力 focusDistance:\n" << stack.focusDistance
               << "\n入力 apertureDiameter=" << stack.apertureDiameter << "、pixelSize=" << stack.pixelSize
               << "\n入力 imageHeight=" << stack.imageHeight << "、imageWidth=" << stack.imageWidth
-              << "\n入力 allImg:\n" << stack.allImg << "\n設定 maxKernelSize=" << depthFromDefocusDefaults::maxKernelSize
-              << "、minBlurRadius=" << depthFromDefocusDefaults::minBlurRadius
+              << "\n入力 allImg:\n" << stack.allImg << "\n設定 maxKernelSize=" << DfDDefaults::maxKernelSize
+              << "、minBlurRadius=" << DfDDefaults::minBlurRadius
               << "\nサイズ引数: " << (size?std::to_string(size):"省略")
               << "\n実行したコード: " << (size?"makeGaussianFullKernel(depth,stack,size);":"makeGaussianFullKernel(depth,stack);")
               << "\n期待条件: MatrixXd(KHW,HW)、有限・非負、rtol=0・atol=1e-4、全入力保持\n期待出力 gaussianFullKernel:\n" << expected << '\n';
@@ -153,13 +153,13 @@ int main() {
     if(!runCase("個別テスト",9,"サイズ17の明示指定",squareDepth,squareStack,expected,17)) return finish();
     ++individual;
     // [個別テスト 10] makeGaussianFullKernel: 外部ファイルからの公開設定変更と明示指定の優先。
-    const int savedSize=depthFromDefocusDefaults::maxKernelSize,savedMin=depthFromDefocusDefaults::minBlurRadius;
-    depthFromDefocusDefaults::maxKernelSize=3;
+    const int savedSize=DfDDefaults::maxKernelSize,savedMin=DfDDefaults::minBlurRadius;
+    DfDDefaults::maxKernelSize=3;
     bool passed=runCase("個別テスト",10,"変更した既定サイズ3",squareDepth,squareStack,small);
     if(passed) passed=runCase("個別テスト",10,"明示17が設定3に優先",squareDepth,squareStack,expected,17);
-    depthFromDefocusDefaults::minBlurRadius=3;
+    DfDDefaults::minBlurRadius=3;
     if(passed) passed=runCase("個別テスト",10,"変更した既定閾値3",squareDepth,squareStack,Eigen::MatrixXd::Identity(4,4));
-    depthFromDefocusDefaults::maxKernelSize=savedSize;depthFromDefocusDefaults::minBlurRadius=savedMin;
+    DfDDefaults::maxKernelSize=savedSize;DfDDefaults::minBlurRadius=savedMin;
     if(!passed) return finish();
     ++individual;
     // [統合テスト 1] makeGaussianFullKernel: 2チャネルの行列積を手計算値と比較。

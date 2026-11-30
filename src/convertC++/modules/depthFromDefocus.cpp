@@ -616,16 +616,16 @@ std::tuple<Eigen::MatrixXd, double, double, double> optimizeDepthMap(const Eigen
             // 処理フロー 3: gridSearch()から最適候補の前後の深度を取得する。
             const auto gridResult = gridSearch(
                 AIFImage, focalStack, y, x,
-                depthFromDefocusDefaults::maxKernelSize,
-                depthFromDefocusDefaults::nearDepth, depthFromDefocusDefaults::farDepth,
-                depthFromDefocusDefaults::depthSamplingNum);
+                DfDDefaults::maxKernelSize,
+                DfDDefaults::nearDepth, DfDDefaults::farDepth,
+                DfDDefaults::depthSamplingNum);
             optNear = std::get<0>(gridResult);
             optFar = std::get<1>(gridResult);
             // 処理フロー 4: goldenSectionSearch()から1画素の深度を取得する。
             const auto searchResult = goldenSectionSearch(
                 optNear, optFar, AIFImage, focalStack, y, x,
-                depthFromDefocusDefaults::goldenSectionMaxIteration,
-                depthFromDefocusDefaults::goldenSectionTolerance);
+                DfDDefaults::goldenSectionMaxIteration,
+                DfDDefaults::goldenSectionTolerance);
             // 処理フロー 5: 取得した深度を対応する画素へ格納する。
             depthMap(y, x) = std::get<0>(searchResult);
             // テスト用
@@ -810,10 +810,10 @@ optimizeAIFImage(const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& fo
             for (Eigen::Index x = 0; x < W; ++x) I(c, y * W + x, 0) = AIFImage(c, y, x);
     }
     // 処理フロー 4: calcLipschitzへAと反復回数を渡し、Lを取得する。
-    const double L = std::get<0>(calcLipschitz(A, depthFromDefocusDefaults::powerIterationTimes));
+    const double L = std::get<0>(calcLipschitz(A, DfDDefaults::powerIterationTimes));
     // 処理フロー 5: FISTAを1回呼び出し、全チャネルの更新結果と次回用回数を取得する。
     const auto result = FISTA(J, I, A, L, iterationTimes,
-                              depthFromDefocusDefaults::fistaIterationMagnification);
+                              DfDDefaults::fistaIterationMagnification);
     // 処理フロー 6: 更新結果を(C,H,W)へ復元し、追加の倍率適用・クリッピングなしで、画像・次回回数・J・I・更新列ベクトルを返す。
     Eigen::Tensor<double, 3> updatedAIFImage(C, H, W);
     for (Eigen::Index c = 0; c < C; ++c)
@@ -834,13 +834,13 @@ alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const F
     Eigen::MatrixXd depthMap = Eigen::MatrixXd::Zero(H, W);
     // 処理フロー 2: 連結済み入力行列を取得し、FISTA初回反復数を一度だけ初期化する。
     const Eigen::MatrixXd& J = focalStack.allImg;
-    int iterationTimes = depthFromDefocusDefaults::fistaInitialIterationTimes;
+    int iterationTimes = DfDDefaults::fistaInitialIterationTimes;
     // 最後の周回のテスト出力を保持する。
     Eigen::MatrixXd I = Eigen::MatrixXd::Zero(C, H * W);
     Eigen::MatrixXd blurStack = Eigen::MatrixXd::Zero(C, K * H * W);
     double MSE = 0.0;
     // 処理フロー 3: 深度更新からMSE判定までを最大epoch回繰り返す。
-    for (int epoch = 0; epoch < depthFromDefocusDefaults::epoch; ++epoch) {
+    for (int epoch = 0; epoch < DfDDefaults::epoch; ++epoch) {
         // 処理フロー 4: 現在のAIF画像から深度マップを更新する。
         depthMap = std::get<0>(optimizeDepthMap(AIFImage, focalStack));
         // 処理フロー 5: 更新した深度からGaussianカーネル行列を生成する。
@@ -857,7 +857,7 @@ alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const F
         for (Eigen::Index c = 0; c < C; ++c) blurStack.row(c) = (A * I.row(c).transpose()).transpose();
         // 処理フロー 8: 実MSEを取得し、目標値以下なら反復を終了する。
         MSE = std::get<0>(calcMSE(blurStack, J));
-        if (MSE <= depthFromDefocusDefaults::goalMSE) break;
+        if (MSE <= DfDDefaults::goalMSE) break;
     }
     // 処理フロー 9: 最後の深度・AIF画像・I・blurStack・MSEの順で返す。
     return std::make_tuple(std::move(depthMap), std::move(AIFImage), std::move(I), std::move(blurStack), MSE);

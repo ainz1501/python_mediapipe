@@ -151,13 +151,13 @@ int main() {
 
     // [個別テスト 3] calcDataCost: 別翻訳単位で参照する既定muにも実行中の変更が伝わる。
     // mu=0.5、半径1のGaussian中心重みは独立Decimal計算の固定値を使用する。
-    const double savedMu = depthFromDefocusDefaults::mu;
-    depthFromDefocusDefaults::mu = 0.5;
+    const double savedMu = DfDDefaults::mu;
+    DfDDefaults::mu = 0.5;
     Eigen::Tensor<double, 3> changedExpected(1, 1, 1);
     changedExpected.setConstant(0.6193470305571773);
-    std::cout << "設定変更: depthFromDefocusDefaults::mu = 0.5;\n";
+    std::cout << "設定変更: DfDDefaults::mu = 0.5;\n";
     const bool runtimePassed = runCase("個別テスト", 3, "実行中に変更したmuを別ファイルで使用", zeroStack, changedExpected);
-    depthFromDefocusDefaults::mu = savedMu;
+    DfDDefaults::mu = savedMu;
     if (!runtimePassed) return finish();
     ++individualPassed;
 

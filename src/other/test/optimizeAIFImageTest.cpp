@@ -40,8 +40,8 @@ bool run(const char* category,int number,const char* name,const Eigen::MatrixXd&
     for(Eigen::Index k=0;k<s.img.dimension(0);++k) {Eigen::Tensor<double,3> t=s.img.chip(k,0);std::cout<<"入力焦点画像 K="<<k<<'\n';show("img",t);}
     std::cout<<"入力 allImg:\n"<<s.allImg<<"\n入力焦点距離="<<s.focalLength<<"、開口径="<<s.apertureDiameter<<"、画素幅="<<s.pixelSize
              <<"\n入力合焦距離:\n"<<s.focusDistance<<"\n入力 imageHeight="<<s.imageHeight<<"、imageWidth="<<s.imageWidth
-             <<"\n今回反復回数="<<times<<"、べき乗法回数="<<depthFromDefocusDefaults::powerIterationTimes
-             <<"、倍率="<<depthFromDefocusDefaults::fistaIterationMagnification
+             <<"\n今回反復回数="<<times<<"、べき乗法回数="<<DfDDefaults::powerIterationTimes
+             <<"、倍率="<<DfDDefaults::fistaIterationMagnification
              <<"\n実行コード: "<<(directL?"get<0>(calcLipschitz(A,100));":directF?"FISTA(J,I,A,4,times,1.05);":"optimizeAIFImage(A,stack,input,times);")
              <<"\n期待条件: 型・shape・有限・値域・全入力保持、数値rtol=0,atol=1e-4、または指定例外\n";
     if(error) std::cout<<"期待出力: std::domain_error: "<<error<<'\n';

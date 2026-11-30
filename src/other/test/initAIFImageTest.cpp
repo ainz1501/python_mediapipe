@@ -196,11 +196,11 @@ int main() {
 
     // [統合テスト 6] initAIFImage: 別ファイルの設定変数への代入を、省略時の重みへ反映する。
     // 実関数は差し替えず、公開設定を通常の方法で変更し、実行後に元へ戻す。
-    const double savedWeight = depthFromDefocusDefaults::smoothnessWeight;
-    depthFromDefocusDefaults::smoothnessWeight = 10.0;
+    const double savedWeight = DfDDefaults::smoothnessWeight;
+    DfDDefaults::smoothnessWeight = 10.0;
     const bool runtimePassed = runCase("統合テスト", 6, "実行中に変更した既定重みを使用", regionStack,
                                       strongExpected, Eigen::MatrixXi::Zero(1, 128), 10.0, true);
-    depthFromDefocusDefaults::smoothnessWeight = savedWeight;
+    DfDDefaults::smoothnessWeight = savedWeight;
     if (!runtimePassed) return finish();
     ++integration;
     return finish();

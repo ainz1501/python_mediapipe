@@ -8,7 +8,7 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 ## C++版（2026-11-25）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<double,double,Eigen::MatrixXd,Eigen::MatrixXd,Eigen::VectorXd,Eigen::VectorXd> gridSearch(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize = depthFromDefocusDefaults::maxKernelSize, double near = depthFromDefocusDefaults::nearDepth, double far = depthFromDefocusDefaults::farDepth, int SamplingNum = depthFromDefocusDefaults::depthSamplingNum);`
+- `std::tuple<double,double,Eigen::MatrixXd,Eigen::MatrixXd,Eigen::VectorXd,Eigen::VectorXd> gridSearch(const Eigen::Tensor<double,3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize = DfDDefaults::maxKernelSize, double near = DfDDefaults::nearDepth, double far = DfDDefaults::farDepth, int SamplingNum = DfDDefaults::depthSamplingNum);`
 - CHWのTensor画像と実FocalStackを受け取り、optNear、optFar、focalPixels、blurPixels、候補順のMSEResult、候補深度配列depthSamplesの順で返す。追加行列はMatrixXdの(K,C)で、最後に評価した候補（depth=far）の値を返す。最小候補の行列ではない。両候補配列はSamplingNum要素のVectorXdで、同じインデックスが対応する。座標はy・xの順。画像・スタックの全プロパティを変更しない。
 - 入力チェックは既存C++方針で省略し、本文の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
 - 本文の処理フロー1〜10と目視チェック8項目を適用する。linspaceはVectorXd::LinSpaced、argminは昇順走査して厳密な減少時だけインデックスを更新する処理へ置き換え、同点時は先頭を保つ。フロー3では行列をループ外で用意し、候補ごとに全要素を上書きする。フロー10と最後の目視項目はoptNear、optFar、focalPixels、blurPixels、MSEResult、depthSamplesの順に返すことを確認する。Python版の戻り値は変更しない。

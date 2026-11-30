@@ -29,8 +29,8 @@ bool runCase(const char* category,int number,const char* name,double depth,
               << "\n入力 apertureDiameter: " << stack.apertureDiameter << "\n入力 pixelSize: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << "、imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg << "\n入力 y=" << y << "、x=" << x
-              << "\n呼び出し先の現在の設定: maxKernelSize=" << depthFromDefocusDefaults::maxKernelSize
-              << "、minBlurRadius=" << depthFromDefocusDefaults::minBlurRadius
+              << "\n呼び出し先の現在の設定: maxKernelSize=" << DfDDefaults::maxKernelSize
+              << "、minBlurRadius=" << DfDDefaults::minBlurRadius
               << "\n実行したコード: calcDepthMSE(depth,image,stack,y,x);\n"
               << "期待条件: double、有限・[0,65025]、rtol=0・atol=1e-4、全入力保持\n期待出力 MSE: " << expected << '\n';
     // 実関数・実補助関数を使用し、入出力や実装を差し替えない。
@@ -113,16 +113,16 @@ int main() {
     if (!runCase("統合テスト",1,"既定17の非自明なGaussian",4,singleImage,gaussian,0,0,0.12824364321614135)) return finish();
     ++integration;
     // [統合テスト 2] calcDepthMSE: 別ファイルからサイズを変更した既定値を使用する。
-    const int savedSize=depthFromDefocusDefaults::maxKernelSize,savedMin=depthFromDefocusDefaults::minBlurRadius;
-    depthFromDefocusDefaults::maxKernelSize=3;depthFromDefocusDefaults::minBlurRadius=2;
+    const int savedSize=DfDDefaults::maxKernelSize,savedMin=DfDDefaults::minBlurRadius;
+    DfDDefaults::maxKernelSize=3;DfDDefaults::minBlurRadius=2;
     bool passed=runCase("統合テスト",2,"サイズ設定の反映",4,singleImage,gaussian,0,0,1.3858249257145004);
     if (passed) ++integration;
     // [統合テスト 3] calcDepthMSE: 閾値3では半径2が恒等カーネルになる。
     if (passed) {
-        depthFromDefocusDefaults::minBlurRadius=3;
+        DfDDefaults::minBlurRadius=3;
         passed=runCase("統合テスト",3,"閾値設定の反映",4,singleImage,gaussian,0,0,81);
         if (passed) ++integration;
     }
-    depthFromDefocusDefaults::maxKernelSize=savedSize;depthFromDefocusDefaults::minBlurRadius=savedMin;
+    DfDDefaults::maxKernelSize=savedSize;DfDDefaults::minBlurRadius=savedMin;
     return finish();
 }

@@ -37,8 +37,8 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
     for(Eigen::Index k=0;k<s.img.dimension(0);++k) {Eigen::Tensor<double,3> t=s.img.chip(k,0);std::cout<<"入力焦点画像 K="<<k<<'\n';show("img",t);}
     std::cout<<"入力 allImg:\n"<<s.allImg<<"\n入力焦点距離="<<s.focalLength<<"、開口径="<<s.apertureDiameter<<"、画素幅="<<s.pixelSize
              <<"\n入力合焦距離:\n"<<s.focusDistance<<"\n入力 imageHeight="<<s.imageHeight<<"、imageWidth="<<s.imageWidth
-             <<"\n設定 初回回数="<<depthFromDefocusDefaults::fistaInitialIterationTimes<<"、epoch="<<depthFromDefocusDefaults::epoch
-             <<"、goalMSE="<<depthFromDefocusDefaults::goalMSE<<"、倍率="<<depthFromDefocusDefaults::fistaIterationMagnification
+             <<"\n設定 初回回数="<<DfDDefaults::fistaInitialIterationTimes<<"、epoch="<<DfDDefaults::epoch
+             <<"、goalMSE="<<DfDDefaults::goalMSE<<"、倍率="<<DfDDefaults::fistaIterationMagnification
              <<"\n実行コード: alternatingMinimization(input,stack);\n期待条件: tuple(depthMap,AIFImage,I,blurStack,MSE)、有限、深度は既定探索範囲内、画像[0,255]、入力保持、rtol=0,atol=1e-4\n";
     if(expectedDepth>=0) std::cout<<"期待出力 深度全要素: "<<expectedDepth<<'\n';
     else std::cout<<"期待出力 深度: shape(H,W)、有限・[0.1,10]\n";

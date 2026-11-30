@@ -23,7 +23,7 @@ bool runCase(const char* category,int number,const char* name,
             Eigen::Tensor<double,2> matrix=item.chip(c,0);std::cout << "K=" << k << ",C=" << c << '\n' << matrix << '\n';
         }
     }
-    using namespace depthFromDefocusDefaults;
+    using namespace DfDDefaults;
     std::cout << "入力 focalLength: " << stack.focalLength << "\n入力 focusDistance:\n" << stack.focusDistance
               << "\n入力 apertureDiameter: " << stack.apertureDiameter << "\n入力 pixelSize: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << "、imageWidth: " << stack.imageWidth
@@ -115,7 +115,7 @@ int main() {
     if (!runCase("統合テスト",1,"各画素の実探索と格納",patternImage,patternStack,expected,1.0)) return finish();
     ++integration;
     // [統合テスト 2] optimizeDepthMap: 公開探索設定を変更して実補助関数への受け渡しを確認する。
-    using namespace depthFromDefocusDefaults;
+    using namespace DfDDefaults;
     const int savedSize=maxKernelSize,savedSamples=depthSamplingNum,savedIterations=goldenSectionMaxIteration;
     const double savedNear=nearDepth,savedFar=farDepth,savedTolerance=goldenSectionTolerance;
     maxKernelSize=1;nearDepth=1;farDepth=3;depthSamplingNum=3;goldenSectionMaxIteration=3;goldenSectionTolerance=0;

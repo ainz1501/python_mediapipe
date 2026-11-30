@@ -57,7 +57,7 @@ int main() {
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
 
-    depthFromDefocusDefaults::maxKernelSize = 3; // ガウシアンぼかしカーネルのサイズを合わせる
+    DfDDefaults::maxKernelSize = 3; // ガウシアンぼかしカーネルのサイズを合わせる
     // // 出力表示: 各画像をチャネル別に取り出し、行・列の配置を保って表示する。
     // std::cout << std::setprecision(7);
     // for (Eigen::Index k = 0; k < K; ++k) {

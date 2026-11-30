@@ -173,13 +173,13 @@ int main() {
         ++individual;
     }
     // [個別テスト 9] gridSearch: 別ファイルからの公開設定変更を省略引数へ反映する。
-    const int savedSize=depthFromDefocusDefaults::maxKernelSize, savedCount=depthFromDefocusDefaults::depthSamplingNum;
-    const double savedNear=depthFromDefocusDefaults::nearDepth,savedFar=depthFromDefocusDefaults::farDepth;
-    depthFromDefocusDefaults::maxKernelSize=1;depthFromDefocusDefaults::nearDepth=1;
-    depthFromDefocusDefaults::farDepth=3;depthFromDefocusDefaults::depthSamplingNum=2;
+    const int savedSize=DfDDefaults::maxKernelSize, savedCount=DfDDefaults::depthSamplingNum;
+    const double savedNear=DfDDefaults::nearDepth,savedFar=DfDDefaults::farDepth;
+    DfDDefaults::maxKernelSize=1;DfDDefaults::nearDepth=1;
+    DfDDefaults::farDepth=3;DfDDefaults::depthSamplingNum=2;
     const bool runtimePassed=runCase("個別テスト",9,"実行中の既定設定変更",image,stack,0,1,1,1,3,2,1,3,Eigen::VectorXd::Constant(2,32),true,0);
-    depthFromDefocusDefaults::maxKernelSize=savedSize;depthFromDefocusDefaults::nearDepth=savedNear;
-    depthFromDefocusDefaults::farDepth=savedFar;depthFromDefocusDefaults::depthSamplingNum=savedCount;
+    DfDDefaults::maxKernelSize=savedSize;DfDDefaults::nearDepth=savedNear;
+    DfDDefaults::farDepth=savedFar;DfDDefaults::depthSamplingNum=savedCount;
     if (!runtimePassed) return finish();
     ++individual;
     // [統合テスト 1] gridSearch: 実カーネル・ボケ画素・MSEの既知出力と最小区間を確認する。

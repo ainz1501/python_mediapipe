@@ -13,7 +13,7 @@
 - C++版処理フロー1で区間とMSEをループ外へ初期化し、フロー3で各画素の区間へ更新する。フロー5で深度とMSEを更新する。フロー6は`return std::make_tuple(depthMap, optNear, optFar, MSE);`とする。目視チェックの返却項目はこの4要素の順と、最後の画素の区間・MSEの保持を確認する。Python版の契約は変更しない。
 - 入力チェックは継続中のC++変換方針で省略し、本文の画像・光学値と補助関数の前提条件を呼び出し側が保証する。Python固有の型・None・異常系ケースは適用しない。
 - 本文の処理フロー1〜6と目視チェック7項目を適用する。各画素でgridSearchの6要素tupleの先頭2つを黄金分割の区間として渡し、goldenSectionSearchの8要素tupleの第1要素である深度を格納する。テスト用の補助出力は深度として使用しない。
-- 両補助関数へ探索条件を明示して渡す。値はヘッダ上部のdepthFromDefocusDefaults（maxKernelSize、nearDepth、farDepth、depthSamplingNum、goldenSectionMaxIteration、goldenSectionTolerance）を参照する。公開引数や重複する設定定義は追加しない。
+- 両補助関数へ探索条件を明示して渡す。値はヘッダ上部のDfDDefaults（maxKernelSize、nearDepth、farDepth、depthSamplingNum、goldenSectionMaxIteration、goldenSectionTolerance）を参照する。公開引数や重複する設定定義は追加しない。
 
 ### C++版のテスト
 

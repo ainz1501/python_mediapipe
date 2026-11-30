@@ -15,7 +15,7 @@
 
 ```cpp
 std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
-    const Eigen::MatrixXd& pixelGradientStrength, double mu = depthFromDefocusDefaults::mu);
+    const Eigen::MatrixXd& pixelGradientStrength, double mu = DfDDefaults::mu);
 auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientStrength, 0.5);
 ```
 
@@ -31,7 +31,7 @@ auto [sharpness, gaussianWeight] = calcGaussianWeightedSharpness(pixelGradientSt
 
 ユーザー指定により入力チェック・例外送出は実装しない。前提条件は呼び出し側が保証する。
 
-C++版のデフォルト値はヘッダ上部の`depthFromDefocusDefaults`に集約する。`mu`の初期値は13.0、`smoothnessWeight`の初期値は0.04。inline double変数として実行中に別ファイルから代入でき、省略時には呼び出し時の値を使用する。明示的に渡されたmuはそのまま使用する。別翻訳単位からのmu変更はcalcDataCostTest.cppの個別3で確認する。
+C++版のデフォルト値はヘッダ上部の`DfDDefaults`に集約する。`mu`の初期値は13.0、`smoothnessWeight`の初期値は0.04。inline double変数として実行中に別ファイルから代入でき、省略時には呼び出し時の値を使用する。明示的に渡されたmuはそのまま使用する。別翻訳単位からのmu変更はcalcDataCostTest.cppの個別3で確認する。
 
 ### C++版の処理フロー
 
