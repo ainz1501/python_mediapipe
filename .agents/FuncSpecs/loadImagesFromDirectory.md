@@ -11,7 +11,7 @@
 ## 入出力
 
 ```cpp
-Eigen::Tensor<double,4> loadImagesFromDirectory(
+std::pair<Eigen::Tensor<double,4>, std::vector<std::string>> loadImagesFromDirectory(
     const std::string& directoryPath, const std::string& extension);
 ```
 
@@ -19,7 +19,8 @@ Eigen::Tensor<double,4> loadImagesFromDirectory(
 |---|---|---|
 |directoryPath|std::string|画像ディレクトリへのパス。相対パスは作業ディレクトリ基準|
 |extension|std::string|png、.png、JPG等。先頭のドットは省略可能、ASCII大文字小文字は区別しない|
-|戻り値|Eigen::Tensor<double,4>、(K,H,W,3)|ファイル名の辞書順。チャネル順RGB、整数画素値をdoubleで0〜255のまま保持|
+|戻り値.first|Eigen::Tensor<double,4>、(K,H,W,3)|ファイル名の辞書順。チャネル順RGB、整数画素値をdoubleで0〜255のまま保持|
+|戻り値.second|std::vector<std::string>、K個|各画像に対応する拡張子付きファイル名。ディレクトリ部分を含めず、元の大文字小文字を保持。要素kは画像kに対応|
 
 ユーザーの明示指定により、この読み込み関数に限り(K,H,W,C)を使用する。FocalStackは(K,C,H,W)なので、渡す際は`images.shuffle(Eigen::array<int,4>{0,3,1,2})`を評価したTensorを使用する。本関数内ではFocalStackを生成しない。
 
@@ -32,7 +33,7 @@ Eigen::Tensor<double,4> loadImagesFromDirectory(
 3. ファイル名の辞書順に並べ、対象が0枚なら例外を送出する。
 4. 各画像をBGRで読み込み、最初の画像に合わせて出力Tensorを用意し、後続画像のサイズを確認する。
 5. 各画素をRGB順のdouble値として(K,H,W,3)へ格納する。
-6. 全画像の格納後、Tensorを返す。
+6. 読み込み順にファイル名を配列へ格納し、画像Tensorとファイル名配列をこの順で返す。
 
 ## 例外
 
@@ -58,7 +59,7 @@ Eigen::Tensor<double,4> loadImagesFromDirectory(
 - 統合1: 個別1の結果をKCHWへshuffleして実FocalStackへ渡し、画像・連結行列・画像枚数の対応を固定値で比較する。
 - 異常系1〜6: 存在しないパス、通常ファイルのパス、対象0枚、破損画像、画像サイズ違い、空拡張子について例外型・日本語メッセージを比較する。
 
-PNGとチャネル変換は整数値の完全一致で確認する。戻り値型、shape、有限性・[0,255]も確認する。入力文字列は保持する。Python固有のNone・型違反はC++の署名上の対象外。
+PNGとチャネル変換は整数値の完全一致で確認する。戻り値型、shape、有限性・[0,255]も確認する。全正常系と統合テストでファイル名配列を固定期待値と比較し、Kとの対応、拡張子・大文字小文字の保持、ディレクトリ部分の除外を確認する。入力文字列は保持する。Python固有のNone・型違反はC++の署名上の対象外。
 
 ## 目視チェック
 
@@ -66,7 +67,7 @@ PNGとチャネル変換は整数値の完全一致で確認する。戻り値�
 - [ ] 直下ファイルの収集後、辞書順に並べてから読み込んでいる。
 - [ ] 読み込み失敗とサイズ違いを検出してから画素を格納している。
 - [ ] BGRからRGBへ対応させ、軸順をK,H,W,Cとしている。
-- [ ] 全画像を格納してから所有Tensorを返している。
+- [ ] 全画像の格納後、同じ読み込み順のファイル名配列を組み立て、Tensor・ファイル名配列の順で返している。
 
 ## ビルド
 

@@ -871,7 +871,7 @@ std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const Foca
     return {std::move(std::get<0>(result)), std::move(std::get<1>(result))};
 }
 
-Eigen::Tensor<double, 4> loadImagesFromDirectory(const std::string& directoryPath,
+std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDirectory(const std::string& directoryPath,
                                                 const std::string& extension) {
     // ===== 入力チェック開始 =====
     if (extension.empty()) throw std::invalid_argument("拡張子は空にできません");
@@ -920,6 +920,9 @@ Eigen::Tensor<double, 4> loadImagesFromDirectory(const std::string& directoryPat
                 for (int c = 0; c < 3; ++c) images(static_cast<Eigen::Index>(k), y, x, c) = pixel[2 - c];
             }
     }
-    // 処理フロー 6: 全画像の格納後、Tensorを返す。
-    return images;
+    // 処理フロー 6: 読み込み順にファイル名を配列へ格納し、画像Tensorとファイル名配列をこの順で返す。
+    std::vector<std::string> filenames;
+    filenames.reserve(paths.size());
+    for (const auto& path : paths) filenames.push_back(path.filename().string());
+    return {std::move(images), std::move(filenames)};
 }

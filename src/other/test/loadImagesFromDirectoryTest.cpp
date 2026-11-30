@@ -25,21 +25,31 @@ void show(const char* name,const Eigen::Tensor<double,4>& t) {
         }
     }
 }
-// 実関数へパスと拡張子を直接渡し、型・全値または日本語例外を比較する。
+void showNames(const char* name, const std::vector<std::string>& filenames) {
+    std::cout << name << ": [";
+    for (std::size_t i=0;i<filenames.size();++i) std::cout << (i ? ", " : "") << filenames[i];
+    std::cout << "]\n";
+}
+// 実関数へパスと拡張子を直接渡し、画像・ファイル名または日本語例外を比較する。
 bool run(const char* category,int number,const char* name,const fs::path& path,const std::string& extension,
-         const Eigen::Tensor<double,4>* expected,const std::string& error="",bool invalid=false,double tolerance=0) {
+         const Eigen::Tensor<double,4>* expected,const std::string& error="",bool invalid=false,double tolerance=0,
+         const std::vector<std::string>& expectedFilenames={}) {
     const std::string directory=path.string(),beforeDirectory=directory,beforeExtension=extension;
     std::cout << "\n[" << category << ' ' << number << "] " << name << "\n対象関数: loadImagesFromDirectory\n概要: " << name
               << "\n入力 directoryPath: " << directory << "\n入力 extension: " << extension
               << "\n実行コード: loadImagesFromDirectory(directoryPath,extension);\n期待条件: Tensor<double,4>(K,H,W,3)、RGB・有限・[0,255]、全画素の固定期待値、または指定例外\n";
-    if(expected) {show("期待出力",*expected);std::cout << "絶対許容誤差: " << tolerance << '\n';}
+    if(expected) {show("期待出力",*expected);showNames("期待ファイル名",expectedFilenames);std::cout << "絶対許容誤差: " << tolerance << '\n';}
     else std::cout << "期待出力: " << (invalid?"std::invalid_argument: ":"std::runtime_error: ") << error << '\n';
     bool passed=false;
     try {
-        const auto actual=loadImagesFromDirectory(directory,extension);
-        static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,Eigen::Tensor<double,4>>);
+        const auto result=loadImagesFromDirectory(directory,extension);
+        static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,
+                      std::pair<Eigen::Tensor<double,4>,std::vector<std::string>>>);
+        const auto& actual=result.first;
+        showNames("実際のファイル名",result.second);
         show("実際の出力",actual);
-        passed=expected && actual.dimensions()==expected->dimensions();
+        passed=expected && actual.dimensions()==expected->dimensions()
+            && result.second==expectedFilenames && result.second.size()==static_cast<std::size_t>(actual.dimension(0));
         if(passed) for(Eigen::Index i=0;i<actual.size();++i) passed=passed && std::isfinite(actual.data()[i])
             && actual.data()[i]>=0 && actual.data()[i]<=255 && std::abs(actual.data()[i]-expected->data()[i])<=tolerance;
     } catch(const std::invalid_argument& e) {
@@ -72,29 +82,30 @@ int main() {
     {std::ofstream ignored(colors/"ignored.txt");ignored << "画像以外";}
     Eigen::Tensor<double,4> expected(2,2,1,3);expected.setValues({{{{1,2,3}},{{4,5,6}}},{{{7,8,9}},{{10,11,12}}}});
     // [個別テスト 1] loadImagesFromDirectory: 作成順と異なる辞書順・拡張子選択・非再帰・RGB。
-    if(!run("個別テスト",1,"辞書順10→2とRGB",colors,".png",&expected)) return finish();++individual;
+    if(!run("個別テスト",1,"辞書順10→2とRGB",colors,".png",&expected,"",false,0,{"10.png","2.png"})) return finish();++individual;
     const fs::path uppercase=root/"uppercase";fs::create_directory(uppercase);writeImage(uppercase/"A.PNG",first);
     Eigen::Tensor<double,4> one(1,2,1,3);one.setValues({{{{1,2,3}},{{4,5,6}}}});
     // [個別テスト 2] loadImagesFromDirectory: 先頭ドット省略と大文字拡張子。
-    if(!run("個別テスト",2,"大文字とドット省略",uppercase,"PNG",&one)) return finish();++individual;
+    if(!run("個別テスト",2,"大文字とドット省略",uppercase,"PNG",&one,"",false,0,{"A.PNG"})) return finish();++individual;
     const fs::path gray=root/"gray";fs::create_directory(gray);cv::Mat grayscale(1,2,CV_8UC1);grayscale.at<unsigned char>(0,0)=0;grayscale.at<unsigned char>(0,1)=255;
     writeImage(gray/"gray.png",grayscale);Eigen::Tensor<double,4> grayExpected(1,1,2,3);grayExpected.setValues({{{{0,0,0},{255,255,255}}}});
     // [個別テスト 3] loadImagesFromDirectory: グレー画像をRGBへ拡張。
-    if(!run("個別テスト",3,"グレーのRGB化",gray,"png",&grayExpected)) return finish();++individual;
+    if(!run("個別テスト",3,"グレーのRGB化",gray,"png",&grayExpected,"",false,0,{"gray.png"})) return finish();++individual;
     const fs::path alpha=root/"alpha";fs::create_directory(alpha);cv::Mat bgra(1,2,CV_8UC4);bgra.at<cv::Vec4b>(0,0)={30,20,10,0};bgra.at<cv::Vec4b>(0,1)={60,50,40,255};writeImage(alpha/"alpha.png",bgra);
     Eigen::Tensor<double,4> alphaExpected(1,1,2,3);alphaExpected.setValues({{{{10,20,30},{40,50,60}}}});
     // [個別テスト 4] loadImagesFromDirectory: アルファを除き元のRGBを保持。
-    if(!run("個別テスト",4,"RGBAのアルファ除外",alpha,".png",&alphaExpected)) return finish();++individual;
+    if(!run("個別テスト",4,"RGBAのアルファ除外",alpha,".png",&alphaExpected,"",false,0,{"alpha.png"})) return finish();++individual;
     const fs::path jpg=root/"jpg";fs::create_directory(jpg);writeImage(jpg/"color.jpg",cv::Mat(1,1,CV_8UC3,cv::Scalar(100,60,20)));
     Eigen::Tensor<double,4> jpegExpected(1,1,1,3);jpegExpected.setValues({{{{20,60,100}}}});
     // [個別テスト 5] loadImagesFromDirectory: JPGのRGB値は圧縮誤差3以内で比較。
-    if(!run("個別テスト",5,"JPGの読み込み",jpg,"jpg",&jpegExpected,"",false,3)) return finish();++individual;
+    if(!run("個別テスト",5,"JPGの読み込み",jpg,"jpg",&jpegExpected,"",false,3,{"color.jpg"})) return finish();++individual;
     // [統合テスト 1] loadImagesFromDirectory→FocalStack: 明示的なKCHW変換と連結順。
-    std::cout << "\n[統合テスト 1] FocalStackへ渡す軸順\n対象関数: loadImagesFromDirectory・FocalStack\n概要: K,H,W,C→K,C,H,Wの実接続\n入力 directoryPath: " << colors << "\n入力 extension: png\n実行コード: images=loadImagesFromDirectory(path,\"png\"); chw=images.shuffle({0,3,1,2}); FocalStack(chw,...);\n";
-    const auto hwc=loadImagesFromDirectory(colors.string(),"png");Eigen::Tensor<double,4> chw=hwc.shuffle(Eigen::array<int,4>{0,3,1,2});Eigen::VectorXd focus(2);focus<<1,2;
+    std::cout << "\n[統合テスト 1] FocalStackへ渡す軸順\n対象関数: loadImagesFromDirectory・FocalStack\n概要: K,H,W,C→K,C,H,Wの実接続\n入力 directoryPath: " << colors << "\n入力 extension: png\n実行コード: [images,filenames]=loadImagesFromDirectory(path,\"png\"); chw=images.shuffle({0,3,1,2}); FocalStack(chw,...);\n";
+    const auto loaded=loadImagesFromDirectory(colors.string(),"png");const auto& hwc=loaded.first;
+    showNames("期待ファイル名",{"10.png","2.png"});showNames("実際のファイル名",loaded.second);Eigen::Tensor<double,4> chw=hwc.shuffle(Eigen::array<int,4>{0,3,1,2});Eigen::VectorXd focus(2);focus<<1,2;
     const FocalStack stack(chw,0.05,focus,0.01,1);Eigen::MatrixXd expectedAll(3,4);expectedAll<<1,4,7,10,2,5,8,11,3,6,9,12;
     std::cout << "入力光学値: f=0.05、focus=[1,2]、aperture=0.01、pixelSize=1\n期待条件: img(2,3,2,1)、連結順の完全一致\n期待allImg:\n" << expectedAll << "\n実際allImg:\n" << stack.allImg << '\n';
-    bool passed=stack.img.dimensions()==chw.dimensions() && stack.allImg.rows()==3 && stack.allImg.cols()==4 && (stack.allImg.array()==expectedAll.array()).all() && stack.imageHeight==2 && stack.imageWidth==1;
+    bool passed=loaded.second==std::vector<std::string>{"10.png","2.png"} && stack.img.dimensions()==chw.dimensions() && stack.allImg.rows()==3 && stack.allImg.cols()==4 && (stack.allImg.array()==expectedAll.array()).all() && stack.imageHeight==2 && stack.imageWidth==1;
     for(Eigen::Index k=0;k<2;++k) for(Eigen::Index c=0;c<3;++c) for(Eigen::Index y=0;y<2;++y) passed=passed && stack.img(k,c,y,0)==expected(k,y,0,c);
     std::cout << "期待出力との比較: " << (passed?"一致":"不一致") << "\n[統合テスト 1] " << (passed?"合格":"不合格") << '\n';if(!passed) return finish();++integration;
     // [異常系テスト 1] loadImagesFromDirectory: ディレクトリが存在しない。
