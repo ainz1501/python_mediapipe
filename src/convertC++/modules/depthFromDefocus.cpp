@@ -1,6 +1,9 @@
 #include "depthFromDefocus.hpp"
 
 #include <iostream>
+#include <fstream>
+#include <iterator>
+#include <opencv2/core/persistence.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <filesystem>
 #include <cctype>
@@ -927,4 +930,46 @@ std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDire
     // 処理フロー 7: shuffle()で画像を(K,C,H,W)へ変換して所有Tensorに評価し、画像Tensorとファイル名配列をこの順で返す。
     Eigen::Tensor<double, 4> channelFirstImages = images.shuffle(Eigen::array<int, 4>{0, 3, 1, 2});
     return {std::move(channelFirstImages), std::move(filenames)};
+}
+
+std::tuple<double, Eigen::VectorXd, double, double>
+loadOpticalParametersFromDirectory(const std::string& directoryPath) {
+    // 処理フロー 1: directoryPathへparams.jsonを結合し、ファイル内容を読み込む。
+    const auto path = std::filesystem::u8path(directoryPath) / "params.json";
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error("光学パラメータファイルを読み込めません: " + path.string());
+    const std::string contents((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (input.bad()) throw std::runtime_error("光学パラメータファイルを読み込めません: " + path.string());
+    // 処理フロー 2: FileStorageでJSONを解析する。
+    cv::FileStorage params;
+    try { params.open(contents, cv::FileStorage::READ | cv::FileStorage::MEMORY | cv::FileStorage::FORMAT_JSON); }
+    catch (const cv::Exception&) {
+        throw std::runtime_error("光学パラメータのJSONが不正です: " + path.string());
+    }
+    // ===== 入力チェック開始 =====
+    // 処理フロー 3: ルート、必須キー、単一値と配列要素の数値型を確認する。
+    if (!params.isOpened() || !params.root().isMap())
+        throw std::runtime_error("光学パラメータのJSONが不正です: " + path.string());
+    for (const auto* key : {"focalLength", "focusDistance", "apertureDiameter", "pixelSize"}) {
+        if (params[key].isNone()) throw std::runtime_error(std::string("必須パラメータがありません: ") + key);
+    }
+    for (const auto* key : {"focalLength", "apertureDiameter", "pixelSize"}) {
+        const cv::FileNode value = params[key];
+        if (!value.isInt() && !value.isReal())
+            throw std::runtime_error(std::string("パラメータの型が不正です: ") + key);
+    }
+    const cv::FileNode distances = params["focusDistance"];
+    if (!distances.isSeq()) throw std::runtime_error("パラメータの型が不正です: focusDistance");
+    for (const auto& value : distances) {
+        if (!value.isInt() && !value.isReal())
+            throw std::runtime_error("パラメータの型が不正です: focusDistance");
+    }
+    // ===== 入力チェック終了 =====
+    // 処理フロー 4: focusDistanceを元の順序でEigen::VectorXdへ格納する。
+    Eigen::VectorXd focusDistance(static_cast<Eigen::Index>(distances.size()));
+    Eigen::Index index = 0;
+    for (const auto& value : distances) focusDistance(index++) = static_cast<double>(value);
+    // 処理フロー 5: focalLength、focusDistance、apertureDiameter、pixelSizeの順で返す。
+    return {static_cast<double>(params["focalLength"]), std::move(focusDistance),
+            static_cast<double>(params["apertureDiameter"]), static_cast<double>(params["pixelSize"])};
 }

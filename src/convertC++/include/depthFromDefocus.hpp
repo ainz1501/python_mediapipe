@@ -197,3 +197,8 @@ std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const Foca
 // 返却直前に軸順を変換済みのため、そのままFocalStackへ渡せる。
 std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDirectory(const std::string& directoryPath,
                                                 const std::string& extension);
+
+// ディレクトリ直下のparams.jsonから、焦点距離・合焦距離配列・開口径・画素幅を返す。
+// 値・単位と配列順を保持する。I/O・JSON・必須キー・型の不正はstd::runtime_error。
+std::tuple<double, Eigen::VectorXd, double, double>
+loadOpticalParametersFromDirectory(const std::string& directoryPath);
