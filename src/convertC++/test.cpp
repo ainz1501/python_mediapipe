@@ -3,20 +3,51 @@
 #include <string>
 
 int main() {
-    // 入力準備: 指定ディレクトリ直下のJPG画像を読み込む。
-    const std::string directoryPath =
-        "data/inputs/focalStacks/focusRange_1.00-1.40m_step_0.10m";
-    const auto [images, filenames] = loadImagesFromDirectory(directoryPath, ".JPG");
+    // 入力準備: AIF画像(C, H, W) = (2, 3, 3)を作成する。
+    Eigen::Tensor<double, 3> AIFImage(2, 3, 3);
+    AIFImage.setValues({
+        {{0, 0, 0}, {10, 10, 10}, {0, 0, 0}},
+        {{10, 10, 10}, {0, 0, 0}, {10, 10, 10}}
+    });
 
-    // 画像配列は画素値を表示せず、shape (K, C, H, W)だけを表示する。
-    std::cout << "images shape (K, C, H, W): ("
-              << images.dimension(0) << ", " << images.dimension(1) << ", "
-              << images.dimension(2) << ", " << images.dimension(3) << ")\n";
+    // 入力準備: 真値となる深度マップ(H, W) = (3, 3)を作成する。
+    Eigen::MatrixXd trueDepthMap(3, 3);
+    trueDepthMap << 5.0, 5.0, 5.0,
+                    2.5, 2.5, 2.5,
+                    5.0, 5.0, 5.0;
 
-    // ファイル名配列を画像と同じ読み込み順で表示する。
-    std::cout << "filenames:\n";
-    for (const auto& filename : filenames) {
-        std::cout << filename << '\n';
+    // 入力準備: これまでと同じ光学パラメータで2画像分のFocalStackを構築する。
+    const double focalLength = 0.05;       // 焦点距離 [m]
+    Eigen::VectorXd focusDistance(2);      // 各画像の合焦距離 [m]
+    focusDistance << 1.0, 5.0;
+    const double apertureDiameter = 0.01;  // レンズ開口径 [m]
+    const double pixelSize = 0.000005;     // ピクセルの実寸幅 [m/pixel]
+
+    // 画像生成: 合焦距離の数とAIF画像の形状から焦点スタック配列を用意する。
+    const Eigen::Index K = focusDistance.size();
+    const Eigen::Index C = AIFImage.dimension(0);
+    const Eigen::Index H = AIFImage.dimension(1);
+    const Eigen::Index W = AIFImage.dimension(2);
+    const int maxKernelSize = 3;
+    Eigen::Tensor<double, 4> imgs(K, C, H, W);
+
+    // 画像生成: 出力画素の深度と各画像の合焦距離に対応するカーネルを適用する。
+    for (Eigen::Index k = 0; k < K; ++k) {
+        for (Eigen::Index y = 0; y < H; ++y) {
+            for (Eigen::Index x = 0; x < W; ++x) {
+                const Eigen::MatrixXd blurKernel = std::get<0>(makeGaussianBlurKernel(
+                    trueDepthMap(y, x), focalLength, focusDistance(k),
+                    apertureDiameter, pixelSize, maxKernelSize));
+                const Eigen::VectorXd blurPixel = calcBlurPixel(AIFImage, blurKernel, x, y);
+                for (Eigen::Index c = 0; c < C; ++c) {
+                    imgs(k, c, y, x) = blurPixel(c);
+                }
+            }
+        }
     }
+
+    // 生成した画像群と光学パラメータをまとめる。
+    const FocalStack focalStack(imgs, focalLength, focusDistance,
+                                apertureDiameter, pixelSize);
     return 0;
 }
