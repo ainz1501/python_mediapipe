@@ -1,6 +1,9 @@
 #include "depthFromDefocus.hpp"
 
 #include <iostream>
+#include <opencv2/imgcodecs.hpp>
+#include <filesystem>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -866,4 +869,57 @@ std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const Foca
     auto result = alternatingMinimization(initialAIFImage, focalStack);
     // 処理フロー 3: 深度マップとAIF画像をこの順で返す。
     return {std::move(std::get<0>(result)), std::move(std::get<1>(result))};
+}
+
+Eigen::Tensor<double, 4> loadImagesFromDirectory(const std::string& directoryPath,
+                                                const std::string& extension) {
+    // ===== 入力チェック開始 =====
+    if (extension.empty()) throw std::invalid_argument("拡張子は空にできません");
+    // ===== 入力チェック終了 =====
+    // 処理フロー 1: 拡張子を小文字へ変換し、先頭のドットを補う。
+    const auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+    std::string suffix = lower(extension);
+    if (suffix.front() != '.') suffix.insert(suffix.begin(), '.');
+    // 処理フロー 2: ディレクトリ直下を走査し、拡張子が一致する通常ファイルを収集する。
+    namespace fs = std::filesystem;
+    std::vector<fs::path> paths;
+    try {
+        const fs::path directory = fs::u8path(directoryPath);
+        if (!fs::is_directory(directory))
+            throw std::runtime_error("画像ディレクトリを開けません: " + directoryPath);
+        for (const auto& entry : fs::directory_iterator(directory)) {
+            if (entry.is_regular_file() && lower(entry.path().extension().string()) == suffix)
+                paths.push_back(entry.path());
+        }
+    } catch (const fs::filesystem_error&) {
+        throw std::runtime_error("画像ディレクトリを開けません: " + directoryPath);
+    }
+    // 処理フロー 3: ファイル名の辞書順に並べ、対象が0枚なら例外を送出する。
+    std::sort(paths.begin(), paths.end(), [](const fs::path& a, const fs::path& b) {
+        return a.filename().string() < b.filename().string();
+    });
+    if (paths.empty()) throw std::runtime_error("指定した拡張子の画像がありません: " + extension);
+    Eigen::Tensor<double, 4> images;
+    for (std::size_t k = 0; k < paths.size(); ++k) {
+        // 処理フロー 4: 各画像をBGRで読み込み、最初の画像に合わせて出力Tensorを用意し、後続画像のサイズを確認する。
+        cv::Mat bgr;
+        try { bgr = cv::imread(paths[k].string(), cv::IMREAD_COLOR); }
+        catch (const cv::Exception&) { throw std::runtime_error("画像を読み込めません: " + paths[k].string()); }
+        if (bgr.empty()) throw std::runtime_error("画像を読み込めません: " + paths[k].string());
+        if (k == 0) images.resize(static_cast<Eigen::Index>(paths.size()), bgr.rows, bgr.cols, 3);
+        else if (bgr.rows != images.dimension(1) || bgr.cols != images.dimension(2))
+            throw std::runtime_error("画像サイズが一致しません: " + paths[k].string());
+        // 処理フロー 5: 各画素をRGB順のdouble値として(K,H,W,3)へ格納する。
+        for (int y = 0; y < bgr.rows; ++y)
+            for (int x = 0; x < bgr.cols; ++x) {
+                const cv::Vec3b pixel = bgr.at<cv::Vec3b>(y, x);
+                for (int c = 0; c < 3; ++c) images(static_cast<Eigen::Index>(k), y, x, c) = pixel[2 - c];
+            }
+    }
+    // 処理フロー 6: 全画像の格納後、Tensorを返す。
+    return images;
 }

@@ -4,6 +4,7 @@
 #include <unsupported/Eigen/CXX11/Tensor>
 #include <tuple>
 #include <utility>
+#include <string>
 
 // デフォルト値の初期値をここにまとめる。実行中は他のファイルからも代入できる。
 namespace depthFromDefocusDefaults {
@@ -189,3 +190,9 @@ std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::Ma
 // 焦点スタックを初期化・交互最適化し、depthMap(H,W)とAIF画像(C,H,W)を返す。
 // 入力は変更しない。画像・光学値・設定の前提条件は各補助関数と同じで呼び出し側が保証する。
 std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack);
+
+// ディレクトリ直下の画像を辞書順で読み込み、RGBの(K,H,W,C=3)として返す。
+// 拡張子はドット省略可・大文字小文字を区別しない。正規化やリサイズは行わない。
+// FocalStackへ渡す場合は呼び出し側で軸順を(K,C,H,W)へ変換する。
+Eigen::Tensor<double, 4> loadImagesFromDirectory(const std::string& directoryPath,
+                                                const std::string& extension);
