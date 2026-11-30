@@ -7,6 +7,13 @@ int main() {
     trueDepthMap << 5.0, 5.0, 5.0,
                     2.5, 2.5, 2.5,
                     5.0, 5.0, 5.0;
+    
+    // 真値のAIF画像
+    Eigen::Tensor<double, 3> trueAIFImage(2, 3, 3);
+    trueAIFImage.setValues({
+        {{0, 0, 0}, {10, 10, 10}, {0, 0, 0}},
+        {{10, 10, 10}, {0, 0, 0}, {10, 10, 10}}
+    });
 
     // 入力準備: 現在の焦点スタック画像を、丸めずに固定値として保持する。
     Eigen::Tensor<double, 4> imgs(2, 2, 3, 3);
@@ -25,7 +32,8 @@ int main() {
     const double pixelSize = 0.000005;     // ピクセルの実寸幅 [m/pixel]
     const FocalStack focalStack(imgs, focalLength, focusDistance,
                                 apertureDiameter, pixelSize);
-    const int maxKernelSize = 3;
+    depthFromDefocusDefaults::maxKernelSize = 3;
+    depthFromDefocusDefaults::mu = 0.5;
 
     // 対象関数を呼び出し、戻り値を定義順に受け取る。
     const auto [depthMap, AIFImage] = depthFromDefocus(focalStack);

@@ -23,10 +23,10 @@ Sobelフィルタのカーネル生成、画像への適用および勾配強度
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |pixelGradientStrength|np.ndarray|(H, W)|float|全チャネルの勾配強度を統合したSを`exp(-S)`へ変換した画素ごとの値|
-|S|np.ndarray|(H, W)|float|指数変換前のチャネル統合後の勾配強度|
-|channelGradientStrength|np.ndarray|(C, H, W)|float|チャネルごとの勾配強度g|
-|gradientX|np.ndarray|(C, H, W)|float|各チャネルの水平勾配G_x|
-|gradientY|np.ndarray|(C, H, W)|float|各チャネルの垂直勾配G_y|
+|S|np.ndarray|(H, W)|float|指数変換前のチャネル統合後の勾配強度（テスト用）|
+|channelGradientStrength|np.ndarray|(C, H, W)|float|チャネルごとの勾配強度g（テスト用）|
+|gradientX|np.ndarray|(C, H, W)|float|各チャネルの水平勾配G_x（テスト用）|
+|gradientY|np.ndarray|(C, H, W)|float|各チャネルの垂直勾配G_y（テスト用）|
 
 テストで中間値を直接検証するため、上表の順に5要素のtupleを返す。通常の呼び出しでも同じ戻り値を使用する。
 

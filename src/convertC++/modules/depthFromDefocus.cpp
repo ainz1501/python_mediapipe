@@ -1,5 +1,6 @@
 #include "depthFromDefocus.hpp"
 
+#include <iostream>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -26,13 +27,13 @@ Eigen::MatrixXd makeGaussianWeight(double mu) {
     const Eigen::MatrixXd coordinateX = coordinates.transpose().replicate(patchSize, 1);
     const Eigen::MatrixXd coordinateY = coordinates.replicate(1, patchSize);
 
+
     // 処理フロー 4: 正規化係数を省いたGaussian関数を全座標について計算し、正規化前の重みを作成する。
     // 先にmuで割り、極小muの二乗が0へ丸まることによる0除算を避ける。
     const Eigen::ArrayXXd scaledX = coordinateX.array() / mu;
     const Eigen::ArrayXXd scaledY = coordinateY.array() / mu;
     const Eigen::MatrixXd weights =
         (-0.5 * (scaledX.square() + scaledY.square())).exp().matrix();
-
     // 処理フロー 5: 正規化前の重みの全要素を合計し、重みの総和を求める。
     const double totalWeight = weights.sum();
 
@@ -43,8 +44,8 @@ Eigen::MatrixXd makeGaussianWeight(double mu) {
     return gaussianWeight;
 }
 
-std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
-    const Eigen::MatrixXd& pixelGradientStrength, double mu) {
+std::pair<Eigen::MatrixXd, Eigen::MatrixXd> 
+calcGaussianWeightedSharpness(const Eigen::MatrixXd& pixelGradientStrength, double mu) {
     // 前回のC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: makeGaussianWeight(mu)へmuのみを渡し、shape (patchSize, patchSize)のgaussianWeightを取得する。
@@ -172,11 +173,7 @@ calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage) {
 
 // C++版は入力チェックを省略し、初期化処理フロー1〜6の条件は呼び出し側が保証する。
 // 処理フロー 7: 対応するインスタンスプロパティに入力値を保存する。
-FocalStack::FocalStack(const Eigen::Tensor<double, 4>& img,
-                       double focalLength,
-                       const Eigen::VectorXd& focusDistance,
-                       double apertureDiameter,
-                       double pixelSize)
+FocalStack::FocalStack(const Eigen::Tensor<double, 4>& img, double focalLength, const Eigen::VectorXd& focusDistance, double apertureDiameter, double pixelSize)
     : img(img),
       focalLength(focalLength),
       focusDistance(focusDistance),
@@ -274,10 +271,8 @@ std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalSta
     return {std::move(dataCost), std::move(sharpness)};
 }
 
-std::tuple<double, double, double> calcTotalCost(
-    const Eigen::Tensor<double, 3>& dataCost,
-    const Eigen::MatrixXi& labelMap,
-    double smoothnessWeight) {
+std::tuple<double, double, double> 
+calcTotalCost(const Eigen::Tensor<double, 3>& dataCost, const Eigen::MatrixXi& labelMap, double smoothnessWeight) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: dataCostのshapeから画像サイズを取得する。
@@ -308,6 +303,7 @@ std::tuple<double, double, double> calcTotalCost(
     }
 
     // 処理フロー 6: 隣接画素組リストを走査し、ラベル差の絶対値を加算する。
+    // 始点と終点はneighbersの各要素から取得する
     for (const auto& neighbor : neighbors) {
         const std::int64_t firstLabel = labelMap(neighbor[0], neighbor[1]);
         const std::int64_t secondLabel = labelMap(neighbor[2], neighbor[3]);
@@ -321,9 +317,8 @@ std::tuple<double, double, double> calcTotalCost(
     return {totalCost, dataTerm, smoothnessTerm};
 }
 
-std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
-    const Eigen::Tensor<double, 3>& dataCost,
-    double smoothnessWeight) {
+std::pair<Eigen::MatrixXi, double> 
+determineLabelsByAlphaExpansion(const Eigen::Tensor<double, 3>& dataCost, double smoothnessWeight) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: dataCostのshapeからK、H、Wを取得する。
@@ -344,7 +339,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
         Eigen::MatrixXi temporaryLabelMap = labelMap;
         for (Eigen::Index y = 0; y < imageHeight; ++y) {
             for (Eigen::Index x = 0; x < imageWidth; ++x) {
-                // 処理フロー 6: 現在のラベルと候補n + 1のデータコストを比較する。
+                // 処理フロー 6: 現在のラベルと候補n + 1のデータコストを取得する。
                 const double currentDataCost = dataCost(labelMap(y, x), y, x);
                 const double candidateDataCost = dataCost(n + 1, y, x);
 
@@ -373,8 +368,7 @@ std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
     return {labelMap, currentCost};
 }
 
-std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
-    const FocalStack& focalStack, double smoothnessWeight) {
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(const FocalStack& focalStack, double smoothnessWeight) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: focalStack.imgから焦点スタック画像を取得する。
@@ -423,9 +417,7 @@ std::tuple<double, Eigen::MatrixXd, Eigen::Index> calcMSE(const Eigen::MatrixXd&
     return {MSE, errorMat, elementCount};
 }
 
-Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
-                             const Eigen::MatrixXd& blurKernel,
-                             Eigen::Index x, Eigen::Index y) {
+Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage, const Eigen::MatrixXd& blurKernel, Eigen::Index x, Eigen::Index y) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: 入力を受け取り、チャネルごとの集計配列を0で初期化する。
@@ -455,9 +447,8 @@ Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
     return blurPixel;
 }
 
-std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKernel(double depth, double focalLength, double focusDistance,
-                                       double apertureDiameter, double pixelSize,
-                                       int maxKernelSize, int minBlurRadius) {
+std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> 
+makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize, int minBlurRadius) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: 錯乱円の実直径bとpixel単位の半径sigmaを計算する。
@@ -489,10 +480,8 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
     return {blurKernel, b, sigma, beforeBlurKernel};
 }
 
-std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
-    const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
-    Eigen::Index y, Eigen::Index x, int maxKernelSize,
-    double near, double far, int SamplingNum) {
+std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> 
+gridSearch(const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxKernelSize, double near, double far, int SamplingNum) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: 両端を含む昇順の深度候補を作成する。
@@ -529,22 +518,21 @@ std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Ei
     }
     // 処理フロー 9: 先頭・末尾・内部に応じて近側と遠側の候補を選ぶ。
     double optNear, optFar;
-    if (optMSEIdx == 0) {
+    if (optMSEIdx == 0) { // 先頭
         optNear = depthSamples(0);
         optFar = depthSamples(1);
-    } else if (optMSEIdx == SamplingNum - 1) {
+    } else if (optMSEIdx == SamplingNum - 1) { //末尾
         optNear = depthSamples(SamplingNum - 2);
         optFar = depthSamples(SamplingNum - 1);
     } else {
-        optNear = depthSamples(optMSEIdx - 1);
+        optNear = depthSamples(optMSEIdx - 1); //それ以外
         optFar = depthSamples(optMSEIdx + 1);
     }
     // 処理フロー 10: 近側・遠側の深度、最終候補の元画素・生成画素、MSE配列、候補深度配列の順で返す。
     return {optNear, optFar, focalPixels, blurPixels, MSEResult, depthSamples};
 }
 
-double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
-                    const FocalStack& focalStack, Eigen::Index y, Eigen::Index x) {
+double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: K・Cを取得し、元画素・生成画素の格納用配列を用意する。
@@ -571,10 +559,8 @@ double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
     return MSE;
 }
 
-std::tuple<double, double, double, double, double, double, double, double> goldenSectionSearch(double optNear, double optFar,
-                           const Eigen::Tensor<double, 3>& AIFImage,
-                           const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
-                           int maxIteretionLim, double comvergenceTolerance) {
+std::tuple<double, double, double, double, double, double, double, double> 
+goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim, double comvergenceTolerance) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 探索区間・画像全体・対象座標・反復条件を受け取る。
     // 処理フロー 2: 探索区間と反復回数を初期化する。
@@ -606,8 +592,7 @@ std::tuple<double, double, double, double, double, double, double, double> golde
     }
 }
 
-std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
-                                const FocalStack& focalStack) {
+std::tuple<Eigen::MatrixXd, double, double, double> optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: H、Wを取得し、深度マップを0で初期化する。
@@ -617,6 +602,8 @@ std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor
     // 最後の画素で取得したグリッドサーチの区間を返すため、ループ外で保持する。
     double optNear = 0.0;
     double optFar = 0.0;
+    // テスト用
+    double MSE = 0.0;
     // 処理フロー 2: 各画素位置(y, x)を取り出し、処理フロー3から5を行う。
     for (Eigen::Index y = 0; y < imageHeight; ++y) {
         for (Eigen::Index x = 0; x < imageWidth; ++x) {
@@ -635,14 +622,15 @@ std::tuple<Eigen::MatrixXd, double, double> optimizeDepthMap(const Eigen::Tensor
                 depthFromDefocusDefaults::goldenSectionTolerance);
             // 処理フロー 5: 取得した深度を対応する画素へ格納する。
             depthMap(y, x) = std::get<0>(searchResult);
+            // テスト用
+            MSE = std::min(std::get<6>(searchResult), std::get<7>(searchResult));
         }
     }
     // 処理フロー 6: 全画素の処理後、深度マップと最後の画素の探索区間を返す。
-    return std::make_tuple(depthMap, optNear, optFar);
+    return std::make_tuple(depthMap, optNear, optFar, MSE);
 }
 
-Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap,
-                                      const FocalStack& focalStack, int maxKernelSize) {
+Eigen::MatrixXd makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const FocalStack& focalStack, int maxKernelSize) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
 
     // 処理フロー 1: depthMap・focalStackを受け取り、画像枚数と高さ・幅を取得する。
@@ -752,9 +740,8 @@ std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const
     return std::make_tuple(L, gramMatrix, w, wNorm);
 }
 
-std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FISTA(
-    const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
-    const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification) {
+std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> 
+FISTA(const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I, const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 入力と反復条件を受け取り、内部行列のサイズを取得する。
     const Eigen::Index C = I.dimension(0);
@@ -798,9 +785,8 @@ std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FIST
     return std::make_tuple(std::move(xCurrent), nextIterationTimes, t, std::move(y));
 }
 
-std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> optimizeAIFImage(
-    const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
-    const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes) {
+std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> 
+optimizeAIFImage(const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack, const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: focalStack.imgからK、C、H、Wを取得する。
     const Eigen::Index K = focalStack.img.dimension(0);
@@ -830,8 +816,8 @@ std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tenso
     return std::make_tuple(std::move(updatedAIFImage), std::get<1>(result), J, I, std::get<0>(result));
 }
 
-std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> alternatingMinimization(
-    const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack) {
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> 
+alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 初期AIF画像を取得し、画像枚数・チャネル数・高さ・幅を取得する。
     Eigen::Tensor<double, 3> AIFImage = initialAIFImage;
