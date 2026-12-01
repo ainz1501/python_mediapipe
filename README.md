@@ -1,5 +1,107 @@
 # 更新履歴
 
+## v8.0.0（2026-12-01）
+
+- `v7.0.0`以降のコミット済みコード（2026-11-30〜2026-12-01、最終コミット`4579339`）を反映。新規テストの追加とコードファイルの改名・削除を含むため、メジャーバージョンを更新。
+
+### `src/convertC++/include/depthFromDefocus.hpp`
+
+- 画像群とファイル名を返す`loadImagesFromDirectory`、光学パラメータを返す`loadOpticalParametersFromDirectory`を宣言。
+- `optimizeDepthMap`の戻り値を深度マップ・最後の画素の探索区間2値・最後の画素のMSEの4要素へ変更。
+- 既定値の名前空間を`depthFromDefocusDefaults`から`DfDDefaults`へ短縮し、宣言の省略引数を更新。`makeGaussianWeight`を内部用の`_makeGaussianWeight`へ改名。
+
+### `src/convertC++/modules/depthFromDefocus.cpp`
+
+- `loadImagesFromDirectory`を追加。指定ディレクトリ直下から拡張子が一致する通常ファイルを収集し、ファイル名の辞書順に読み込む。拡張子は大文字小文字と先頭ドットの有無を吸収する。
+- OpenCVで読み込んだBGR画素をRGBのdouble値へ変換し、正規化・リサイズせずに`(K, C=3, H, W)`のTensorと同じ順序の拡張子付きファイル名配列を返す。対象なし・読み込み失敗・画像サイズ不一致などには日本語の例外を送出。
+- `loadOpticalParametersFromDirectory`を追加。`params.json`をOpenCVで解析し、`focalLength`・`focusDistance`・`apertureDiameter`・`pixelSize`を元の値・単位・配列順で返す。ファイル・JSON・必須キー・数値型の不正を`std::runtime_error`で通知。物理値域や画像枚数との整合は呼び出し側で保証する。
+- `optimizeDepthMap`で最後の画素の黄金分割探索における2評価点の小さい方のMSEを保持し、第4戻り値として返す。
+- 既定値の参照を`DfDDefaults`へ更新し、Gaussian重みの定義と呼び出しを`_makeGaussianWeight`へ統一。名称変更による計算処理の変更なし。
+
+### `src/convertC++/test.cpp`
+
+- 既知AIF画像・真値深度・光学条件から、実`makeGaussianBlurKernel`と実`calcBlurPixel`で焦点スタックを生成する`makeFocalStackImages`を追加。生成画像と`K, C, H, W`を返す。
+- 移植段階ごとに読み込み画像のshape・ファイル名、生成画像のチャネル別表示を確認する処理を追加・更新。最終コミットでは5つの合焦距離から生成した画像を`FocalStack`へ渡し、推定深度とチャネル別AIF画像を表示する。
+- 生成側と推定側の局所カーネルサイズを3に合わせ、AIF画像の表示精度を有効数字7桁に設定。
+
+### `src/convertC++/tempCodeRunnerFile.cpp`
+
+- 補助点・カーネル行列・観測画像の内部配列・ステップサイズを用意するコード断片を追加。ヘッダーと実行入口を含まないため、単独実行用プログラムとしては未完成。
+
+### `src/convertC++/tensorShuffle.cpp`
+
+- Tensorの軸入れ替えを表示するデモファイルを削除。
+
+### `src/modules/depthFromDefocus.py`
+
+- `makeGaussianWeight`を内部用の`_makeGaussianWeight`へ改名し、`calcGaussianWeightedSharpness`からの呼び出しを更新。引数・計算・戻り値の変更なし。
+
+### `src/other/test/_makeGaussianWeightTest.py`
+
+- `makeGaussianWeightTest.py`から改名し、import・直接呼び出し・対象関数名の表示を`_makeGaussianWeight`へ更新。
+
+### `src/other/test/calcGaussianWeightedSharpnessTest.py`
+
+- Gaussian重みを直接呼ぶテストの関数参照と表示を`_makeGaussianWeight`へ更新。
+
+### `src/other/test/loadImagesFromDirectoryTest.cpp`
+
+- 読み込み順とファイル名、RGB変換、グレー・RGBA・JPEGの読み込み、`(K, C, H, W)`の全要素と`FocalStack`への接続を確認する専用テストを追加。ディレクトリ・画像・サイズ・拡張子の異常系も確認。
+
+### `src/other/test/loadOpticalParametersFromDirectoryTest.cpp`
+
+- 光学値と合焦距離配列順の保持、`FocalStack`への接続、ファイル欠落・JSON不正・キー不足・型違反を確認する専用テストを追加。
+
+### `src/other/test/optimizeDepthMapTest.cpp`
+
+- 実装の4要素tupleに型チェックを合わせ、第4戻り値MSEの固定期待値・有限性・値域・表示を追加。既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/alternatingMinimizationTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/calcDataCostTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/calcDepthMSETest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/goldenSectionSearchTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/gridSearchTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/initAIFImageTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/makeGaussianBlurKernelTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/makeGaussianFullKernelTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### `src/other/test/optimizeAIFImageTest.cpp`
+
+- 既定値の参照を`DfDDefaults`へ更新。
+
+### 動作確認
+
+- 保存済み記録では、画像読み込みのKCHW返却変更時に専用12件と回帰8件の20/20件、光学パラメータ読み込み追加時に専用14件・画像読み込み12件・回帰8件の34/34件が合格。証跡は`data/test_results/loadImagesFromDirectoryCpp/v6.1.0_3524086_20261130_181824.txt`と`data/test_results/loadOpticalParametersFromDirectoryCpp/v6.1.0_50095ce_20261130_183121.txt`。
+- `optimizeDepthMap`のテスト修正では、コミット対象版の専用6/6件が合格。テスト実行時の作業版では22ファイル229/229件も合格しているが、未コミットの名前空間変更を含む当時の結果として区別する。証跡は`data/test_results/optimizeDepthMapCpp/v6.1.0_d360152_20261201_002131.txt`。
+- `DfDDefaults`への短縮では、専用・関連31/31件が作業版とコミット対象版で合格。証跡は`data/test_results/DfDDefaults/v6.1.0_5f6e83b_20261201_003509.txt`。
+- Python版の改名では、構文・import確認と`_makeGaussianWeight`14/14件、鮮鋭度集約16/16件が合格。証跡は`data/test_results/_makeGaussianWeight/v7.0.0_d1eab1d_20261201_003450.txt`と`data/test_results/calcGaussianWeightedSharpness/v7.0.0_d1eab1d_20261201_003450.txt`。
+- C++版の改名では、構文・ビルド確認とデータコスト計算4/4件が合格。初回はOpenCV共有ライブラリの検索に失敗したため、実行環境の検索パスを指定して再実行した。証跡は`data/test_results/_makeGaussianWeight/v7.0.0_4579339_20261201_003830.txt`。
+- 上記は各時点の保存済み結果で、関連ケースは重複するため合算しない。今回のREADME更新ではC++・Pythonテストを再実行していない。
+- 未検証: VS CodeのUI操作、画像形式の網羅、実写のEXIF・精度・性能、任意画像での収束。作業中の`DfD`名前空間への整理・他のC++関数の接頭辞変更・デモの編集・ファイル削除など、現在の未コミット変更は本項の対象外。大規模リファクタリングは未完成。
+
 ## v7.0.0（2026-11-29）
 
 - `v6.1.0`以降のコミット済みコード（2026-11-20〜2026-11-29、最終コミット`d7285be`）を反映。C++実装・ヘッダー・デモ・関数別テストの新規追加に伴い、メジャーバージョンを更新。
