@@ -35,14 +35,14 @@ bool run(const char* category,int number,const char* name,const fs::path& path,c
          const Eigen::Tensor<double,4>* expected,const std::string& error="",bool invalid=false,double tolerance=0,
          const std::vector<std::string>& expectedFilenames={}) {
     const std::string directory=path.string(),beforeDirectory=directory,beforeExtension=extension;
-    std::cout << "\n[" << category << ' ' << number << "] " << name << "\n対象関数: loadImagesFromDirectory\n概要: " << name
+    std::cout << "\n[" << category << ' ' << number << "] " << name << "\n対象関数: DfD::Input::loadImagesFromDirectory\n概要: " << name
               << "\n入力 directoryPath: " << directory << "\n入力 extension: " << extension
-              << "\n実行コード: loadImagesFromDirectory(directoryPath,extension);\n期待条件: Tensor<double,4>(K,3,H,W)、RGB・有限・[0,255]、全画素の固定期待値、または指定例外\n";
+              << "\n実行コード: DfD::Input::loadImagesFromDirectory(directoryPath,extension);\n期待条件: Tensor<double,4>(K,3,H,W)、RGB・有限・[0,255]、全画素の固定期待値、または指定例外\n";
     if(expected) {show("期待出力",*expected);showNames("期待ファイル名",expectedFilenames);std::cout << "絶対許容誤差: " << tolerance << '\n';}
     else std::cout << "期待出力: " << (invalid?"std::invalid_argument: ":"std::runtime_error: ") << error << '\n';
     bool passed=false;
     try {
-        const auto result=loadImagesFromDirectory(directory,extension);
+        const auto result=DfD::Input::loadImagesFromDirectory(directory,extension);
         static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,
                       std::pair<Eigen::Tensor<double,4>,std::vector<std::string>>>);
         const auto& actual=result.first;
@@ -81,48 +81,48 @@ int main() {
     fs::create_directory(colors/"nested");writeImage(colors/"nested"/"0.png",cv::Mat(1,1,CV_8UC3,cv::Scalar(99,99,99)));
     {std::ofstream ignored(colors/"ignored.txt");ignored << "画像以外";}
     Eigen::Tensor<double,4> expected(2,3,2,1);expected.setValues({{{{1},{4}},{{2},{5}},{{3},{6}}},{{{7},{10}},{{8},{11}},{{9},{12}}}});
-    // [個別テスト 1] loadImagesFromDirectory: 作成順と異なる辞書順・拡張子選択・非再帰・RGB。
+    // [個別テスト 1] DfD::Input::loadImagesFromDirectory: 作成順と異なる辞書順・拡張子選択・非再帰・RGB。
     if(!run("個別テスト",1,"辞書順10→2とRGB",colors,".png",&expected,"",false,0,{"10.png","2.png"})) return finish();++individual;
     const fs::path uppercase=root/"uppercase";fs::create_directory(uppercase);writeImage(uppercase/"A.PNG",first);
     Eigen::Tensor<double,4> one(1,3,2,1);one.setValues({{{{1},{4}},{{2},{5}},{{3},{6}}}});
-    // [個別テスト 2] loadImagesFromDirectory: 先頭ドット省略と大文字拡張子。
+    // [個別テスト 2] DfD::Input::loadImagesFromDirectory: 先頭ドット省略と大文字拡張子。
     if(!run("個別テスト",2,"大文字とドット省略",uppercase,"PNG",&one,"",false,0,{"A.PNG"})) return finish();++individual;
     const fs::path gray=root/"gray";fs::create_directory(gray);cv::Mat grayscale(1,2,CV_8UC1);grayscale.at<unsigned char>(0,0)=0;grayscale.at<unsigned char>(0,1)=255;
     writeImage(gray/"gray.png",grayscale);Eigen::Tensor<double,4> grayExpected(1,3,1,2);grayExpected.setValues({{{{0,255}},{{0,255}},{{0,255}}}});
-    // [個別テスト 3] loadImagesFromDirectory: グレー画像をRGBへ拡張。
+    // [個別テスト 3] DfD::Input::loadImagesFromDirectory: グレー画像をRGBへ拡張。
     if(!run("個別テスト",3,"グレーのRGB化",gray,"png",&grayExpected,"",false,0,{"gray.png"})) return finish();++individual;
     const fs::path alpha=root/"alpha";fs::create_directory(alpha);cv::Mat bgra(1,2,CV_8UC4);bgra.at<cv::Vec4b>(0,0)={30,20,10,0};bgra.at<cv::Vec4b>(0,1)={60,50,40,255};writeImage(alpha/"alpha.png",bgra);
     Eigen::Tensor<double,4> alphaExpected(1,3,1,2);alphaExpected.setValues({{{{10,40}},{{20,50}},{{30,60}}}});
-    // [個別テスト 4] loadImagesFromDirectory: アルファを除き元のRGBを保持。
+    // [個別テスト 4] DfD::Input::loadImagesFromDirectory: アルファを除き元のRGBを保持。
     if(!run("個別テスト",4,"RGBAのアルファ除外",alpha,".png",&alphaExpected,"",false,0,{"alpha.png"})) return finish();++individual;
     const fs::path jpg=root/"jpg";fs::create_directory(jpg);writeImage(jpg/"color.jpg",cv::Mat(1,1,CV_8UC3,cv::Scalar(100,60,20)));
     Eigen::Tensor<double,4> jpegExpected(1,3,1,1);jpegExpected.setValues({{{{20}},{{60}},{{100}}}});
-    // [個別テスト 5] loadImagesFromDirectory: JPGのRGB値は圧縮誤差3以内で比較。
+    // [個別テスト 5] DfD::Input::loadImagesFromDirectory: JPGのRGB値は圧縮誤差3以内で比較。
     if(!run("個別テスト",5,"JPGの読み込み",jpg,"jpg",&jpegExpected,"",false,3,{"color.jpg"})) return finish();++individual;
-    // [統合テスト 1] loadImagesFromDirectory→FocalStack: KCHW出力の直接接続と連結順。
-    std::cout << "\n[統合テスト 1] FocalStackへ渡す軸順\n対象関数: loadImagesFromDirectory・FocalStack\n概要: K,C,H,W出力の直接接続\n入力 directoryPath: " << colors << "\n入力 extension: png\n実行コード: [images,filenames]=loadImagesFromDirectory(path,\"png\"); FocalStack(images,...);\n";
-    const auto loaded=loadImagesFromDirectory(colors.string(),"png");const auto& chw=loaded.first;
+    // [統合テスト 1] DfD::Input::loadImagesFromDirectory→DfD::FocalStack: KCHW出力の直接接続と連結順。
+    std::cout << "\n[統合テスト 1] FocalStackへ渡す軸順\n対象関数: DfD::Input::loadImagesFromDirectory・DfD::FocalStack\n概要: K,C,H,W出力の直接接続\n入力 directoryPath: " << colors << "\n入力 extension: png\n実行コード: [images,filenames]=DfD::Input::loadImagesFromDirectory(path,\"png\"); DfD::FocalStack(images,...);\n";
+    const auto loaded=DfD::Input::loadImagesFromDirectory(colors.string(),"png");const auto& chw=loaded.first;
     showNames("期待ファイル名",{"10.png","2.png"});showNames("実際のファイル名",loaded.second);Eigen::VectorXd focus(2);focus<<1,2;
-    const FocalStack stack(chw,0.05,focus,0.01,1);Eigen::MatrixXd expectedAll(3,4);expectedAll<<1,4,7,10,2,5,8,11,3,6,9,12;
+    const DfD::FocalStack stack(chw,0.05,focus,0.01,1);Eigen::MatrixXd expectedAll(3,4);expectedAll<<1,4,7,10,2,5,8,11,3,6,9,12;
     std::cout << "入力光学値: f=0.05、focus=[1,2]、aperture=0.01、pixelSize=1\n期待条件: img(2,3,2,1)、連結順の完全一致\n期待allImg:\n" << expectedAll << "\n実際allImg:\n" << stack.allImg << '\n';
     bool passed=loaded.second==std::vector<std::string>{"10.png","2.png"} && stack.img.dimensions()==chw.dimensions() && stack.allImg.rows()==3 && stack.allImg.cols()==4 && (stack.allImg.array()==expectedAll.array()).all() && stack.imageHeight==2 && stack.imageWidth==1;
     for(Eigen::Index k=0;k<2;++k) for(Eigen::Index c=0;c<3;++c) for(Eigen::Index y=0;y<2;++y) passed=passed && stack.img(k,c,y,0)==expected(k,c,y,0);
     std::cout << "期待出力との比較: " << (passed?"一致":"不一致") << "\n[統合テスト 1] " << (passed?"合格":"不合格") << '\n';if(!passed) return finish();++integration;
-    // [異常系テスト 1] loadImagesFromDirectory: ディレクトリが存在しない。
+    // [異常系テスト 1] DfD::Input::loadImagesFromDirectory: ディレクトリが存在しない。
     const fs::path missing=root/"missing";
     if(!run("異常系テスト",1,"存在しないパス",missing,"png",nullptr,"画像ディレクトリを開けません: "+missing.string())) return finish();++abnormal;
-    // [異常系テスト 2] loadImagesFromDirectory: 通常ファイルをディレクトリとして指定。
+    // [異常系テスト 2] DfD::Input::loadImagesFromDirectory: 通常ファイルをディレクトリとして指定。
     if(!run("異常系テスト",2,"通常ファイルのパス",colors/"10.png","png",nullptr,"画像ディレクトリを開けません: "+(colors/"10.png").string())) return finish();++abnormal;
-    // [異常系テスト 3] loadImagesFromDirectory: 対象画像0枚。
+    // [異常系テスト 3] DfD::Input::loadImagesFromDirectory: 対象画像0枚。
     const fs::path empty=root/"empty";fs::create_directory(empty);
     if(!run("異常系テスト",3,"画像0枚",empty,"png",nullptr,"指定した拡張子の画像がありません: png")) return finish();++abnormal;
-    // [異常系テスト 4] loadImagesFromDirectory: 拡張子だけ一致する破損ファイル。
+    // [異常系テスト 4] DfD::Input::loadImagesFromDirectory: 拡張子だけ一致する破損ファイル。
     const fs::path broken=root/"broken";fs::create_directory(broken);{std::ofstream out(broken/"broken.png");out << "not an image";}
     if(!run("異常系テスト",4,"破損画像",broken,"png",nullptr,"画像を読み込めません: "+(broken/"broken.png").string())) return finish();++abnormal;
-    // [異常系テスト 5] loadImagesFromDirectory: 読み込める画像同士のサイズ違い。
+    // [異常系テスト 5] DfD::Input::loadImagesFromDirectory: 読み込める画像同士のサイズ違い。
     const fs::path sizes=root/"sizes";fs::create_directory(sizes);writeImage(sizes/"a.png",first);writeImage(sizes/"b.png",cv::Mat(1,1,CV_8UC3,cv::Scalar(0,0,0)));
     if(!run("異常系テスト",5,"画像サイズ不一致",sizes,"png",nullptr,"画像サイズが一致しません: "+(sizes/"b.png").string())) return finish();++abnormal;
-    // [異常系テスト 6] loadImagesFromDirectory: 空拡張子。
+    // [異常系テスト 6] DfD::Input::loadImagesFromDirectory: 空拡張子。
     if(!run("異常系テスト",6,"空拡張子",colors,"",nullptr,"拡張子は空にできません",true)) return finish();++abnormal;
     return finish();
 }

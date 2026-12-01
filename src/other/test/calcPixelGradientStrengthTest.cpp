@@ -63,15 +63,15 @@ bool runCase(int number, const char* name, const Tensor& input,
              const Tensor& expectedX, const Tensor& expectedY,
              const Eigen::MatrixXd& expectedS) {
     std::cout << "\n[個別テスト " << number << "] " << name
-              << "\n対象関数: calcPixelGradientStrength\n"
+              << "\n対象関数: DfD::_calcPixelGradientStrength\n"
               << "概要: Sobel勾配、チャネル別強度、L2統合を既知出力と比較\n"
               << "実行したコード: auto [pixelGradientStrength, S, channelGradientStrength, "
-                 "gradientX, gradientY] = calcPixelGradientStrength(input);\n"
+                 "gradientX, gradientY] = DfD::_calcPixelGradientStrength(input);\n"
               << "期待条件: 中間値の絶対誤差1e-4以下、指数変換値は同じH×W・有限・0より大きく1以下\n";
     printTensor("入力", input);
     const Tensor originalInput = input;
     auto [pixelGradientStrength, S, channelGradientStrength, gradientX, gradientY] =
-        calcPixelGradientStrength(input);
+        DfD::_calcPixelGradientStrength(input);
     static_assert(std::is_same_v<decltype(pixelGradientStrength), Eigen::MatrixXd>);
     static_assert(std::is_same_v<decltype(S), Eigen::MatrixXd>);
     static_assert(std::is_same_v<decltype(channelGradientStrength), Tensor>);
@@ -132,7 +132,7 @@ int main() {
         return individualPassed == 6 && integrationPassed == 1 ? 0 : 1;
     };
 
-    // [個別テスト 1] calcPixelGradientStrength: 仕様書の3チャネル3×3既知画像。
+    // [個別テスト 1] DfD::_calcPixelGradientStrength: 仕様書の3チャネル3×3既知画像。
     // 入力は実関数の呼び出し前に255で割り、期待勾配は固定の整数分子から準備する。
     Tensor image(3, 3, 3), expectedX(3, 3, 3), expectedY(3, 3, 3);
     image.setValues({{{22,198,167},{112,110,219},{22,178,51}},
@@ -153,32 +153,32 @@ int main() {
     if (!runCase(1, "仕様書の3チャネル3×3既知画像", normalizedImage, expectedX, expectedY, expectedS)) return finish();
     ++individualPassed;
 
-    // [個別テスト 2] calcPixelGradientStrength: 2チャネルのゼロ画像は勾配0。
+    // [個別テスト 2] DfD::_calcPixelGradientStrength: 2チャネルのゼロ画像は勾配0。
     Tensor zero(2, 2, 3); zero.setZero();
     if (!runCase(2, "2チャネルのゼロ画像", zero, zero, zero, Eigen::MatrixXd::Zero(2, 3))) return finish();
     ++individualPassed;
 
-    // [個別テスト 3] calcPixelGradientStrength: 1画素では中心係数0、画像外0。
+    // [個別テスト 3] DfD::_calcPixelGradientStrength: 1画素では中心係数0、画像外0。
     Tensor single(1, 1, 1), singleZero(1, 1, 1);
     single.setConstant(1.0); singleZero.setZero();
     if (!runCase(3, "1画素画像", single, singleZero, singleZero, Eigen::MatrixXd::Zero(1, 1))) return finish();
     ++individualPassed;
 
-    // [個別テスト 4] calcPixelGradientStrength: 1行2列の水平勾配と端点。
+    // [個別テスト 4] DfD::_calcPixelGradientStrength: 1行2列の水平勾配と端点。
     Tensor row(1, 1, 2), rowX(1, 1, 2), rowY(1, 1, 2);
     row.setValues({{{0,1}}}); rowX.setValues({{{2,0}}}); rowY.setZero();
     Eigen::MatrixXd rowS(1, 2); rowS << 2, 0;
     if (!runCase(4, "1行2列の水平勾配", row, rowX, rowY, rowS)) return finish();
     ++individualPassed;
 
-    // [個別テスト 5] calcPixelGradientStrength: 2行1列の垂直勾配と端点。
+    // [個別テスト 5] DfD::_calcPixelGradientStrength: 2行1列の垂直勾配と端点。
     Tensor column(1, 2, 1), columnX(1, 2, 1), columnY(1, 2, 1);
     column.setValues({{{0},{1}}}); columnX.setZero(); columnY.setValues({{{2},{0}}});
     Eigen::MatrixXd columnS(2, 1); columnS << 2, 0;
     if (!runCase(5, "2行1列の垂直勾配", column, columnX, columnY, columnS)) return finish();
     ++individualPassed;
 
-    // [個別テスト 6] calcPixelGradientStrength: 2チャネルの符号とL2統合。
+    // [個別テスト 6] DfD::_calcPixelGradientStrength: 2チャネルの符号とL2統合。
     Tensor channels(2, 1, 2), channelsX(2, 1, 2), channelsY(2, 1, 2);
     channels.setValues({{{0,1}},{{1,0}}});
     channelsX.setValues({{{2,0}},{{0,-2}}}); channelsY.setZero();
@@ -186,16 +186,16 @@ int main() {
     if (!runCase(6, "2チャネルの勾配符号とL2統合", channels, channelsX, channelsY, channelsS)) return finish();
     ++individualPassed;
 
-    // [統合テスト 1] calcPixelGradientStrength・calcGaussianWeightedSharpness: 実関数同士を接続。
+    // [統合テスト 1] DfD::_calcPixelGradientStrength・DfD::_calcGaussianWeightedSharpness: 実関数同士を接続。
     // 1画素画像の勾配0からexp(-S)=1を得て、既定mu=13の中心重みと比較する。
     std::cout << "\n[統合テスト 1] 勾配計算とGaussian集約の接続\n"
-              << "対象関数: calcPixelGradientStrength、calcGaussianWeightedSharpness\n"
+              << "対象関数: DfD::_calcPixelGradientStrength、DfD::_calcGaussianWeightedSharpness\n"
               << "概要: 勾配0の1画素画像を既定mu=13で集約\n入力: (C,H,W)=(1,1,1)、値1\n"
-              << "実行したコード: calcPixelGradientStrength(single); "
-                 "calcGaussianWeightedSharpness(pixel);\n"
+              << "実行したコード: DfD::_calcPixelGradientStrength(single); "
+                 "DfD::_calcGaussianWeightedSharpness(pixel);\n"
               << "期待条件: 中心重み、重み53×53、絶対誤差1e-4以下\n";
-    auto [pixel, S, strength, gx, gy] = calcPixelGradientStrength(single);
-    auto [sharpness, weight] = calcGaussianWeightedSharpness(pixel);
+    auto [pixel, S, strength, gx, gy] = DfD::_calcPixelGradientStrength(single);
+    auto [sharpness, weight] = DfD::_calcGaussianWeightedSharpness(pixel);
     Eigen::MatrixXd expectedCost(1, 1); expectedCost << 0.0010249605261629328;
     bool integrated = compareMatrix("sharpness", sharpness, expectedCost);
     integrated = integrated && weight.rows() == 53 && weight.cols() == 53 && weight.allFinite();

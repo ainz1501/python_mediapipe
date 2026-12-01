@@ -10,6 +10,8 @@
 
 ## 入出力
 
+C++公開名は`DfD::Input::loadImagesFromDirectory()`。[名前空間の共通仕様](DfDNamespace.md)を参照する。
+
 ```cpp
 std::pair<Eigen::Tensor<double,4>, std::vector<std::string>> loadImagesFromDirectory(
     const std::string& directoryPath, const std::string& extension);

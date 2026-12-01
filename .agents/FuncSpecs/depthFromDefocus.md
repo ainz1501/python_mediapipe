@@ -6,6 +6,8 @@
 
 ## C++版（2026-11-29）
 
+C++公開名は`DfD::depthFromDefocus()`。モジュール全体の名前空間は[DfDNamespace.md](DfDNamespace.md)に従う。
+
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - `std::pair<Eigen::MatrixXd,Eigen::Tensor<double,3>> depthFromDefocus(const FocalStack& focalStack);`。返却順は深度(H,W)、画像(C,H,W)。全入力は変更しない。
 - 処理フロー1〜3・目視6項目を適用する。実initAIFImageのpair先頭を初期画像として取得し、実alternatingMinimizationの5要素tupleの先頭2つだけを返す。ラベル・I・blurStack・MSEは公開出力へ追加しない。引数・設定値の追加も行わない。

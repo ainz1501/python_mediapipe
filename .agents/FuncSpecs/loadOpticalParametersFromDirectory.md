@@ -10,6 +10,8 @@
 
 ## 入出力
 
+C++公開名は`DfD::loadOpticalParametersFromDirectory()`。[名前空間の共通仕様](DfDNamespace.md)を参照する。
+
 ```cpp
 std::tuple<double, Eigen::VectorXd, double, double>
 loadOpticalParametersFromDirectory(const std::string& directoryPath);

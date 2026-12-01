@@ -12,9 +12,9 @@ double maximumError = 0.0;
 
 // 表示・比較用の共通処理。実関数へ直接入力し、入出力の差し替えは行わない。
 bool runCase(const char* category, int number, const char* name,
-             const FocalStack& stack, const Eigen::Tensor<double, 3>& expected) {
+             const DfD::FocalStack& stack, const Eigen::Tensor<double, 3>& expected) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
-              << "\n対象関数: calcDataCost\n"
+              << "\n対象関数: DfD::_calcDataCost\n"
               << "概要: 正規化からGaussian集約まで実関数を接続し、既知コストと比較\n"
               << "入力 img (K,C,H,W): (" << stack.img.dimension(0) << ','
               << stack.img.dimension(1) << ',' << stack.img.dimension(2) << ','
@@ -32,11 +32,11 @@ bool runCase(const char* category, int number, const char* name,
               << "\n入力 pixelSize [m/pixel]: " << stack.pixelSize
               << "\n入力 imageHeight: " << stack.imageHeight << ", imageWidth: " << stack.imageWidth
               << "\n入力 allImg:\n" << stack.allImg << '\n'
-              << "実行したコード: auto [dataCost, sharpness] = calcDataCost(stack);\n"
+              << "実行したコード: auto [dataCost, sharpness] = DfD::_calcDataCost(stack);\n"
               << "期待条件: 型Tensor<double,3>、shape(K,H,W)、全要素が有限・非負、"
                  "sharpnessは最後の画像の(H,W)行列、絶対誤差1e-4以下、全メンバー保持\n";
-    const FocalStack original = stack;
-    auto [dataCost, sharpness] = calcDataCost(stack);
+    const DfD::FocalStack original = stack;
+    auto [dataCost, sharpness] = DfD::_calcDataCost(stack);
     static_assert(std::is_same_v<decltype(dataCost), Eigen::Tensor<double, 3>>);
     static_assert(std::is_same_v<decltype(sharpness), Eigen::MatrixXd>);
 
@@ -129,44 +129,44 @@ int main() {
         return individualPassed == 3 && integrationPassed == 1 ? 0 : 1;
     };
 
-    // [個別テスト 1] calcDataCost: ゼロの1画素画像はGaussian中心重みを返す。
+    // [個別テスト 1] DfD::_calcDataCost: ゼロの1画素画像はGaussian中心重みを返す。
     Eigen::Tensor<double, 4> zeroImage(1, 1, 1, 1); zeroImage.setZero();
     Eigen::VectorXd singleFocus(1); singleFocus << 1.0;
-    FocalStack zeroStack(zeroImage, 0.05, singleFocus, 0.01, 0.000005);
+    DfD::FocalStack zeroStack(zeroImage, 0.05, singleFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> zeroExpected(1, 1, 1);
     zeroExpected.setValues({{{0.0010249605261629328}}});
     if (!runCase("個別テスト", 1, "ゼロの1画素画像", zeroStack, zeroExpected)) return finish();
     ++individualPassed;
 
-    // [個別テスト 2] calcDataCost: 0と255を含む1枚の画像で正規化と最終値を確認する。
+    // [個別テスト 2] DfD::_calcDataCost: 0と255を含む1枚の画像で正規化と最終値を確認する。
     // 期待値は既存Pythonテストの独立した高精度計算による固定値を使用する。
     Eigen::Tensor<double, 4> singleImage(1, 1, 2, 2);
     singleImage.setValues({{{{0,255},{51,204}}}});
-    FocalStack singleStack(singleImage, 0.05, singleFocus, 0.01, 0.000005);
+    DfD::FocalStack singleStack(singleImage, 0.05, singleFocus, 0.01, 0.000005);
     Eigen::Tensor<double, 3> singleExpected(1, 2, 2);
     singleExpected.setValues({{{0.0004113642012207173,0.00041192175007212744},
                                {0.00041130622709030984,0.0004118633505850186}}});
     if (!runCase("個別テスト", 2, "1枚の既知画像", singleStack, singleExpected)) return finish();
     ++individualPassed;
 
-    // [個別テスト 3] calcDataCost: 別翻訳単位で参照する既定muにも実行中の変更が伝わる。
+    // [個別テスト 3] DfD::_calcDataCost: 別翻訳単位で参照する既定muにも実行中の変更が伝わる。
     // mu=0.5、半径1のGaussian中心重みは独立Decimal計算の固定値を使用する。
-    const double savedMu = DfDDefaults::mu;
-    DfDDefaults::mu = 0.5;
+    const double savedMu = DfD::DfDDefaults::mu;
+    DfD::DfDDefaults::mu = 0.5;
     Eigen::Tensor<double, 3> changedExpected(1, 1, 1);
     changedExpected.setConstant(0.6193470305571773);
-    std::cout << "設定変更: DfDDefaults::mu = 0.5;\n";
+    std::cout << "設定変更: DfD::DfDDefaults::mu = 0.5;\n";
     const bool runtimePassed = runCase("個別テスト", 3, "実行中に変更したmuを別ファイルで使用", zeroStack, changedExpected);
-    DfDDefaults::mu = savedMu;
+    DfD::DfDDefaults::mu = savedMu;
     if (!runtimePassed) return finish();
     ++individualPassed;
 
-    // [統合テスト 1] calcDataCost: 2枚・2チャネル・長方形画像で全実装の接続と画像順を確認する。
+    // [統合テスト 1] DfD::_calcDataCost: 2枚・2チャネル・長方形画像で全実装の接続と画像順を確認する。
     Eigen::Tensor<double, 4> images(2, 2, 2, 3);
     images.setValues({{{{0,51,255},{102,153,204}},{{255,204,153},{102,51,0}}},
                       {{{10,20,30},{40,50,60}},{{70,80,90},{100,110,120}}}});
     Eigen::VectorXd focusDistance(2); focusDistance << 1.0, 2.0;
-    FocalStack stack(images, 0.05, focusDistance, 0.01, 0.000005);
+    DfD::FocalStack stack(images, 0.05, focusDistance, 0.01, 0.000005);
     Eigen::Tensor<double, 3> expected(2, 2, 3);
     expected.setValues({
         {{0.00022788471851641488,0.00022841115584947426,0.00022759453726402693},

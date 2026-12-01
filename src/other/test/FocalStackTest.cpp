@@ -65,15 +65,15 @@ int main() {
         return individualPassed == 2 && integrationPassed == 1 ? 0 : 1;
     };
 
-    // [個別テスト 1] FocalStack::getFlattenedImage: 2×2×2の各画像を行優先へ変形。
+    // [個別テスト 1] DfD::FocalStack::getFlattenedImage: 2×2×2の各画像を行優先へ変形。
     // 入力準備: 各画像・チャネルの位置が区別できる固定値を使う。
     ImageStack images(2, 2, 2, 2);
     images.setValues({{{{1,2},{3,4}},{{5,6},{7,8}}},
                       {{{9,10},{11,12}},{{13,14},{15,16}}}});
-    std::cout << "[個別テスト 1] 行優先の平坦化\n対象: FocalStack::getFlattenedImage\n"
+    std::cout << "[個別テスト 1] 行優先の平坦化\n対象: DfD::FocalStack::getFlattenedImage\n"
               << "概要: 先頭と末尾の画像を(C,HW)へ変形し、入力保持を確認\n";
     printInputs(images, focalLength, focusDistance, apertureDiameter, pixelSize);
-    FocalStack stack(images, focalLength, focusDistance, apertureDiameter, pixelSize);
+    DfD::FocalStack stack(images, focalLength, focusDistance, apertureDiameter, pixelSize);
     std::cout << "入力 imageIndex: 0、1\n実行したコード: stack.getFlattenedImage(0); stack.getFlattenedImage(1);\n";
     const Eigen::MatrixXd first = stack.getFlattenedImage(0);
     const Eigen::MatrixXd last = stack.getFlattenedImage(1);
@@ -87,15 +87,15 @@ int main() {
     if (!passed || !retained) return finish();
     ++individualPassed;
 
-    // [個別テスト 2] FocalStack::makeAllImage: 2枚の3チャネル画像を画像順に連結。
+    // [個別テスト 2] DfD::FocalStack::makeAllImage: 2枚の3チャネル画像を画像順に連結。
     // 入力準備と既知出力は仕様固有の(3,8)を使用する。
     ImageStack colorImages(2, 3, 2, 2);
     colorImages.setValues({{{{1,2},{3,4}},{{5,6},{7,8}},{{9,10},{11,12}}},
                            {{{13,14},{15,16}},{{17,18},{19,20}},{{21,22},{23,24}}}});
-    std::cout << "\n[個別テスト 2] 全画像の連結\n対象: FocalStack::makeAllImage\n"
+    std::cout << "\n[個別テスト 2] 全画像の連結\n対象: DfD::FocalStack::makeAllImage\n"
               << "概要: チャネルを保持して画像順に右へ連結\n";
     printInputs(colorImages, focalLength, focusDistance, apertureDiameter, pixelSize);
-    FocalStack colorStack(colorImages, focalLength, focusDistance, apertureDiameter, pixelSize);
+    DfD::FocalStack colorStack(colorImages, focalLength, focusDistance, apertureDiameter, pixelSize);
     std::cout << "実行したコード: colorStack.makeAllImage();\n";
     const Eigen::MatrixXd all = colorStack.makeAllImage();
     Eigen::MatrixXd expectedAll(3, 8);
@@ -106,14 +106,14 @@ int main() {
     if (!passed || !independent || !sameImages(colorStack.img, colorImages)) return finish();
     ++individualPassed;
 
-    // [統合テスト 1] FocalStack: 長方形画像から構築し、全プロパティと自動生成を確認。
+    // [統合テスト 1] DfD::FocalStack: 長方形画像から構築し、全プロパティと自動生成を確認。
     ImageStack rectangularImages(2, 1, 2, 3);
     rectangularImages.setValues({{{{0,1,2},{3,4,5}}},{{{250,251,252},{253,254,255}}}});
-    std::cout << "\n[統合テスト 1] 長方形画像からの初期化\n対象: FocalStack\n"
+    std::cout << "\n[統合テスト 1] 長方形画像からの初期化\n対象: DfD::FocalStack\n"
               << "概要: 全入力保存、高さ・幅の導出、allImg生成を確認\n";
     printInputs(rectangularImages, focalLength, focusDistance, apertureDiameter, pixelSize);
-    std::cout << "実行したコード: FocalStack rectangularStack(rectangularImages, focalLength, focusDistance, apertureDiameter, pixelSize);\n";
-    FocalStack rectangularStack(rectangularImages, focalLength, focusDistance, apertureDiameter, pixelSize);
+    std::cout << "実行したコード: DfD::FocalStack rectangularStack(rectangularImages, focalLength, focusDistance, apertureDiameter, pixelSize);\n";
+    DfD::FocalStack rectangularStack(rectangularImages, focalLength, focusDistance, apertureDiameter, pixelSize);
     static_assert(std::is_same_v<decltype(rectangularStack.img), ImageStack>);
     static_assert(std::is_same_v<decltype(rectangularStack.allImg), Eigen::MatrixXd>);
     Eigen::MatrixXd expectedRectangular(1, 12);

@@ -34,6 +34,8 @@
 
 ## C++版（2026-11-23）
 
+C++公開名は`DfD::FocalStack`。[名前空間の共通仕様](DfDNamespace.md)に従う。
+
 Python版の仕様は以下の本文に維持し、C++版では次の型を使用する。
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`

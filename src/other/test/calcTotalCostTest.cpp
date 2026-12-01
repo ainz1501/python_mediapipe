@@ -14,7 +14,7 @@ bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataC
              const Eigen::MatrixXi& labelMap, double weight, double expected,
              double expectedDataTerm, double expectedSmoothnessTerm) {
     std::cout << "\n[個別テスト " << number << "] " << name
-              << "\n対象関数: calcTotalCost\n"
+              << "\n対象関数: DfD::_calcTotalCost\n"
               << "概要: 指定ラベルのデータ項と右・下の平滑化項の総和を確認\n"
               << "入力 dataCost (K,H,W): (" << dataCost.dimension(0) << ','
               << dataCost.dimension(1) << ',' << dataCost.dimension(2) << ")\n";
@@ -24,7 +24,7 @@ bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataC
     }
     std::cout << "入力 labelMap:\n" << labelMap
               << "\n入力 smoothnessWeight: " << weight
-              << "\n実行したコード: auto [totalCost, dataTerm, smoothnessTerm] = calcTotalCost(dataCost, labelMap, weight);\n"
+              << "\n実行したコード: auto [totalCost, dataTerm, smoothnessTerm] = DfD::_calcTotalCost(dataCost, labelMap, weight);\n"
               << "期待条件: 3要素ともdouble型、絶対誤差1e-4以下、入力保持\n"
               << "返却順: (totalCost, dataTerm, 重みを掛ける前のsmoothnessTerm)\n"
               << "期待出力: (" << expected << ", " << expectedDataTerm
@@ -33,7 +33,7 @@ bool runCase(int number, const char* name, const Eigen::Tensor<double, 3>& dataC
     // 入力準備済みの実配列を渡し、丸めずに既知のスカラー出力と比較する。
     const Eigen::Tensor<double, 3> originalCost = dataCost;
     const Eigen::MatrixXi originalLabels = labelMap;
-    auto [actual, dataTerm, smoothnessTerm] = calcTotalCost(dataCost, labelMap, weight);
+    auto [actual, dataTerm, smoothnessTerm] = DfD::_calcTotalCost(dataCost, labelMap, weight);
     static_assert(std::is_same_v<decltype(actual), double>);
     static_assert(std::is_same_v<decltype(dataTerm), double>);
     static_assert(std::is_same_v<decltype(smoothnessTerm), double>);
@@ -78,15 +78,15 @@ int main() {
     Eigen::Tensor<double, 3> dataCost(2, 2, 2);
     dataCost.setValues({{{1,2},{3,4}},{{4,3},{2,1}}});
     std::array<Eigen::MatrixXi, 5> labels;
-    // [個別テスト 1] calcTotalCost: 初期ラベル0、データ項10・ラベル差0。
+    // [個別テスト 1] DfD::_calcTotalCost: 初期ラベル0、データ項10・ラベル差0。
     labels[0] = Eigen::MatrixXi::Zero(2, 2);
-    // [個別テスト 2] calcTotalCost: 仮置きラベル、データ項6・ラベル差2。
+    // [個別テスト 2] DfD::_calcTotalCost: 仮置きラベル、データ項6・ラベル差2。
     labels[1].resize(2, 2); labels[1] << 0,0,1,1;
-    // [個別テスト 3] calcTotalCost: 右・下の4辺を1回ずつ数え、対角を加えない。
+    // [個別テスト 3] DfD::_calcTotalCost: 右・下の4辺を1回ずつ数え、対角を加えない。
     labels[2].resize(2, 2); labels[2] << 0,1,1,0;
-    // [個別テスト 4] calcTotalCost: 重み0ではデータ項6だけを返す。
+    // [個別テスト 4] DfD::_calcTotalCost: 重み0ではデータ項6だけを返す。
     labels[3] = labels[1];
-    // [個別テスト 5] calcTotalCost: 渡された重み0.5を使用し、7を返す。
+    // [個別テスト 5] DfD::_calcTotalCost: 渡された重み0.5を使用し、7を返す。
     labels[4] = labels[1];
     const std::array<double, 5> weights = {0.04, 0.04, 0.04, 0.0, 0.5};
     const std::array<double, 5> expected = {10.0, 6.08, 10.16, 6.0, 7.0};
@@ -101,25 +101,25 @@ int main() {
         ++passedCount;
     }
 
-    // [個別テスト 6] calcTotalCost: 1画素では隣接項を加算しない。
+    // [個別テスト 6] DfD::_calcTotalCost: 1画素では隣接項を加算しない。
     Eigen::Tensor<double, 3> singleCost(2, 1, 1); singleCost.setValues({{{2}},{{1}}});
     Eigen::MatrixXi singleLabel(1, 1); singleLabel << 1;
     if (!runCase(6, "1画素の境界処理", singleCost, singleLabel, 0.04, 1.0, 1.0, 0.0)) return finish();
     ++passedCount;
 
-    // [個別テスト 7] calcTotalCost: 1行では右隣の1辺だけを加算する。
+    // [個別テスト 7] DfD::_calcTotalCost: 1行では右隣の1辺だけを加算する。
     Eigen::Tensor<double, 3> rowCost(2, 1, 2); rowCost.setValues({{{1,2}},{{4,3}}});
     Eigen::MatrixXi rowLabels(1, 2); rowLabels << 0,1;
     if (!runCase(7, "1行の右隣だけ", rowCost, rowLabels, 0.5, 4.5, 4.0, 1.0)) return finish();
     ++passedCount;
 
-    // [個別テスト 8] calcTotalCost: 1列では下隣の1辺だけを加算する。
+    // [個別テスト 8] DfD::_calcTotalCost: 1列では下隣の1辺だけを加算する。
     Eigen::Tensor<double, 3> columnCost(2, 2, 1); columnCost.setValues({{{1},{2}},{{4},{3}}});
     Eigen::MatrixXi columnLabels(2, 1); columnLabels << 0,1;
     if (!runCase(8, "1列の下隣だけ", columnCost, columnLabels, 0.5, 4.5, 4.0, 1.0)) return finish();
     ++passedCount;
 
-    // [個別テスト 9] calcTotalCost: 負のデータ項-11と絶対ラベル差2を使い、-10を返す。
+    // [個別テスト 9] DfD::_calcTotalCost: 負のデータ項-11と絶対ラベル差2を使い、-10を返す。
     Eigen::Tensor<double, 3> negativeCost(3, 1, 2);
     negativeCost.setValues({{{-3,-4}},{{-5,-6}},{{-7,-8}}});
     Eigen::MatrixXi separatedLabels(1, 2); separatedLabels << 0,2;

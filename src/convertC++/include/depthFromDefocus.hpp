@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+namespace DfD {
+
 // デフォルト値の初期値をここにまとめる。実行中は他のファイルからも代入できる。
 namespace DfDDefaults {
 inline double mu = 13.0;
@@ -59,7 +61,7 @@ Eigen::MatrixXd _makeGaussianWeight(double mu);
 // 入力は高さ・幅が1以上で、全要素が0以上1以下の有限値である行列。
 // muは0より大きい有限値。入力条件は呼び出し側で保証する。
 // 画像外の寄与を0としたsharpness、生成したgaussianWeightの順で返す。
-std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
+std::pair<Eigen::MatrixXd, Eigen::MatrixXd> _calcGaussianWeightedSharpness(
     const Eigen::MatrixXd& pixelGradientStrength, double mu = DfDDefaults::mu);
 
 // 入力は(C, H, W)の正規化画像。各次元は1以上、全要素は0以上1以下の有限値。
@@ -67,17 +69,17 @@ std::pair<Eigen::MatrixXd, Eigen::MatrixXd> calcGaussianWeightedSharpness(
 // pixelGradientStrength、S、channelGradientStrength、gradientX、gradientYの順で返す。
 std::tuple<Eigen::MatrixXd, Eigen::MatrixXd, Eigen::Tensor<double, 3>,
            Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>>
-calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage);
+_calcPixelGradientStrength(const Eigen::Tensor<double, 3>& normalizedImage);
 
 // 全画像のdataCost(K, H, W)、最後の画像のsharpness(H, W)の順で返す。
 // 入力条件はFocalStackと同じで、呼び出し側が保証する。
-std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> calcDataCost(const FocalStack& focalStack);
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXd> _calcDataCost(const FocalStack& focalStack);
 
 // totalCost、dataTerm、smoothnessTermの順で返す。
 // smoothnessTermは右・下のラベル差の総和で、重みを掛ける前の値。
 // labelMapは(H, W)で各要素は[0, K)、smoothnessWeightは0以上の有限値。
 // dataCost(K, H, W)は有限値。入力チェックは呼び出し側で行う。
-std::tuple<double, double, double> calcTotalCost(
+std::tuple<double, double, double> _calcTotalCost(
     const Eigen::Tensor<double, 3>& dataCost,
     const Eigen::MatrixXi& labelMap,
     double smoothnessWeight);
@@ -85,32 +87,32 @@ std::tuple<double, double, double> calcTotalCost(
 // ラベル0から候補を順に仮置きし、総コストが厳密に減少する更新だけを採用する。
 // dataCostは(K, H, W)の有限値、各次元は1以上、重みは0以上の有限値。
 // 入力条件は呼び出し側が保証する。labelMap(H, W)、最終currentCostの順で返す。
-std::pair<Eigen::MatrixXi, double> determineLabelsByAlphaExpansion(
+std::pair<Eigen::MatrixXi, double> _determineLabelsByAlphaExpansion(
     const Eigen::Tensor<double, 3>& dataCost,
     double smoothnessWeight);
 
 // 焦点スタック(K, C, H, W)から、初期AIF画像(C, H, W)、labelMap(H, W)の順で返す。
 // 平滑化重みは省略時に上部の既定値を使用する。入力条件は呼び出し側が保証する。
-std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> initAIFImage(
+std::pair<Eigen::Tensor<double, 3>, Eigen::MatrixXi> _initAIFImage(
     const FocalStack& focalStack,
     double smoothnessWeight = DfDDefaults::smoothnessWeight);
 
 // 同じshape(C, N)の内部行列についてMSE、差分行列errorMat、全要素数elementCountの順で返す。
 // C・Nは1以上、両入力は有限値で[0, 255]。入力条件は呼び出し側が保証する。
-std::tuple<double, Eigen::MatrixXd, Eigen::Index> calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);
+std::tuple<double, Eigen::MatrixXd, Eigen::Index> _calcMSE(const Eigen::MatrixXd& blurStack, const Eigen::MatrixXd& allImg);
 
 // AIF画像(C, H, W)の指定座標(x, y)で、カーネルの積和を全チャネル分返す。
 // 画像外は0とし、重みの再正規化・反転は行わず、集計後に上限255を適用する。
 // 画像は有限値[0,255]、各次元1以上。カーネルは非負・有限・奇数正方形、
 // 総和は絶対誤差1e-4以内で1。座標は画像内。入力条件は呼び出し側が保証する。
-Eigen::VectorXd calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
+Eigen::VectorXd _calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
                              const Eigen::MatrixXd& blurKernel,
                              Eigen::Index x, Eigen::Index y);
 
 // 局所Gaussianカーネル、錯乱円直径b、半径sigma、正規化前カーネルの順で返す。
 // 光学値・深度は有限かつ正、focusDistance>focalLength。
 // サイズは正の奇数、閾値は非負。入力条件は呼び出し側が保証する。
-std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKernel(
+std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> _makeGaussianBlurKernel(
     double depth, double focalLength, double focusDistance,
     double apertureDiameter, double pixelSize,
     int maxKernelSize = DfDDefaults::maxKernelSize,
@@ -119,7 +121,7 @@ std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> makeGaussianBlurKer
 // 最適候補の前後の深度、最終候補のfocalPixels・blurPixels(K,C)、MSE配列、候補深度配列の順で返す。
 // 座標順はy、x。画像とスタックは対応するCHW・KCHW、各次元1以上・値域[0,255]。
 // 有効な光学値、画像内座標、正の奇数サイズ、0<near<far、SamplingNum>=2を呼び出し側が保証する。
-std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> gridSearch(
+std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Eigen::VectorXd> _gridSearch(
     const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack,
     Eigen::Index y, Eigen::Index x,
     int maxKernelSize = DfDDefaults::maxKernelSize,
@@ -130,13 +132,13 @@ std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Ei
 // 候補深度1つの対象画素MSEを返す。座標はy、xの順。
 // CHW画像とKCHWスタックの対応・有効な光学値・正の深度・画像内座標は呼び出し側が保証する。
 // カーネルサイズと閾値はmakeGaussianBlurKernelの現在のデフォルト値を使用する。
-double calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
+double _calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
                     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);
 
 // 深度、phi、Z1、Z2、Z3、Z4、e3、e4の順で返す。最終2評価点の同点は左側。
 // MSE閾値は区間幅ではなく対象画素の誤差。画像・光学値・座標はcalcDepthMSEと同じ条件。
 // 0<optNear<optFar、反復上限1以上、有限非負のMSE閾値、目的関数の単峰性を呼び出し側が保証する。
-std::tuple<double, double, double, double, double, double, double, double> goldenSectionSearch(
+std::tuple<double, double, double, double, double, double, double, double> _goldenSectionSearch(
     double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage,
     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
     int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration,
@@ -144,13 +146,13 @@ std::tuple<double, double, double, double, double, double, double, double> golde
 
 // 深度マップ(H,W)、最後の画素のgridSearch探索区間optNear・optFarの順で返す。
 // 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
-std::tuple<Eigen::MatrixXd, double, double, double> optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
+std::tuple<Eigen::MatrixXd, double, double, double> _optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
                                 const FocalStack& focalStack);
 
 // 全画像・全画素の局所Gaussian重みをまとめた(K*H*W, H*W)の密行列を返す。
 // depthMapは(H,W)の有限・正の深度。画像・光学値はFocalStackと同じ前提条件。
 // サイズは正の奇数。画像外の重みは除外し、境界で再正規化しない。
-Eigen::MatrixXd makeGaussianFullKernel(
+Eigen::MatrixXd _makeGaussianFullKernel(
     const Eigen::MatrixXd& depthMap, const FocalStack& focalStack,
     int maxKernelSize = DfDDefaults::maxKernelSize);
 
@@ -158,39 +160,41 @@ Eigen::MatrixXd makeGaussianFullKernel(
 // y:(C,HW,1)、A:(KHW,HW)、J:(C,KHW,1)。有効な入力条件は呼び出し側が保証する。
 // xNext、最後のチャネルのyc(HW)、jc(KHW)、residual(KHW)、gradient(HW)、candidate(HW)の順。
 // 途中計算の非有限値はstd::domain_error。各出力は入力と独立した値。
-std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
+std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> _calcFISTAUpdate(const Eigen::Tensor<double, 3>& y,
                                       const Eigen::MatrixXd& A,
                                       const Eigen::Tensor<double, 3>& J, double stepSize);
 
 // L、gramMatrix(HW,HW)、最終反復の正規化前w(HW)とwNormの順で返す。
 // 有限・非負の非空行列、反復回数1以上は呼び出し側が保証する。
 // ゼロノルム・計算途中の非有限値は日本語メッセージのstd::domain_error。
-std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);
+std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> _calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);
 
 // 更新解(C,HW,1)、次回用回数、最終加速係数t、最終補助点y(C,HW,1)の順で返す。
 // J:(C,KHW,1)、I:(C,HW,1)、A:(KHW,HW)。画像値は[0,255]、Aは非負・有限。
 // Lは有限正、反復数1以上、倍率は有限かつ1より大きいことを呼び出し側が保証する。
 // 計算異常・次回回数のint上限超過はstd::domain_error。入力は変更しない。
-std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> FISTA(
+std::tuple<Eigen::Tensor<double, 3>, int, double, Eigen::Tensor<double, 3>> _FISTA(
     const Eigen::Tensor<double, 3>& J, const Eigen::Tensor<double, 3>& I,
     const Eigen::MatrixXd& A, double L, int iterationTimes, double iterationMagnification);
 
 // 更新画像(C,H,W)、次回反復数、J(C,KHW,1)、更新前I(C,HW,1)、更新後I(C,HW,1)の順。
 // 画像・カーネル・FocalStackのshape対応、有効な値域、反復数1以上は呼び出し側が保証する。
 // 入力は変更しない。計算不能時は実補助関数のstd::domain_errorを伝播する。
-std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> optimizeAIFImage(
+std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>, Eigen::Tensor<double, 3>> _optimizeAIFImage(
     const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
     const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes);
 
 // 最終depthMap(H,W)、AIF画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSEの順で返す。
 // 入力は変更しない。初期画像と焦点スタックの有効な値・shape対応は呼び出し側が保証する。
 // goalMSEは有限非負、epoch・FISTA初回反復数は1以上とする。
-std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> alternatingMinimization(
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> _alternatingMinimization(
     const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack);
 
 // 焦点スタックを初期化・交互最適化し、depthMap(H,W)とAIF画像(C,H,W)を返す。
 // 入力は変更しない。画像・光学値・設定の前提条件は各補助関数と同じで呼び出し側が保証する。
 std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack);
+
+namespace Input {
 
 // RGBの(K,C=3,H,W)画像と、同じ辞書順の拡張子付きファイル名（ディレクトリなし）を返す。
 // 拡張子はドット省略可・大文字小文字を区別しない。正規化やリサイズは行わない。
@@ -202,3 +206,15 @@ std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDire
 // 値・単位と配列順を保持する。I/O・JSON・必須キー・型の不正はstd::runtime_error。
 std::tuple<double, Eigen::VectorXd, double, double>
 loadOpticalParametersFromDirectory(const std::string& directoryPath);
+
+
+std::tuple <Eigen::Tensor<double, 4>, Eigen::Index, Eigen::Index, Eigen::Index, Eigen::Index>
+makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eigen::MatrixXd& trueDepthMap, double focalLength, const Eigen::VectorXd& focusDistance, double apertureDiameter, double pixelSize, int kernelSize) ;
+
+} // namespace Input
+
+namespace Output {}
+
+
+
+} // namespace DfD

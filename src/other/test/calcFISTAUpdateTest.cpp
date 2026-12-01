@@ -29,15 +29,15 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
          const Eigen::MatrixXd& A,const Eigen::Tensor<double,3>& J,double step,
          const Eigen::Tensor<double,3>& expected,const char* error=nullptr) {
     std::cout << "\n[" << category << ' ' << number << "] " << name
-              << "\n対象関数: calcFISTAUpdate\n概要: " << name << '\n';
+              << "\n対象関数: DfD::_calcFISTAUpdate\n概要: " << name << '\n';
     show("入力 y",y);std::cout << "入力 A:\n" << A << '\n';show("入力 J",J);
-    std::cout << "入力 stepSize=" << step << "\n実行コード: calcFISTAUpdate(y,A,J,stepSize);\n"
+    std::cout << "入力 stepSize=" << step << "\n実行コード: DfD::_calcFISTAUpdate(y,A,J,stepSize);\n"
               << "期待条件: Tensor型・shape保持・有限・[0,255]・rtol=0,atol=1e-4・全入力保持・独立メモリ、または指定例外\n";
     if(error) std::cout << "期待出力: std::domain_error: " << error << '\n';else show("期待出力 xNext",expected);
     const auto yBefore=y,JBefore=J;const Eigen::MatrixXd ABefore=A;
     bool passed=false;
     try {
-        auto result=calcFISTAUpdate(y,A,J,step);
+        auto result=DfD::_calcFISTAUpdate(y,A,J,step);
         static_assert(std::is_same_v<decltype(result),std::tuple<Eigen::Tensor<double,3>,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd,Eigen::VectorXd>>);
         auto& actual=std::get<0>(result);
         const auto& residual=std::get<3>(result);
@@ -97,36 +97,36 @@ int main() {
     };
     auto scalar=[](double x){return tensor(Eigen::MatrixXd::Constant(1,1,x));};
     Eigen::MatrixXd A=Eigen::MatrixXd::Ones(1,1);
-    // [個別テスト 1] calcFISTAUpdate: 単位カーネルの既知勾配ステップ。
+    // [個別テスト 1] DfD::_calcFISTAUpdate: 単位カーネルの既知勾配ステップ。
     if(!run("個別テスト",1,"既知更新20",scalar(10),A,scalar(20),0.5,scalar(20))) return finish();++individual;
-    // [個別テスト 2] calcFISTAUpdate: 負の補助点を許容。
+    // [個別テスト 2] DfD::_calcFISTAUpdate: 負の補助点を許容。
     if(!run("個別テスト",2,"負の補助点",scalar(-10),A,scalar(0),0.5,scalar(0))) return finish();++individual;
-    // [個別テスト 3] calcFISTAUpdate: 候補400を255へ投影。
+    // [個別テスト 3] DfD::_calcFISTAUpdate: 候補400を255へ投影。
     if(!run("個別テスト",3,"上限クリッピング",scalar(0),A,scalar(200),1,scalar(255))) return finish();++individual;
-    // [個別テスト 4] calcFISTAUpdate: 候補-100を0へ投影。
+    // [個別テスト 4] DfD::_calcFISTAUpdate: 候補-100を0へ投影。
     if(!run("個別テスト",4,"下限クリッピング",scalar(100),A,scalar(0),1,scalar(0))) return finish();++individual;
     Eigen::MatrixXd y(2,1),J(2,1),e(2,1);y<<10,30;J<<20,40;e<<20,40;
-    // [個別テスト 5] calcFISTAUpdate: チャネルごとに独立した値を返す。
+    // [個別テスト 5] DfD::_calcFISTAUpdate: チャネルごとに独立した値を返す。
     if(!run("個別テスト",5,"チャネルの独立性",tensor(y),A,tensor(J),0.5,tensor(e))) return finish();++individual;
     Eigen::MatrixXd rect(4,2);rect<<1,0,0,1,1,1,2,1;
     y.resize(2,2);y<<1,2,3,4;J.resize(2,4);J<<2,1,4,5,2,5,6,9;e.resize(2,2);e<<3,2.5,1,3.5;
-    // [個別テスト 6] calcFISTAUpdate: 非正方形の既知残差・勾配から固定候補を比較。
+    // [個別テスト 6] DfD::_calcFISTAUpdate: 非正方形の既知残差・勾配から固定候補を比較。
     if(!run("個別テスト",6,"4行2列の既知更新",tensor(y),rect,tensor(J),0.25,tensor(e))) return finish();++individual;
-    // [個別テスト 7] calcFISTAUpdate: Tensorのチャネルと画素の軸対応を確認。
+    // [個別テスト 7] DfD::_calcFISTAUpdate: Tensorのチャネルと画素の軸対応を確認。
     y.resize(3,2);y<<1,2,3,4,5,6;J.resize(3,2);J<<7,8,9,10,11,12;
     if(!run("個別テスト",7,"3チャネル2画素",tensor(y),Eigen::MatrixXd::Identity(2,2),tensor(J),0.5,tensor(J))) return finish();++individual;
-    // [個別テスト 8] calcFISTAUpdate: ゼロ行列では範囲外補助点をそのまま投影。
+    // [個別テスト 8] DfD::_calcFISTAUpdate: ゼロ行列では範囲外補助点をそのまま投影。
     y.resize(1,2);y<<-10,300;e.resize(1,2);e<<0,255;
     if(!run("個別テスト",8,"ゼロカーネル",tensor(y),Eigen::MatrixXd::Zero(2,2),tensor(Eigen::MatrixXd::Zero(1,2)),1,tensor(e))) return finish();++individual;
-    // [個別テスト 9] calcFISTAUpdate: 正の極小ステップ。
+    // [個別テスト 9] DfD::_calcFISTAUpdate: 正の極小ステップ。
     if(!run("個別テスト",9,"極小ステップ",scalar(10),A,scalar(20),1e-300,scalar(10))) return finish();++individual;
-    // [個別テスト 10] calcFISTAUpdate: カーネル値256も通常計算する。
+    // [個別テスト 10] DfD::_calcFISTAUpdate: カーネル値256も通常計算する。
     if(!run("個別テスト",10,"カーネル256",scalar(0),Eigen::MatrixXd::Constant(1,1,256),scalar(1),0.001,scalar(0.512))) return finish();++individual;
-    // [異常系テスト 1] calcFISTAUpdate: 有限入力から残差がオーバーフロー。
+    // [異常系テスト 1] DfD::_calcFISTAUpdate: 有限入力から残差がオーバーフロー。
     if(!run("異常系テスト",1,"残差の非有限値",scalar(1e200),Eigen::MatrixXd::Constant(1,1,1e200),scalar(0),0.5,scalar(0),"residualの要素は有限値である必要があります")) return finish();++abnormal;
-    // [異常系テスト 2] calcFISTAUpdate: 有限残差から勾配がオーバーフロー。
+    // [異常系テスト 2] DfD::_calcFISTAUpdate: 有限残差から勾配がオーバーフロー。
     if(!run("異常系テスト",2,"勾配の非有限値",scalar(1e100),Eigen::MatrixXd::Constant(1,1,1e200),scalar(0),0.5,scalar(0),"gradientの要素は有限値である必要があります")) return finish();++abnormal;
-    // [異常系テスト 3] calcFISTAUpdate: 候補の無限大をクリッピングで隠さない。
+    // [異常系テスト 3] DfD::_calcFISTAUpdate: 候補の無限大をクリッピングで隠さない。
     if(!run("異常系テスト",3,"候補の非有限値",scalar(10),A,scalar(0),1e308,scalar(0),"candidateの要素は有限値である必要があります")) return finish();++abnormal;
     return finish();
 }
