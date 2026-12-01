@@ -5,7 +5,9 @@
             "includePath": [
                 "${workspaceFolder}/src/convertC++/include",
                 "/opt/homebrew/include/eigen3",
-                "/opt/homebrew/Cellar/opencv/4.9.0_7.reinstall/include/opencv4"
+                "/opt/homebrew/Cellar/opencv/4.9.0_7.reinstall/include/opencv4",
+                "${workspaceFolder}/.venv/lib/python3.12/site-packages/pybind11/include",
+                "/opt/homebrew/opt/python@3.12/Frameworks/Python.framework/Versions/3.12/include/python3.12"
             ],
             "compilerPath": "/Library/Developer/CommandLineTools/usr/bin/clang++",
             "cStandard": "c17",
