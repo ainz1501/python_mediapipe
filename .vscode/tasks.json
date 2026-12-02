@@ -2,7 +2,7 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "C++: build depthFromDefocus test",
+            "label": "C++: build active file",
             "type": "process",
             "command": "/Library/Developer/CommandLineTools/usr/bin/clang++",
             "args": [
@@ -14,7 +14,7 @@
                 "${workspaceFolder}/src/convertC++/include",
                 "-I",
                 "/opt/homebrew/include/eigen3",
-                "${workspaceFolder}/src/convertC++/test.cpp",
+                "${file}",
                 "${workspaceFolder}/src/convertC++/modules/depthFromDefocus.cpp",
                 "-isysroot",
                 "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
@@ -26,7 +26,7 @@
                 "-lopencv_imgcodecs",
                 "-lopencv_core",
                 "-o",
-                "${workspaceFolder}/src/convertC++/compiled/test"
+                "${workspaceFolder}/src/convertC++/compiled/${fileBasenameNoExtension}"
             ],
             "problemMatcher": [
                 "$gcc"
@@ -34,7 +34,23 @@
             "group": {
                 "kind": "build",
                 "isDefault": true
+            },
+            "options": {
+                "cwd": "${workspaceFolder}"
             }
+        },
+        {
+            "label": "C++: run active file",
+            "type": "process",
+            "command": "${workspaceFolder}/src/convertC++/compiled/${fileBasenameNoExtension}",
+            "dependsOn": "C++: build active file",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "DYLD_LIBRARY_PATH": "/opt/homebrew/Cellar/opencv/4.9.0_7.reinstall/lib"
+                }
+            },
+            "problemMatcher": []
         }
     ]
 }
