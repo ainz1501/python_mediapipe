@@ -5,6 +5,7 @@
 #include <iterator>
 #include <opencv2/core/persistence.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 #include <filesystem>
 #include <cctype>
 #include <cmath>
@@ -1014,5 +1015,77 @@ makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eig
 }
 
 } // namespace Input
+
+namespace Output {
+
+std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
+           Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(
+    const Eigen::MatrixXd& depthMap, double nearDepth, double farDepth) {
+    // ===== 入力チェック開始 =====
+    // 処理フロー 1: 深度マップのshape・値、nearDepth・farDepthの条件を確認する。
+    if (depthMap.rows() < 1 || depthMap.cols() < 1) {
+        throw std::invalid_argument("深度マップの高さと幅は1以上にしてください");
+    }
+    if (!depthMap.allFinite() || (depthMap.array() <= 0.0).any()) {
+        throw std::invalid_argument("深度マップは正の有限値にしてください");
+    }
+    if (!std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
+        nearDepth <= 0.0 || farDepth <= nearDepth) {
+        throw std::invalid_argument(
+            "表示範囲は0より大きい有限値でnearDepthよりfarDepthを大きくしてください");
+    }
+    // ===== 入力チェック終了 =====
+
+    const Eigen::Index height = depthMap.rows();
+    const Eigen::Index width = depthMap.cols();
+    try {
+        // 処理フロー 2: H×Wの8bit単一チャネル画像と、H×Wの整数行列colorIndexMatrixを初期化する。
+        cv::Mat indexImage(static_cast<int>(height), static_cast<int>(width), CV_8UC1);
+        Eigen::MatrixXi colorIndexMatrix(height, width);
+
+        // 処理フロー 3: 深度マップの各画素を取り出し、表示範囲へ制限して色インデックスを計算し、同じ値を単一チャネル画像とcolorIndexMatrixへ格納する。
+        for (Eigen::Index y = 0; y < height; ++y) {
+            for (Eigen::Index x = 0; x < width; ++x) {
+                const double zClipped = std::clamp(depthMap(y, x), nearDepth, farDepth);
+                const int index = static_cast<int>(std::lround(
+                    255.0 * ((farDepth - zClipped) / (farDepth - nearDepth))));
+                colorIndexMatrix(y, x) = index;
+                indexImage.at<std::uint8_t>(static_cast<int>(y), static_cast<int>(x)) =
+                    static_cast<std::uint8_t>(index);
+            }
+        }
+
+        // 処理フロー 4: cv::applyColorMap()でTURBOカラーマップを適用し、生成したBGR画像を(3,H,W)のuint8 Tensor turboColorMapへ格納する。
+        cv::Mat bgrImage;
+        cv::applyColorMap(indexImage, bgrImage, cv::COLORMAP_TURBO);
+        Eigen::Tensor<std::uint8_t, 3> turboColorMap(3, height, width);
+        for (Eigen::Index y = 0; y < height; ++y) {
+            for (Eigen::Index x = 0; x < width; ++x) {
+                const cv::Vec3b pixel = bgrImage.at<cv::Vec3b>(
+                    static_cast<int>(y), static_cast<int>(x));
+                for (int c = 0; c < 3; ++c) {
+                    turboColorMap(c, y, x) = pixel[c];
+                }
+            }
+        }
+
+        // 処理フロー 5: (3,H,W)のuint8 Tensorを初期化し、カラー画像の各BGR画素をRGBのチャネル順へ対応させて格納する。
+        Eigen::Tensor<std::uint8_t, 3> depthColorImage(3, height, width);
+        for (Eigen::Index y = 0; y < height; ++y) {
+            for (Eigen::Index x = 0; x < width; ++x) {
+                for (int c = 0; c < 3; ++c) {
+                    depthColorImage(c, y, x) = turboColorMap(2 - c, y, x);
+                }
+            }
+        }
+
+        // 処理フロー 6: 作成したRGB Tensor、colorIndexMatrix、turboColorMapの順で組み立てて返す。
+        return {std::move(depthColorImage), std::move(colorIndexMatrix), std::move(turboColorMap)};
+    } catch (const cv::Exception&) {
+        throw std::runtime_error("保存用画像を生成できません");
+    }
+}
+
+} // namespace Output
 
 } // namespace DfD

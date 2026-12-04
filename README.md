@@ -1,5 +1,24 @@
 # 更新履歴
 
+## v10.0.0（2026-12-04）
+
+### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`
+
+- `dfd::Output::_makeDepthColorImage()`を宣言・実装。正の深度を指定範囲へ制限し、四捨五入した0〜255の色インデックスへ変換してTURBOを適用する。
+- RGB画像`(3,H,W)`、色インデックス行列`(H,W)`、TURBO適用直後のBGR画像`(3,H,W)`を返す。画像はuint8の所有データで、入力は変更しない。
+- 深度のshape・値域と表示範囲を検証し、不正入力には日本語の`std::invalid_argument`を送出。OpenCV処理例外は日本語の`std::runtime_error`へ変換する。
+- 画像保存主関数は未実装。今回の関数は色変換のみを行う。
+
+### `src/other/test/_makeDepthColorImageTest.cpp`
+
+- 既知値、範囲外の制限、2次元画素位置、四捨五入、3つの戻り値、異常入力を確認する専用テストを追加。
+
+### 動作確認
+
+- C++構文チェック・VS Codeビルドタスクに基づくビルド成功。個別4/4件・異常系19/19件、全23件合格。目視チェック6/6項目達成。
+- VS CodeタスクとCode Runnerへ`opencv_imgproc`のリンク指定を追加。
+- 実入力で再現できないOpenCV内部例外の変換、未実装の保存主関数との統合は未検証。
+
 ## v9.1.0（2026-12-04）
 
 ### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`

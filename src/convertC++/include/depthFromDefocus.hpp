@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Eigen/Core>
+#include <cstdint>
 #include <unsupported/Eigen/CXX11/Tensor>
 #include <tuple>
 #include <utility>
@@ -213,7 +214,16 @@ makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eig
 
 } // namespace Input
 
-namespace Output {}
+namespace Output {
+
+// 深度(H,W)と有限な0<nearDepth<farDepthから、RGB画像(3,H,W)、
+// 色インデックス行列(H,W)、TURBO適用直後のBGR画像(3,H,W)を返す。
+// 深度は正の有限値。範囲外の深度は端の色へ制限する。入力は変更しない。
+std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
+           Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(
+    const Eigen::MatrixXd& depthMap, double nearDepth, double farDepth);
+
+} // namespace Output
 
 
 

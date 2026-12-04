@@ -24,6 +24,7 @@
                 "/opt/homebrew/Cellar/opencv/4.9.0_7.reinstall/lib",
                 "-Wl,-rpath,/opt/homebrew/Cellar/opencv/4.9.0_7.reinstall/lib",
                 "-lopencv_imgcodecs",
+                "-lopencv_imgproc",
                 "-lopencv_core",
                 "-o",
                 "${workspaceFolder}/src/convertC++/compiled/${fileBasenameNoExtension}"
