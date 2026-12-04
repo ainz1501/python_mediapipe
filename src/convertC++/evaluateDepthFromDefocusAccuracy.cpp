@@ -1,16 +1,16 @@
 #include "include/depthFromDefocus.hpp"
 
 #include <exception>
-#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
 int main() {
-    // 処理フロー 1: ファイル内で指定した画像ディレクトリと拡張子を取得する。
-    // 入力先を変更する場合は次の2行を編集する。相対パスはプロジェクト直下を基準とする。
+    // 処理フロー 1: ファイル内で指定した画像ディレクトリ、拡張子、出力ディレクトリを取得する。
+    // 入出力先を変更する場合は次の設定を編集する。相対パスはプロジェクト直下を基準とする。
     const std::string directoryPath = "data/inputs/focalStacks/focusRange_1.00-1.40m_step_0.10m";
     const std::string extension = "jpg";
+    const std::string outputDirectoryPath = "data/outputs/evaluation/evaluateDepthFromDefocusAccuracy";
 
     try {
         // 処理フロー 2: DfD::Input::loadImagesFromDirectory()で画像群とファイル名を取得する。
@@ -28,23 +28,19 @@ int main() {
         }
         // ===== 入力チェック終了 =====
 
-        // 処理フロー 5: shape、共通光学パラメータ、各ファイル名と対応する合焦距離を表示する。
-        std::cout << std::setprecision(17)
-                  << "画像shape (K, C, H, W): (" << images.dimension(0) << ", "
-                  << images.dimension(1) << ", " << images.dimension(2) << ", "
-                  << images.dimension(3) << ")\n"
-                  << "焦点距離 [m]: " << focalLength << '\n'
-                  << "開口径 [m]: " << apertureDiameter << '\n'
-                  << "画素幅 [m/pixel]: " << pixelSize << '\n';
-        for (Eigen::Index k = 0; k < images.dimension(0); ++k) {
-            std::cout << "画像: " << imageFileNames[static_cast<std::size_t>(k)]
-                      << ", 合焦距離 [m]: " << focusDistance(k) << '\n';
-        }
+        // 処理フロー 5: 読み込んだ画像群と各光学パラメータをDfD::FocalStack()へ渡し、インスタンスfocalStackを作成する。
+        const DfD::FocalStack focalStack(images, focalLength, focusDistance, apertureDiameter, pixelSize);
 
-        // 処理フロー 6: 成功時は0、例外発生時はエラーメッセージを表示して1を返す。
+        // 処理フロー 6: DfD::depthFromDefocus(focalStack)を呼び出し、depthMap、AIFImageの順に戻り値を取得する。
+        const auto [depthMap, AIFImage] = DfD::depthFromDefocus(focalStack);
+
+        // 処理フロー 7: DfD::Output::saveDepthFromDefocusImages(depthMap, AIFImage, outputDirectoryPath)を呼び出し、指定出力ディレクトリにAIF画像と深度マップのTURBOカラー画像を保存する。
+        DfD::Output::saveDepthFromDefocusImages(depthMap, AIFImage, outputDirectoryPath);
+
+        // 処理フロー 8: 両画像の保存成功時は0、例外発生時はエラーメッセージを表示して1を返す。
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "読み込みエラー: " << error.what() << '\n';
+        std::cerr << "評価処理エラー: " << error.what() << '\n';
         return 1;
     }
 }

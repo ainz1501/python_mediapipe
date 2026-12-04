@@ -1,5 +1,21 @@
 # 更新履歴
 
+## v12.0.0（2026-12-05）
+
+### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`
+
+- 読み込んだ画像群・光学パラメータで`DfD::FocalStack`を作成し、`DfD::depthFromDefocus()`の深度・AIF画像を`DfD::Output::saveDepthFromDefocusImages()`へ渡す処理を実装。
+- 入出力先はファイル内で指定し、引数なしで実行する。指定先へAIF・深度TURBOカラーのPNG2枚を連番保存し、保存成功後に正常終了する。例外時は日本語メッセージと終了コード1を返す。
+
+### `src/other/test/evaluateDepthFromDefocusAccuracyTest.cpp`・`src/other/test/evaluateDepthFromDefocusAccuracyTest.py`
+
+- 実クラス・実推定関数の入出力契約を確認するC++テストを追加。Pythonテストを画像保存までの統合検証、連番・非上書き、入力・保存先の異常検証へ更新。
+
+### 動作確認
+
+- C++17構文チェック・ビルド成功。2×2画像による個別2/2件・統合2/2件・異常系6/6件、全10件合格。目視チェックは事前4/8項目から完了8/8項目へ更新。
+- 検証には既存モジュールのHEAD版を使用。実写サイズの推定、推定精度、VS CodeのGUI操作は未検証。既存推定処理の密行列により、設定先の実写サイズでの実行にはメモリ使用量の改善が必要。
+
 ## v11.1.0（2026-12-04）
 
 ### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`
