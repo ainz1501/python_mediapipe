@@ -225,7 +225,8 @@ void saveDepthFromDefocusImages(
     const std::string& directoryPath);
 
 // 深度(H,W)と有限な0<nearDepth<farDepthから、RGB画像(3,H,W)、
-// 色インデックス行列(H,W)、TURBO適用直後のBGR画像(3,H,W)を返す。
+// 色インデックス行列(H,W)、反転TURBO適用直後のBGR画像(3,H,W)を返す。
+// TURBOの色対応表を反転し、近い深度を青系、遠い深度を赤系で表す。
 // 深度は正の有限値。範囲外の深度は端の色へ制限する。入力は変更しない。
 std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
            Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(

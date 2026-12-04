@@ -1,5 +1,21 @@
 # 更新履歴
 
+## v11.1.0（2026-12-04）
+
+### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`
+
+- `_makeDepthColorImage()`でTURBOの256色の色対応表を作成し、`cv::flip()`で逆順にして適用するよう変更。近い深度を青系、遠い深度を赤系で表示する。
+- 色インデックスの計算式・返却行列は従来どおり維持。RGB画像とTURBO適用直後のBGR画像、および保存される深度PNGへ反転した配色を反映する。
+
+### `src/other/test/_makeDepthColorImageTest.cpp`・`src/other/test/saveDepthFromDefocusImagesTest.cpp`
+
+- 反転TURBOの近端・中間・遠端と範囲外、設定変更時の固定RGB/BGR期待値を更新。
+
+### 動作確認
+
+- C++構文チェック・ビルド成功。色変換23/23件、画像保存39/39件、全62件合格。更新後の目視チェック6/6項目達成。
+- 保存PNGの全画素と実推定結果からの保存を確認。実入力で再現できないOpenCV内部例外と、2枚目だけの保存失敗は未検証。
+
 ## v11.0.0（2026-12-04）
 
 ### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`

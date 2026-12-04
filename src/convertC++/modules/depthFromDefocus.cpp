@@ -1178,9 +1178,26 @@ std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
             }
         }
 
-        // 処理フロー 4: cv::applyColorMap()でTURBOカラーマップを適用し、生成したBGR画像を(3,H,W)のuint8 Tensor turboColorMapへ格納する。
+        // 処理フロー 4: TURBOの色対応表を反転して深度の色インデックス画像へ適用し、生成したBGR画像を保持する。
+        // 処理フロー 4-1: 0〜255を順に格納した256×1の単一チャネル画像を作成する。
+        cv::Mat lutIndices(256, 1, CV_8UC1);
+        for (int i = 0; i < 256; ++i) {
+            lutIndices.at<std::uint8_t>(i, 0) = static_cast<std::uint8_t>(i);
+        }
+
+        // 処理フロー 4-2: cv::applyColorMap()でTURBOの256色のBGR色対応表を取得する。
+        cv::Mat turboLUT;
+        cv::applyColorMap(lutIndices, turboLUT, cv::COLORMAP_TURBO);
+
+        // 処理フロー 4-3: cv::flip()で色対応表の行順を反転する。
+        cv::Mat reversedLUT;
+        cv::flip(turboLUT, reversedLUT, 0);
+
+        // 処理フロー 4-4: cv::applyColorMap()へ深度の色インデックス画像と反転色対応表を渡し、BGR画像を取得する。
         cv::Mat bgrImage;
-        cv::applyColorMap(indexImage, bgrImage, cv::COLORMAP_TURBO);
+        cv::applyColorMap(indexImage, bgrImage, reversedLUT);
+
+        // 処理フロー 4-5: BGR画像の各画素を(3,H,W)のuint8 Tensor turboColorMapへ格納する。
         Eigen::Tensor<std::uint8_t, 3> turboColorMap(3, height, width);
         for (Eigen::Index y = 0; y < height; ++y) {
             for (Eigen::Index x = 0; x < width; ++x) {

@@ -178,7 +178,7 @@ int main() {
     Eigen::MatrixXd depth(1,3);depth<<1,2,3;
     Image aif(3,1,3);aif.setValues({{{255,10.9,0}},{{0,20.1,128}},{{0,30.8,255}}});
     const cv::Mat expectedAIF=pixels(1,3,{{255,0,0},{10,20,30},{0,128,255}});
-    const cv::Mat expectedDepth=pixels(1,3,{{122,4,3},{164,252,60},{48,18,59}});
+    const cv::Mat expectedDepth=pixels(1,3,{{48,18,59},{161,253,61},{122,4,3}});
     // [個別テスト 1] saveDepthFromDefocusImages: RGB、軸順、切り捨て、深度色の固定期待値。
     if (!normal("個別テスト",1,"PNG2枚の既知画素",depth,aif,root/"known",expectedAIF,expectedDepth)) return finish();
     ++individual;
@@ -211,7 +211,7 @@ int main() {
     // [個別テスト 8] saveDepthFromDefocusImages: 呼び出し時点の公開設定を使用する。
     dfd::DfDDefaults::farDepth=5;
     if (!normal("個別テスト",8,"DfDDefaultsの表示範囲変更",depth,aif,root/"settings",expectedAIF,
-                pixels(1,3,{{122,4,3},{251,129,34},{164,252,60}}))) return finish();
+                pixels(1,3,{{48,18,59},{40,188,235},{161,253,61}}))) return finish();
     ++individual;
     dfd::DfDDefaults::nearDepth=originalNear;dfd::DfDDefaults::farDepth=originalFar;
     // [統合テスト 1] depthFromDefocus・_makeDepthColorImage・saveDepthFromDefocusImages: 実推定結果を直接保存する。

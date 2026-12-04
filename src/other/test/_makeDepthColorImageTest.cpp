@@ -122,7 +122,7 @@ int main() {
     constexpr int individualTotal = 4, invalidTotal = 19;
     const auto finish = [&]() {
         std::cout << "\n個別テスト: " << individual << '/' << individualTotal << "件合格"
-                  << "\n統合テスト: 0/0件合格（保存主関数は未実装）"
+                  << "\n統合テスト: 0/0件合格（保存主関数側で検証）"
                   << "\n異常系テスト: " << invalid << '/' << invalidTotal << "件合格"
                   << "\n全体: " << individual+invalid << '/' << individualTotal+invalidTotal << "件合格\n"
                   << "未検証: 実入力で再現できないOpenCV内部例外の変換。\n";
@@ -135,25 +135,25 @@ int main() {
     // [個別テスト 1] _makeDepthColorImage: 近端・中間・遠端の全戻り値を固定期待値と比較する。
     depth << 1,2,3; indices << 255,128,0;
     if (!normal(1,"近端・中間・遠端の3要素返却",depth,1,3,indices,
-                {{122,4,3},{164,252,60},{48,18,59}})) return finish();
+                {{48,18,59},{161,253,61},{122,4,3}})) return finish();
     ++individual;
     // [個別テスト 2] _makeDepthColorImage: 表示範囲外の正の深度を端の色に制限する。
     depth.resize(1,2); depth << 0.5,4;
     indices.resize(1,2); indices << 255,0;
     if (!normal(2,"表示範囲外のクランプ",depth,1,3,indices,
-                {{122,4,3},{48,18,59}})) return finish();
+                {{48,18,59},{122,4,3}})) return finish();
     ++individual;
     // [個別テスト 3] _makeDepthColorImage: 2×2配置・RGB/BGR順を全画素で確認する。
     depth.resize(2,2); depth << 1,3,3,1;
     indices.resize(2,2); indices << 255,0,0,255;
     if (!normal(3,"2次元の画素位置保持",depth,1,3,indices,
-                {{122,4,3},{48,18,59},{48,18,59},{122,4,3}})) return finish();
+                {{48,18,59},{122,4,3},{122,4,3},{48,18,59}})) return finish();
     ++individual;
     // [個別テスト 4] _makeDepthColorImage: .25・.5・.75の四捨五入を既知行列と比較する。
     depth.resize(1,3); depth << 1.5,2,2.5;
     indices.resize(1,3); indices << 191,128,64;
     if (!normal(4,"色インデックスの四捨五入",depth,1,3,indices,
-                {{251,129,34},{164,252,60},{40,188,235}})) return finish();
+                {{40,188,235},{161,253,61},{251,129,34}})) return finish();
     ++individual;
 
     const char* shapeMessage = "深度マップの高さと幅は1以上にしてください";
