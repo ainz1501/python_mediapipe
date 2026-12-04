@@ -7,13 +7,14 @@
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`。
 - 実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - 名前空間: `DfD::Output`。`dfd::Output`でも参照可能。
-- C++17、Eigen、OpenCV imgprocを使用する。`std::uint8_t`のため`<cstdint>`、`std::pair`のため`<utility>`を使用する。
+- C++17、Eigen、OpenCV imgprocを使用する。`std::uint8_t`のため`<cstdint>`、`std::tuple`のため`<tuple>`を使用する。
 - 実装段階: 未実装。今回の作業は仕様書作成のみ。
 
 ## 入出力
 
 ```cpp
-std::pair<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi> _makeDepthColorImage(
+std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
+           Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(
     const Eigen::MatrixXd& depthMap,
     double nearDepth,
     double farDepth);
@@ -24,15 +25,18 @@ std::pair<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi> _makeDepthColorImage(
 |`depthMap`|`const Eigen::MatrixXd&`、`(H,W)`|H・Wは1以上。全要素は有限かつ正。単位m|
 |`nearDepth`|`double`|表示範囲の近端。有限かつ正、単位m|
 |`farDepth`|`double`|表示範囲の遠端。有限かつnearDepthより大きい、単位m|
-|戻り値.first: `depthColorImage`|`Eigen::Tensor<std::uint8_t,3>`、`(3,H,W)`|RGB順の8bitカラー画像|
-|戻り値.second: `colorIndexMatrix`|`Eigen::MatrixXi`、`(H,W)`|各画素の丸め済み色インデックス。全要素が0〜255の整数|
+|第1戻り値: `depthColorImage`|`Eigen::Tensor<std::uint8_t,3>`、`(3,H,W)`|RGB順の8bitカラー画像|
+|第2戻り値: `colorIndexMatrix`|`Eigen::MatrixXi`、`(H,W)`|各画素の丸め済み色インデックス。全要素が0〜255の整数|
+|第3戻り値: `turboColorMap`|`Eigen::Tensor<std::uint8_t,3>`、`(3,H,W)`|処理フロー4でTURBOを適用した直後のBGR順の8bitカラー画像。画像配列の共通規則に従い、返却時の軸順はチャネル優先とする|
 
 入力は変更しない。`DfDDefaults`は直接読まず、主関数が取得した範囲を引数で受け取る。
 
-戻り値はカラー画像、色インデックス行列の順とする。`colorIndexMatrix(y,x)`は処理フロー3で実際に計算し、`cv::applyColorMap()`へ渡した値を保持する。テスト用に後から再計算した値ではない。戻り値は内部の一時的なOpenCV画像の寿命に依存しない所有データとする。
+戻り値はRGBカラー画像、色インデックス行列、TURBO適用直後のBGRカラー画像の順とする。`colorIndexMatrix(y,x)`は処理フロー3で実際に計算し、`cv::applyColorMap()`へ渡した値を保持する。`turboColorMap`は同じ呼び出しで生成されたBGR画像をコピーして保持する。テスト用に後から再計算・再適用した値ではない。戻り値は内部の一時的なOpenCV画像の寿命に依存しない所有データとする。
+
+第1・第3戻り値のチャネル対応は`depthColorImage(c,y,x) == turboColorMap(2-c,y,x)`。どちらも同じ画素位置を表す。
 
 ```cpp
-const auto [depthColorImage, colorIndexMatrix] =
+const auto [depthColorImage, colorIndexMatrix, turboColorMap] =
     DfD::Output::_makeDepthColorImage(depthMap, nearDepth, farDepth);
 ```
 
@@ -47,7 +51,7 @@ g=\operatorname{lround}\left(255\frac{farDepth-zClipped}{farDepth-nearDepth}\rig
 - `std::clamp()`と`std::lround()`を使用する。丸めは最も近い整数、ちょうど中間の場合は0から遠い方向。インデックスは0〜255。
 - 近端以下の有効深度は255、遠端以上の有効深度は0になる。範囲外でも有限かつ正なら入力エラーにせず端の色で表示する。
 - 深度0・負値・NaN・無限大は範囲外の有効深度とは区別して入力エラーとする。
-- `cv::applyColorMap(...,cv::COLORMAP_TURBO)`へ渡す内部画像はH×Wの`CV_8UC1`。カラー結果のBGRをRGBへ対応させてチャネル優先Tensorへ格納する。
+- `cv::applyColorMap(...,cv::COLORMAP_TURBO)`へ渡す内部画像はH×Wの`CV_8UC1`。カラー結果はBGR順のチャネル優先Tensor`turboColorMap`へコピーして保持し、RGBへ対応させた別のTensorも作成する。
 - 最終的なRGB画素値はインデックス0で`[48,18,59]`、128で`[164,252,60]`、255で`[122,4,3]`。カラー画像とインデックス行列は、どちらも深度値そのものではない。
 
 ## 処理フロー
@@ -55,9 +59,9 @@ g=\operatorname{lround}\left(255\frac{farDepth-zClipped}{farDepth-nearDepth}\rig
 1. 深度マップのshape・値、nearDepth・farDepthの条件を確認する。
 2. H×Wの8bit単一チャネル画像と、H×Wの整数行列`colorIndexMatrix`を初期化する。
 3. 深度マップの各画素を取り出し、表示範囲へ制限して色インデックスを計算し、同じ値を単一チャネル画像と`colorIndexMatrix`へ格納する。
-4. `cv::applyColorMap()`でTURBOカラーマップを適用する。
+4. `cv::applyColorMap()`でTURBOカラーマップを適用し、生成したBGR画像を`(3,H,W)`のuint8 Tensor`turboColorMap`へ格納する。
 5. `(3,H,W)`のuint8 Tensorを初期化し、カラー画像の各BGR画素をRGBのチャネル順へ対応させて格納する。
-6. 作成したRGB Tensor、`colorIndexMatrix`の順で組み立てて返す。
+6. 作成したRGB Tensor、`colorIndexMatrix`、`turboColorMap`の順で組み立てて返す。
 
 ## 例外
 
@@ -70,23 +74,24 @@ g=\operatorname{lround}\left(255\frac{farDepth-zClipped}{farDepth-nearDepth}\rig
 
 `src/other/test/_makeDepthColorImageTest.cpp`の`main()`から全テストを実行する。実関数へ直接入力し、OpenCVや補助関数を差し替えない。最初の不合格で停止する。
 
-- 個別テスト1: `depthMap=[[1,2,3]]`、near=1、far=3。第2戻り値を期待行列`[[255,128,0]]`と直接比較する。第1戻り値の期待RGB画像は画素順に`[[122,4,3],[164,252,60],[48,18,59]]`。戻り値が2要素で、型・shapeがそれぞれ`(3,1,3)`と`(1,3)`に一致すること、両方の全要素と入力不変を確認する。
-- 個別テスト2: `depthMap=[[0.5,4]]`、near=1、far=3。期待インデックス行列は`[[255,0]]`、期待RGBは`[[122,4,3],[48,18,59]]`。表示範囲外の正の深度が両端のインデックス・色になることを確認する。
-- 個別テスト3: 2×2の深度`[[1,3],[3,1]]`、near=1、far=3。期待インデックス行列は`[[255,0],[0,255]]`。両方の戻り値について上下左右の画素位置を全要素比較し、カラー画像のRGBチャネル順も確認する。
+- 個別テスト1: `depthMap=[[1,2,3]]`、near=1、far=3。第2戻り値を期待行列`[[255,128,0]]`と直接比較する。第1戻り値の期待RGB画像は画素順に`[[122,4,3],[164,252,60],[48,18,59]]`、第3戻り値の期待BGR画像は`[[3,4,122],[60,252,164],[59,18,48]]`。戻り値が3要素で、型・shapeがそれぞれ`(3,1,3)`、`(1,3)`、`(3,1,3)`に一致すること、全戻り値の全要素と入力不変を確認する。
+- 個別テスト2: `depthMap=[[0.5,4]]`、near=1、far=3。期待インデックス行列は`[[255,0]]`、期待RGBは`[[122,4,3],[48,18,59]]`、期待BGRは`[[3,4,122],[59,18,48]]`。表示範囲外の正の深度が両端のインデックス・色になることを確認する。
+- 個別テスト3: 2×2の深度`[[1,3],[3,1]]`、near=1、far=3。期待インデックス行列は`[[255,0],[0,255]]`。全戻り値について上下左右の画素位置を全要素比較し、第1・第3戻り値のRGB/BGRチャネル対応も確認する。
 - 個別テスト4: `depthMap=[[1.5,2,2.5]]`、near=1、far=3。丸め前は`[[191.25,127.5,63.75]]`となるため、第2戻り値を`[[191,128,64]]`と完全一致で比較する。小数部の切り下げ・ちょうど0.5の切り上げ・0.5超の切り上げを確認する。
 - 異常系テスト: 高さ0・幅0、深度0・負値・NaN・正負の無限大、nearまたはfarの0・負値・非有限値、near=far・near>farを1項目ずつ不正にしたケースで例外型・メッセージを確認する。
 - OpenCVの内部エラーを実入力で再現できない場合は未検証と明記し、差し替えで再現しない。
 
-整数画像・インデックス行列の比較は完全一致。色インデックス行列は全正常系で整数型・shape・全要素の0〜255を確認する。期待行列は固定値として記述し、テスト内で対象の変換式を再実装して期待値を生成しない。結果ファイルは`data/test_results/_makeDepthColorImage/`に共通規則で保存する。統合テストは主関数側で実施する。
+整数画像・インデックス行列の比較は完全一致。全正常系で3要素の戻り値の型・shapeを確認し、色インデックス行列の全要素の0〜255と、第1・第3戻り値のRGB/BGRチャネル対応を確認する。期待行列は固定値として記述し、テスト内で対象の変換式を再実装して期待値を生成しない。結果ファイルは`data/test_results/_makeDepthColorImage/`に共通規則で保存する。統合テストは主関数側で実施する。
 
 ## 目視チェックリスト
 
 - [ ] 入力チェックの後に単一チャネル画像と色インデックス行列を初期化している。
 - [ ] 深度の範囲制限、インデックス算出、カラーマップ適用の順になっている。
 - [ ] 同じ計算結果をカラーマップ用の単一チャネル画像と色インデックス行列へ格納し、返却のための再計算を行っていない。
+- [ ] TURBOを実際に適用したBGR画像をチャネル優先Tensorへ格納し、返却用にカラーマップを再適用していない。
 - [ ] OpenCVのBGR結果をRGBのチャネル優先Tensorへ格納している。
-- [ ] 保存処理やDfDDefaultsの読み取りを含めず、RGB Tensor・色インデックス行列の順に返している。
+- [ ] 保存処理やDfDDefaultsの読み取りを含めず、RGB Tensor・色インデックス行列・BGR Tensorの順に返している。
 
 ## 検証状況
 
-未実装のため目視チェック5項目は未達、動作テストは未実行。今回の戻り値追加は仕様書のみ変更し、保存主関数の呼び出し例と処理フローも2要素の受け取りに更新した。カラーマップ既知値はローカルOpenCV 4.10の参照出力で確認した値であり、対象C++のOpenCV 4.9での実装・テスト合格を意味しない。実装時は対象環境でも既知値を確認する。
+未実装のため目視チェック6項目は未達、動作テストは未実行。今回の戻り値追加は仕様書のみ変更し、保存主関数の呼び出し例と処理フローも3要素の受け取りに更新した。カラーマップ既知値はローカルOpenCV 4.10の参照出力で確認した値であり、対象C++のOpenCV 4.9での実装・テスト合格を意味しない。実装時は対象環境でも既知値を確認する。

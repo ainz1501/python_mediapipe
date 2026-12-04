@@ -59,11 +59,11 @@ AIF画像と深度マップの高さ・幅は1以上で一致する。入力は�
 数値計算とカラーマップ適用は補助関数[`_makeDepthColorImage()`](_makeDepthColorImage.md)へ分離する。
 
 ```cpp
-const auto [depthColorImage, colorIndexMatrix] =
+const auto [depthColorImage, colorIndexMatrix, turboColorMap] =
     DfD::Output::_makeDepthColorImage(depthMap, nearDepth, farDepth);
 ```
 
-第1戻り値はRGBの`(3,H,W)`、第2戻り値は実際に使用した色インデックスを保持する`Eigen::MatrixXi`の`(H,W)`。主関数は第1戻り値を保存に使用し、テスト確認用の第2戻り値は保存しない。近い距離をTURBOの高いインデックス、遠い距離を低いインデックスに割り当てる。有限かつ正で表示範囲外の深度は端の色へ制限する。変換式・丸め・範囲条件は補助関数仕様に記載する。
+第1戻り値はRGBの`(3,H,W)`、第2戻り値は実際に使用した色インデックスを保持する`Eigen::MatrixXi`の`(H,W)`、第3戻り値はTURBOを適用した直後のBGR画像を保持するuint8 Tensorの`(3,H,W)`。主関数は第1戻り値を保存に使用し、テスト確認用の第2・第3戻り値は追加保存しない。近い距離をTURBOの高いインデックス、遠い距離を低いインデックスに割り当てる。有限かつ正で表示範囲外の深度は端の色へ制限する。変換式・丸め・範囲条件は補助関数仕様に記載する。
 
 保存時に各画素をBGRの`cv::Mat(CV_8UC3)`へコピーする。出力画像の高さ・幅と画素位置は入力深度マップと同じにする。
 
@@ -71,7 +71,7 @@ const auto [depthColorImage, colorIndexMatrix] =
 
 1. `DfDDefaults`から`nearDepth`と`farDepth`を取得する。
 2. 保存先文字列、入力のshape・値域・対応関係、表示範囲の条件を確認する。
-3. `_makeDepthColorImage(depthMap, nearDepth, farDepth)`を呼び出し、深度カラー画像、色インデックス行列の順で取得する。
+3. `_makeDepthColorImage(depthMap, nearDepth, farDepth)`を呼び出し、深度カラー画像、色インデックス行列、TURBO適用直後のBGR画像の順で取得する。
 4. AIF画像の各画素を取り出し、内部RGB画像へuint8で格納する。
 5. `cv::cvtColor()`でAIF画像を保存用のBGR画像へ変換する。
 6. 深度カラー画像の各画素を取り出し、保存用のBGR画像へ格納する。
@@ -129,7 +129,7 @@ dfd::Output::saveDepthFromDefocusImages(
 - [ ] 宣言・実装が`DfD::Output`にあり、小文字別名`dfd::Output`から参照できる。
 - [ ] 全入力チェック後に補助関数を呼び出し、保存先の作成・書き込みを行う。
 - [ ] AIF画像の軸変換とRGBからBGRへの変換が保存前に行われる。
-- [ ] 深度の数値変換は補助関数に任せ、同じ呼び出しで取得した表示範囲を渡し、カラー画像・色インデックス行列の順に受け取る。
+- [ ] 深度の数値変換は補助関数に任せ、同じ呼び出しで取得した表示範囲を渡し、RGBカラー画像・色インデックス行列・TURBO適用直後のBGR画像の順に受け取る。
 - [ ] 2枚の保存先をまとめて確認してから、共通の連番を決める。
 - [ ] AIF画像、深度カラー画像の順に保存し、各結果を確認してから次へ進む。
 - [ ] 例外時には後続処理へ進まず、保存済み画像は削除しない。
