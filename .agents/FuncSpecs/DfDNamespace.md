@@ -7,7 +7,7 @@
 ## 公開名
 
 - `DfD::Input::loadImagesFromDirectory()`。
-- `DfD::Output`は空の名前空間として宣言する。表示・保存関数はまだ追加しない。
+- `DfD::Output`は既存実装では空の名前空間。保存APIの追加仕様は[`saveDepthFromDefocusImages()`](saveDepthFromDefocusImages.md)と補助関数[`_makeDepthColorImage()`](_makeDepthColorImage.md)に従う。現段階は仕様作成のみで、関数宣言・実装の追加は未実施。
 - それ以外の既存関数は`DfD`直下に置く。光学パラメータ読み込みは`DfD::loadOpticalParametersFromDirectory()`、主処理は`DfD::depthFromDefocus()`。
 - クラスは`DfD::FocalStack`。関連する既定値は`DfD::DfDDefaults`。
 - 既存の引数・戻り値・既定値・計算処理・例外・画像軸順は保持する。ヘッダ末尾で`namespace dfd = DfD;`を宣言し、小文字の別名からも同じ公開APIを参照できるようにする。

@@ -1,0 +1,82 @@
+# _makeDepthColorImage 関数仕様書
+
+## 目的・配置
+
+深度マップを表示範囲に応じて8bitの色インデックスへ変換し、TURBOカラーマップを適用したRGB画像を作成する。[保存主関数](saveDepthFromDefocusImages.md)の数値変換を担当する補助関数であり、ファイル保存は行わない。
+
+- 宣言: `src/convertC++/include/depthFromDefocus.hpp`。
+- 実装: `src/convertC++/modules/depthFromDefocus.cpp`。
+- 名前空間: `DfD::Output`。`dfd::Output`でも参照可能。
+- C++17、Eigen、OpenCV imgprocを使用する。`std::uint8_t`のため`<cstdint>`を使用する。
+- 実装段階: 未実装。今回の作業は仕様書作成のみ。
+
+## 入出力
+
+```cpp
+Eigen::Tensor<std::uint8_t, 3> _makeDepthColorImage(
+    const Eigen::MatrixXd& depthMap,
+    double nearDepth,
+    double farDepth);
+```
+
+|項目|型・shape|条件|
+|---|---|---|
+|`depthMap`|`const Eigen::MatrixXd&`、`(H,W)`|H・Wは1以上。全要素は有限かつ正。単位m|
+|`nearDepth`|`double`|表示範囲の近端。有限かつ正、単位m|
+|`farDepth`|`double`|表示範囲の遠端。有限かつnearDepthより大きい、単位m|
+|戻り値|`Eigen::Tensor<std::uint8_t,3>`、`(3,H,W)`|RGB順の8bitカラー画像|
+
+入力は変更しない。`DfDDefaults`は直接読まず、主関数が取得した範囲を引数で受け取る。
+
+## 計算と前提条件
+
+まず深度zを`[nearDepth,farDepth]`へ制限して`zClipped`とする。各画素の色インデックスgを次式で求める。
+
+\[
+g=\operatorname{lround}\left(255\frac{farDepth-zClipped}{farDepth-nearDepth}\right)
+\]
+
+- `std::clamp()`と`std::lround()`を使用する。丸めは最も近い整数、ちょうど中間の場合は0から遠い方向。インデックスは0〜255。
+- 近端以下の有効深度は255、遠端以上の有効深度は0になる。範囲外でも有限かつ正なら入力エラーにせず端の色で表示する。
+- 深度0・負値・NaN・無限大は範囲外の有効深度とは区別して入力エラーとする。
+- `cv::applyColorMap(...,cv::COLORMAP_TURBO)`へ渡す内部画像はH×Wの`CV_8UC1`。カラー結果のBGRをRGBへ対応させてチャネル優先Tensorへ格納する。
+- 最終的なRGB画素値はインデックス0で`[48,18,59]`、128で`[164,252,60]`、255で`[122,4,3]`。戻り値は色変換済み画像であり、深度値そのものではない。
+
+## 処理フロー
+
+1. 深度マップのshape・値、nearDepth・farDepthの条件を確認する。
+2. H×Wの8bit単一チャネル画像を初期化する。
+3. 深度マップの各画素を取り出し、表示範囲へ制限して色インデックスを計算し、単一チャネル画像へ格納する。
+4. `cv::applyColorMap()`でTURBOカラーマップを適用する。
+5. `(3,H,W)`のuint8 Tensorを初期化し、カラー画像の各BGR画素をRGBのチャネル順へ対応させて格納する。
+6. 作成したRGB Tensorを返す。
+
+## 例外
+
+- 高さまたは幅が0: `std::invalid_argument`、`深度マップの高さと幅は1以上にしてください`。
+- 深度に非有限値または0以下がある: `std::invalid_argument`、`深度マップは正の有限値にしてください`。
+- 表示範囲が有限かつ`0 < nearDepth < farDepth`でない: `std::invalid_argument`、`表示範囲は0より大きい有限値でnearDepthよりfarDepthを大きくしてください`。
+- OpenCV画像処理例外: `std::runtime_error`、`保存用画像を生成できません`。
+
+## テスト方法
+
+`src/other/test/_makeDepthColorImageTest.cpp`の`main()`から全テストを実行する。実関数へ直接入力し、OpenCVや補助関数を差し替えない。最初の不合格で停止する。
+
+- 個別テスト1: `depthMap=[[1,2,3]]`、near=1、far=3。期待インデックスは`[[255,128,0]]`。期待RGB画像は画素順に`[[122,4,3],[164,252,60],[48,18,59]]`。戻り値の型・`(3,1,3)`のshapeと全画素を完全一致で比較し、入力不変も確認する。
+- 個別テスト2: `depthMap=[[0.5,4]]`、near=1、far=3。期待RGBは`[[122,4,3],[48,18,59]]`。表示範囲外の正の深度が両端の色になることを確認する。
+- 個別テスト3: 2×2の深度`[[1,3],[3,1]]`で、上下左右の画素位置とRGBチャネル順が保持されることを全画素比較する。
+- 異常系テスト: 高さ0・幅0、深度0・負値・NaN・正負の無限大、nearまたはfarの0・負値・非有限値、near=far・near>farを1項目ずつ不正にしたケースで例外型・メッセージを確認する。
+- OpenCVの内部エラーを実入力で再現できない場合は未検証と明記し、差し替えで再現しない。
+
+整数画像の比較は完全一致。結果ファイルは`data/test_results/_makeDepthColorImage/`に共通規則で保存する。統合テストは主関数側で実施する。
+
+## 目視チェックリスト
+
+- [ ] 入力チェックの後に単一チャネル画像を初期化している。
+- [ ] 深度の範囲制限、インデックス算出、カラーマップ適用の順になっている。
+- [ ] OpenCVのBGR結果をRGBのチャネル優先Tensorへ格納している。
+- [ ] 保存処理やDfDDefaultsの読み取りを含めず、RGB Tensorを返している。
+
+## 検証状況
+
+未実装のため目視チェック4項目は未達、動作テストは未実行。カラーマップ既知値はローカルOpenCV 4.10の参照出力で確認した値であり、対象C++のOpenCV 4.9での実装・テスト合格を意味しない。実装時は対象環境でも既知値を確認する。
