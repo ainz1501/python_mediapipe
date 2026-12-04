@@ -1,5 +1,24 @@
 # 更新履歴
 
+## v11.0.0（2026-12-04）
+
+### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`
+
+- `dfd::Output::saveDepthFromDefocusImages()`を宣言・実装。深度マップとRGBのAIF画像から、`AIFImage_0001.png`・`depthColor_0001.png`のPNG2枚を指定先へ保存する。
+- AIF画像はCHWから保存用配列へ変換し、小数部を切り捨ててRGBからBGRへ変換。深度の可視化には呼び出し時の`DfDDefaults::nearDepth`・`farDepth`と実装済みの色変換関数を使用する。
+- 保存先の親階層を作成し、2枚とも未使用の最小連番を選ぶ。同名ファイル・ディレクトリ・リンク切れのシンボリックリンクを避け、既存データを上書きしない。
+- shape・値域・設定を保存開始前に検証し、不正入力と保存失敗を日本語の例外で通知する。
+
+### `src/other/test/saveDepthFromDefocusImagesTest.cpp`
+
+- PNG読み戻しによる全画素比較、連番・非上書き、設定変更、実推定結果との接続、入力・I/O異常を確認する専用テストを追加。
+
+### 動作確認
+
+- C++構文チェック・VS Codeタスクに基づくビルド成功。個別8/8件・統合1/1件・異常系30/30件、全39件合格。目視チェック7/7項目達成。
+- 実際に書き込み権限のない専用ディレクトリで保存失敗と例外メッセージを確認。
+- 実入力で再現できないOpenCV内部変換例外と、2枚目だけが保存に失敗する状況は未検証。
+
 ## v10.0.0（2026-12-04）
 
 ### `src/convertC++/modules/depthFromDefocus.cpp`・`src/convertC++/include/depthFromDefocus.hpp`

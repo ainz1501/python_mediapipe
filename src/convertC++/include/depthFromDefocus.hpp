@@ -216,6 +216,14 @@ makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eig
 
 namespace Output {
 
+// AIF画像とTURBO深度画像を指定ディレクトリへ共通の連番でPNG保存する。
+// 画像はRGBの(3,H,W)、深度は(H,W)。表示範囲は現在のDfDDefaultsを使用。
+// 入力は変更せず、既存エントリを上書きしない。入力不正・I/O失敗は日本語例外。
+void saveDepthFromDefocusImages(
+    const Eigen::MatrixXd& depthMap,
+    const Eigen::Tensor<double, 3>& AIFImage,
+    const std::string& directoryPath);
+
 // 深度(H,W)と有限な0<nearDepth<farDepthから、RGB画像(3,H,W)、
 // 色インデックス行列(H,W)、TURBO適用直後のBGR画像(3,H,W)を返す。
 // 深度は正の有限値。範囲外の深度は端の色へ制限する。入力は変更しない。

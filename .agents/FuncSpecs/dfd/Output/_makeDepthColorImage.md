@@ -98,4 +98,4 @@ g=\operatorname{lround}\left(255\frac{farDepth-zClipped}{farDepth-nearDepth}\rig
 - 完了確認: 仕様の処理フロー1〜6に対応する実装を確認し、目視チェック6/6項目達成。
 - C++構文チェック、既存VS Codeタスクに基づくビルドに成功。OpenCV 4.9で個別4/4件・異常系19/19件、全23件合格。RGB/BGRの既知値も対象C++環境で確認済み。
 - OpenCVの内部例外を実入力で再現する検証は未実施。該当時の日本語runtime_error変換は実装済みだが、テストの合格数には含めない。
-- 保存主関数は未実装のため、PNG保存との統合検証は主関数実装後に行う。
+- 保存主関数の実装後、`saveDepthFromDefocusImagesTest.cpp`で実深度推定からPNG保存までの統合1件を検証済み。

@@ -2,6 +2,8 @@
 
 #include <iostream>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <iterator>
 #include <opencv2/core/persistence.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -1017,6 +1019,127 @@ makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eig
 } // namespace Input
 
 namespace Output {
+
+void saveDepthFromDefocusImages(
+    const Eigen::MatrixXd& depthMap,
+    const Eigen::Tensor<double, 3>& AIFImage,
+    const std::string& directoryPath) {
+    // 処理フロー 1: DfDDefaultsからnearDepthとfarDepthを取得する。
+    const double nearDepth = DfDDefaults::nearDepth;
+    const double farDepth = DfDDefaults::farDepth;
+
+    // ===== 入力チェック開始 =====
+    // 処理フロー 2: 保存先文字列、入力のshape・値域・対応関係、表示範囲の条件を確認する。
+    if (directoryPath.empty()) {
+        throw std::invalid_argument("保存ディレクトリは空にできません");
+    }
+    if (depthMap.rows() < 1 || depthMap.cols() < 1) {
+        throw std::invalid_argument("深度マップの高さと幅は1以上にしてください");
+    }
+    if (AIFImage.dimension(0) != 3) {
+        throw std::invalid_argument("AIF画像のチャネル数は3にしてください");
+    }
+    if (AIFImage.dimension(1) != depthMap.rows() ||
+        AIFImage.dimension(2) != depthMap.cols()) {
+        throw std::invalid_argument("AIF画像と深度マップの高さ・幅が一致しません");
+    }
+    for (Eigen::Index i = 0; i < AIFImage.size(); ++i) {
+        if (!std::isfinite(AIFImage.data()[i]) ||
+            AIFImage.data()[i] < 0.0 || AIFImage.data()[i] > 255.0) {
+            throw std::invalid_argument("AIF画像は0以上255以下の有限値にしてください");
+        }
+    }
+    if (!depthMap.allFinite() || (depthMap.array() <= 0.0).any()) {
+        throw std::invalid_argument("深度マップは正の有限値にしてください");
+    }
+    if (!std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
+        nearDepth <= 0.0 || farDepth <= nearDepth) {
+        throw std::invalid_argument(
+            "表示範囲は0より大きい有限値でnearDepthよりfarDepthを大きくしてください");
+    }
+    // ===== 入力チェック終了 =====
+
+    // 処理フロー 3: _makeDepthColorImage(depthMap, nearDepth, farDepth)を呼び出し、深度カラー画像、色インデックス行列、TURBO適用直後のBGR画像の順で取得する。
+    const auto [depthColorImage, colorIndexMatrix, turboColorMap] =
+        _makeDepthColorImage(depthMap, nearDepth, farDepth);
+
+    cv::Mat aifBGR, depthBGR;
+    try {
+        // 処理フロー 4: AIF画像の各画素を取り出し、内部RGB画像へuint8で格納する。
+        cv::Mat aifRGB(static_cast<int>(depthMap.rows()),
+                       static_cast<int>(depthMap.cols()), CV_8UC3);
+        for (Eigen::Index y = 0; y < depthMap.rows(); ++y) {
+            for (Eigen::Index x = 0; x < depthMap.cols(); ++x) {
+                auto& pixel = aifRGB.at<cv::Vec3b>(static_cast<int>(y), static_cast<int>(x));
+                for (int c = 0; c < 3; ++c) {
+                    pixel[c] = static_cast<std::uint8_t>(AIFImage(c, y, x));
+                }
+            }
+        }
+
+        // 処理フロー 5: cv::cvtColor()でAIF画像を保存用のBGR画像へ変換する。
+        cv::cvtColor(aifRGB, aifBGR, cv::COLOR_RGB2BGR);
+
+        // 処理フロー 6: 深度カラー画像の各画素を取り出し、保存用のBGR画像へ格納する。
+        depthBGR.create(aifRGB.rows, aifRGB.cols, CV_8UC3);
+        for (Eigen::Index y = 0; y < depthMap.rows(); ++y) {
+            for (Eigen::Index x = 0; x < depthMap.cols(); ++x) {
+                auto& pixel = depthBGR.at<cv::Vec3b>(static_cast<int>(y), static_cast<int>(x));
+                for (int c = 0; c < 3; ++c) {
+                    pixel[c] = depthColorImage(2 - c, y, x);
+                }
+            }
+        }
+    } catch (const cv::Exception&) {
+        throw std::runtime_error("保存用画像を生成できません");
+    }
+
+    namespace fs = std::filesystem;
+    fs::path directory;
+    std::array<fs::path, 2> paths;
+    try {
+        // 処理フロー 7: std::filesystem::create_directories()で保存ディレクトリを用意する。
+        directory = fs::u8path(directoryPath);
+        fs::create_directories(directory);
+
+        // 処理フロー 8: 連番を1から順に取り出し、2枚の保存先がどちらも未使用になる番号を選ぶ。
+        for (std::uint64_t number = 1; ; ++number) {
+            std::ostringstream suffix;
+            suffix << std::setw(4) << std::setfill('0') << number << ".png";
+            paths = {directory / ("AIFImage_" + suffix.str()),
+                     directory / ("depthColor_" + suffix.str())};
+            bool occupied = false;
+            for (const auto& path : paths) {
+                std::error_code error;
+                const auto status = fs::symlink_status(path, error);
+                if (error && error != std::errc::no_such_file_or_directory) {
+                    throw std::runtime_error("保存ディレクトリを使用できません: " + directoryPath);
+                }
+                occupied = occupied || status.type() != fs::file_type::not_found;
+            }
+            if (!occupied) break;
+            if (number == std::numeric_limits<std::uint64_t>::max()) {
+                throw std::runtime_error("保存ディレクトリを使用できません: " + directoryPath);
+            }
+        }
+    } catch (const fs::filesystem_error&) {
+        throw std::runtime_error("保存ディレクトリを使用できません: " + directoryPath);
+    }
+
+    // 処理フロー 9: cv::imwrite()でAIF画像、深度カラー画像の順に保存し、各呼び出しの戻り値を確認する。
+    const std::array<const cv::Mat*, 2> images{&aifBGR, &depthBGR};
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        try {
+            if (!cv::imwrite(paths[i].string(), *images[i])) {
+                throw std::runtime_error("画像を保存できません: " + paths[i].string());
+            }
+        } catch (const cv::Exception&) {
+            throw std::runtime_error("画像を保存できません: " + paths[i].string());
+        }
+    }
+
+    // 処理フロー 10: 両画像の保存に成功したら正常終了する。
+}
 
 std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
            Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(
