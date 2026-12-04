@@ -10,5 +10,5 @@ import dfd_cpp
 
 if __name__ == "__main__":
     # C++でGaussian重みを計算し、行列として表示する。
-    gaussianWeight = dfd_cpp.makeGaussianWeight(mu=0.5)
+    gaussianWeight = dfd_cpp._makeGaussianWeight(mu=0.5)
     print(gaussianWeight)
