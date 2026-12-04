@@ -218,3 +218,6 @@ namespace Output {}
 
 
 } // namespace DfD
+
+// 小文字のdfdからも同じ関数・クラス・設定値を参照できるようにする。
+namespace dfd = DfD;
