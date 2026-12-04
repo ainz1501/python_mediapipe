@@ -1,5 +1,22 @@
 # 更新履歴
 
+## v9.1.0（2026-12-04）
+
+### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`
+
+- 画像ディレクトリと拡張子を`main()`内の`directoryPath`・`extension`で指定する形に変更。コマンドライン引数を不要にし、既存のVS Code実行設定で起動できるようにした。
+- 初期設定は`data/inputs/focalStacks/focusRange_1.00-1.40m_step_0.10m`と`jpg`。入力先を変更するときは、この2つの設定値を編集して再ビルドする。
+
+### `src/other/test/evaluateDepthFromDefocusAccuracyTest.py`
+
+- 引数なし起動を検証するテストへ更新。各ケースの作業ディレクトリに入力を準備し、既存データや実装を差し替えずに検証する。廃止したコマンドライン引数の検証は削除。
+
+### 動作確認
+
+- C++・Pythonの構文チェック、既存VS Codeビルドタスクによるビルドに成功。統合テスト1/1件、異常系テスト5/5件、全6件合格。
+- VS Code実行タスクと同じ設定で、保存済み実画像5枚を引数なしで読み込み、shape・ファイル名・全光学パラメータの表示が期待値と一致。
+- VS CodeのGUIでのボタン操作、画像形式の網羅的な検証、深度推定精度は未検証。
+
 ## v9.0.0（2026-12-03）
 
 ### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`

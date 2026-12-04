@@ -6,16 +6,11 @@
 #include <stdexcept>
 #include <string>
 
-int main(int argc, char* argv[]) {
-    // ===== 入力チェック開始 =====
-    // 処理フロー 1: 引数の個数を確認し、画像ディレクトリと拡張子を取得する。
-    if (argc != 3) {
-        std::cerr << "使用方法: " << argv[0] << " <画像ディレクトリ> <拡張子>\n";
-        return 1;
-    }
-    const std::string directoryPath = argv[1];
-    const std::string extension = argv[2];
-    // ===== 入力チェック終了 =====
+int main() {
+    // 処理フロー 1: ファイル内で指定した画像ディレクトリと拡張子を取得する。
+    // 入力先を変更する場合は次の2行を編集する。相対パスはプロジェクト直下を基準とする。
+    const std::string directoryPath = "data/inputs/focalStacks/focusRange_1.00-1.40m_step_0.10m";
+    const std::string extension = "jpg";
 
     try {
         // 処理フロー 2: DfD::Input::loadImagesFromDirectory()で画像群とファイル名を取得する。
