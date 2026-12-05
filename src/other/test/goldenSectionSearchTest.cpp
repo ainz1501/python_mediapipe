@@ -8,9 +8,7 @@
 
 namespace {
 // 入力を実関数へ直接渡し、固定期待MSE・全入力の保持を確認する共通処理。
-bool runCase(const char* category,int number,const char* name,double near,double far,
-             const Eigen::Tensor<double,3>& image,const DfD::FocalStack& stack,
-             Eigen::Index y,Eigen::Index x,int maxIterations,double tolerance,double expected,bool omit=false) {
+bool runCase(const char* category,int number,const char* name,double near,double far, const Eigen::Tensor<double,3>& image,const DfD::FocalStack& stack, Eigen::Index y,Eigen::Index x,int maxIterations,double tolerance,double expected,bool omit=false) {
     std::cout << '\n' << '[' << category << ' ' << number << "] " << name
               << "\n対象関数: DfD::_goldenSectionSearch\n概要: 実MSEによる区間更新・停止と返却深度を固定期待値と比較\n"
               << "入力 optNear: " << near << "、optFar: " << far << "、maxIteretionLim: " << maxIterations << "、comvergenceTolerance: " << tolerance << (omit ? "（反復条件省略）" : "（明示指定）") << "\n入力 AIFImage(C,H,W): (" << image.dimension(0) << ','
@@ -38,6 +36,12 @@ bool runCase(const char* category,int number,const char* name,double near,double
     const Eigen::Tensor<double,3> originalImage=image;
     const DfD::FocalStack original=stack;
     const auto result=omit ? DfD::_goldenSectionSearch(near,far,image,stack,y,x) : DfD::_goldenSectionSearch(near,far,image,stack,y,x,maxIterations,tolerance);
+    // 第9戻り値は完了した反復回数。MSE閾値停止と反復上限停止を固定期待値で比較する。
+    static_assert(std::tuple_size_v<decltype(result)> == 9);
+    const int expectedIterations = std::string(category)=="統合テスト" ? (number==2 ? 100 : 1) : ((number==6 || number==8 || number==10) ? 3 : 1);
+    const auto iterationCount = std::get<8>(result);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(iterationCount)>,int>);
+    std::cout << "期待出力 iterationCount: " << expectedIterations << "\n実際の出力 iterationCount: " << iterationCount << '\n';
     const auto actual = std::get<0>(result);
     const auto phi = std::get<1>(result);
     static_assert(std::is_same_v<std::remove_cv_t<decltype(actual)>,double>);
@@ -58,7 +62,7 @@ bool runCase(const char* category,int number,const char* name,double near,double
     if (stack.img.dimensions()==original.img.dimensions()) {
         for (Eigen::Index i=0;i<stack.img.size();++i) if (stack.img.data()[i]!=original.img.data()[i]) unchanged=false;
     }
-    bool passed=std::isfinite(actual) && actual>=near && actual<=far && std::abs(actual-expected)<=1e-4 && unchanged && phiMatches;
+    bool passed=std::isfinite(actual) && actual>=near && actual<=far && std::abs(actual-expected)<=1e-4 && unchanged && phiMatches && iterationCount==expectedIterations;
     // 非自明なGaussianのケースでは、返却点でもMSE閾値に未達であることを確認する。
     if (std::string(category)=="個別テスト" && number>=7 && number<=9) {
         const double error=DfD::_calcDepthMSE(actual,image,stack,y,x);

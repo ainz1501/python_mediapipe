@@ -136,14 +136,11 @@ std::tuple<double, double, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::VectorXd, Ei
 double _calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
                     const FocalStack& focalStack, Eigen::Index y, Eigen::Index x);
 
-// 深度、phi、Z1、Z2、Z3、Z4、e3、e4の順で返す。最終2評価点の同点は左側。
+// 深度、phi、Z1、Z2、Z3、Z4、e3、e4、iterationCountの順で返す。最終2評価点の同点は左側。
 // MSE閾値は区間幅ではなく対象画素の誤差。画像・光学値・座標はcalcDepthMSEと同じ条件。
 // 0<optNear<optFar、反復上限1以上、有限非負のMSE閾値、目的関数の単峰性を呼び出し側が保証する。
-std::tuple<double, double, double, double, double, double, double, double> _goldenSectionSearch(
-    double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage,
-    const FocalStack& focalStack, Eigen::Index y, Eigen::Index x,
-    int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration,
-    double comvergenceTolerance = DfDDefaults::goldenSectionTolerance);
+std::tuple<double, double, double, double, double, double, double, double, int>
+_goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration, double comvergenceTolerance = DfDDefaults::goldenSectionTolerance);
 
 // 深度マップ(H,W)、最後の画素のgridSearch探索区間optNear・optFarの順で返す。
 // 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。

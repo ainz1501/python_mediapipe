@@ -570,7 +570,7 @@ double _calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage, con
     return MSE;
 }
 
-std::tuple<double, double, double, double, double, double, double, double> 
+std::tuple<double, double, double, double, double, double, double, double, int>
 _goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim, double comvergenceTolerance) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 探索区間・画像全体・対象座標・反復条件を受け取る。
@@ -600,8 +600,8 @@ _goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 
             // 反復を表示する
             std::cout << "under comvergenceTolerance: " << (std::min(e3, e4) <= comvergenceTolerance) << std::endl;
             std::cout << "iterationCount: " << iterationCount << std::endl;
-            // 処理フロー 11: 深度、phi、更新後のZ1・Z2、最終Z3・Z4、e3・e4の順で返す。同点はZ3を選ぶ。
-            return {e4 < e3 ? Z4 : Z3, phi, Z1, Z2, Z3, Z4, e3, e4};
+            // 処理フロー 11: 深度、phi、更新後のZ1・Z2、最終Z3・Z4、e3・e4、反復回数iterationCountの順で返す。同点はZ3を選ぶ。
+            return {e4 < e3 ? Z4 : Z3, phi, Z1, Z2, Z3, Z4, e3, e4, iterationCount};
         }
     }
 }

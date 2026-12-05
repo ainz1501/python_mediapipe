@@ -105,11 +105,12 @@ def main():
         add("個別テスト", "_gridSearch", "候補配列と画素行列", image, "dfd._gridSearch(image,stack,0,0,maxKernelSize=1,near=0.1,far=0.2,SamplingNum=2)", lambda: dfd._gridSearch(image, stack, 0, 0, maxKernelSize=1, near=0.1, far=0.2, SamplingNum=2), (0.1, 0.2, np.array([[2.0, 6.0]]), np.array([[2.0, 6.0]]), np.zeros(2), np.array([0.1, 0.2])))
         add("個別テスト", "_calcDepthMSE", "既知の誤差0", image, "dfd._calcDepthMSE(1.0,image,stack,0,0)", lambda: dfd._calcDepthMSE(1.0, image, stack, 0, 0), 0.0)
         def check_golden(result):
-            finite_tuple(result, 8)
+            finite_tuple(result, 9)
             compare(result[0], 0.13819660112501053)
             compare(result[1], 1.618033988749895)
-            compare(result[6:], (0.0, 0.0))
-        add("個別テスト", "_goldenSectionSearch", "黄金分割8戻り値と既定引数", image, "dfd._goldenSectionSearch(0.1,0.2,image,stack,0,0)", lambda: dfd._goldenSectionSearch(0.1, 0.2, image, stack, 0, 0), "8要素tuple、深度0.13819660112501053、phi=1.618033988749895、MSE=0", check_golden)
+            compare(result[6:8], (0.0, 0.0))
+            assert type(result[8]) is int and result[8] == 1
+        add("個別テスト", "_goldenSectionSearch", "黄金分割9戻り値と既定引数", image, "dfd._goldenSectionSearch(0.1,0.2,image,stack,0,0)", lambda: dfd._goldenSectionSearch(0.1, 0.2, image, stack, 0, 0), "9要素tuple、深度0.13819660112501053、phi=1.618033988749895、MSE=0、iterationCount=1", check_golden)
         add("個別テスト", "_optimizeDepthMap", "4戻り値", image, "dfd._optimizeDepthMap(image,stack)", lambda: dfd._optimizeDepthMap(image, stack), (np.array([[0.13819660112501053]]), 0.1, 0.2, 0.0))
         add("個別テスト", "_makeGaussianFullKernel", "全体カーネル", identity, "dfd._makeGaussianFullKernel(identity,stack,maxKernelSize=1)", lambda: dfd._makeGaussianFullKernel(identity, stack, maxKernelSize=1), identity)
         zero = np.zeros(1)
