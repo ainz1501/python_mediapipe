@@ -15,7 +15,23 @@ Gaussianカーネル行列から、FISTA()のステップサイズに使用す�
 
 Python
 
-## C++版（2026-11-29）
+## C++行列フリー版の戻り値（2026-12-06確定）
+
+[行列フリー化方針](matrixFreeBlurOperator.md)に従い、AとAᵀAを構築せず、順方向・転置演算を用いてLを推定する。以下は実装予定の契約であり、現在の実コードの4戻り値とは区別する。
+
+|返却順|名前|C++型・shape|意味|
+|---|---|---|---|
+|1|L|double|最大固有値の推定値の2倍。FISTAのステップサイズに使用する|
+|2|w|Eigen::VectorXd、N要素|最後のべき乗反復で計算した正規化前の`Aᵀ(Av)`|
+|3|wNorm|double|上記wのL2ノルム|
+
+- 戻り値型は `std::tuple<double, Eigen::VectorXd, double>`。ユーザー指定によりgramMatrixだけを除き、L・w・wNormの意味と順序は維持する。
+- wは最終のレイリー商計算で上書きせず、最後の反復で正規化に使用した値を保持する。
+- Gram行列は確認用にも生成・返却しない。実装時は呼び出し元・バインディング・型スタブ・専用テストを3出力へ更新する。
+- 専用テストでは3出力の型・shape・値を比較し、Gram行列を返すことを期待しない。行列フリー版の具体的な入力契約・計算途中の異常系は作用素の仕様確定後に更新する。
+- Python単独実装の契約は変更しない。下記のC++版は変更前の契約として残し、行列フリー版の実装時には本節を優先する。
+
+## C++版の変更前の契約（2026-11-29）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
 - `std::tuple<double,Eigen::MatrixXd,Eigen::VectorXd,double> calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes);`。既定引数・重複する設定定数は追加しない。

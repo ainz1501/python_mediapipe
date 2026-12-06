@@ -4,6 +4,10 @@
 配置ファイル名: depthFromDefocus.py
 使用言語: python
 
+## C++版の行列フリー化方針（2026-12-06）
+
+ユーザー指定により、AとAᵀAを構築しない方式を採用する。[行列フリー化方針](matrixFreeBlurOperator.md)に処理・影響範囲・テスト条件・実装前の確認事項を記載する。深度最適化の後、同じ深度に基づく順方向・転置演算を用いてAIF最適化とblurStack生成を行う。今回は設計の記録のみであり、コード・各関数の公開契約・Python単独実装は変更しない。
+
 ## C++版（2026-11-29）
 
 C++公開名は`DfD::depthFromDefocus()`。モジュール全体の名前空間は[DfDNamespace.md](DfDNamespace.md)に従う。
