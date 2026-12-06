@@ -142,10 +142,11 @@ double _calcDepthMSE(double depth, const Eigen::Tensor<double, 3>& AIFImage,
 std::tuple<double, double, double, double, double, double, double, double, int>
 _goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack, Eigen::Index y, Eigen::Index x, int maxIteretionLim = DfDDefaults::goldenSectionMaxIteration, double comvergenceTolerance = DfDDefaults::goldenSectionTolerance);
 
-// 深度マップ(H,W)、最後の画素のgridSearch探索区間optNear・optFarの順で返す。
-// 探索条件はヘッダ上部の設定値を使用する。入力条件は両探索関数と同じで呼び出し側が保証する。
-std::tuple<Eigen::MatrixXd, double, double, double> _optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage,
-                                const FocalStack& focalStack);
+// 深度マップ(H,W)、右下画素の探索区間optNear・optFarとMSE、反復回数行列(H,W)の順で返す。
+// 画素番号pをcv::parallel_for_で分割する。入力・公開設定は処理中に変更しない。
+// H・Wが正で、H*Wがintの最大値以下であることを確認する。他の入力条件は呼び出し側が保証する。
+std::tuple<Eigen::MatrixXd, double, double, double, Eigen::MatrixXd>
+_optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack);
 
 // 全画像・全画素の局所Gaussian重みをまとめた(K*H*W, H*W)の密行列を返す。
 // depthMapは(H,W)の有限・正の深度。画像・光学値はFocalStackと同じ前提条件。
@@ -182,11 +183,11 @@ std::tuple<Eigen::Tensor<double, 3>, int, Eigen::Tensor<double, 3>, Eigen::Tenso
     const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& focalStack,
     const Eigen::Tensor<double, 3>& AIFImage, int iterationTimes);
 
-// 最終depthMap(H,W)、AIF画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSEの順で返す。
+// 最終depthMap(H,W)、AIF画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSE、GSSiterationMap(H,W)の順で返す。
 // 入力は変更しない。初期画像と焦点スタックの有効な値・shape対応は呼び出し側が保証する。
 // goalMSEは有限非負、epoch・FISTA初回反復数は1以上とする。
-std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> _alternatingMinimization(
-    const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack);
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double, Eigen::MatrixXd>
+_alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack);
 
 // 焦点スタックを初期化・交互最適化し、depthMap(H,W)とAIF画像(C,H,W)を返す。
 // 入力は変更しない。画像・光学値・設定の前提条件は各補助関数と同じで呼び出し側が保証する。

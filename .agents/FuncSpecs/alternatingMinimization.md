@@ -7,9 +7,9 @@
 ## C++版（2026-11-29）
 
 - 宣言: `src/convertC++/include/depthFromDefocus.hpp`、実装: `src/convertC++/modules/depthFromDefocus.cpp`。
-- `std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double> alternatingMinimization(const Eigen::Tensor<double,3>& initialAIFImage, const FocalStack& focalStack);`。入力はCHW TensorとKCHW FocalStack。ユーザー指定により返却順は最終深度(H,W)、画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSEの5要素とする。全入力は変更しない。
-- I・blurStack・MSEを反復外で保持し、フロー7・8で同じ変数へ代入する。フロー9と目視の返却項目はこの5要素の順に読み替える。Iは最終更新後画像を平坦化した行列、blurStackとMSEは終了判定に実際に使用した最終周回の値。Pythonの2出力は変更しない。
-- 本文の処理フロー1〜9と目視10項目を適用する。目視4項目目の旧「更新画像1つ」は、iterationTimesを第4引数で渡してoptimizeAIFImageの5要素tupleから先頭画像と第2要素の次回回数を取得することに読み替える。optimizeDepthMapとcalcMSEもtuple先頭だけを使用する。
+- `std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double,Eigen::MatrixXd> _alternatingMinimization(const Eigen::Tensor<double,3>& initialAIFImage, const FocalStack& focalStack);`。入力はCHW TensorとKCHW FocalStack。ユーザー指定により返却順は最終深度(H,W)、画像(C,H,W)、I(C,HW)、blurStack(C,KHW)、MSE、GSSiterationMap(H,W)の6要素とする。全入力は変更しない。
+- I・blurStack・MSE・GSSiterationMapを反復外で保持し、フロー7・8で同じ変数へ代入する。フロー9と目視の返却項目はこの6要素の順に読み替える。Iは最終更新後画像を平坦化した行列、blurStackとMSEは終了判定に実際に使用した最終周回の値。Pythonの2出力は変更しない。
+- 本文の処理フロー1〜9と目視10項目を適用する。目視4項目目の旧「更新画像1つ」は、iterationTimesを第4引数で渡してoptimizeAIFImageの5要素tupleから先頭画像と第2要素の次回回数を取得することに読み替える。optimizeDepthMapの第1要素をdepthMap、第5要素をGSSiterationMapへ格納し、calcMSEはtuple先頭だけを使用する。
 - 既存の変更可能なヘッダ上部の設定へ`fistaInitialIterationTimes=200`、`goalMSE=0.01`、`epoch=40`を追加する。epochは1以上、goalMSEは有限非負を呼び出し側が保証する。公開引数に追加せず、反復内で回数を初期化・二重増加しない。
 - 入力チェックは従来のC++方針で省略し、本文の前提条件を呼び出し側が保証する。計算不能例外は実補助関数のstd::domain_errorをそのまま伝播する。モックや仮置きは使用しない。
 - `src/other/test/alternatingMinimizationTest.cpp`で個別1〜6に2画像2チャネル横長平均、1画像の0/255境界、別初期画像、縦長、1画像2×2、ゼロ1画素を入力する。深度の型・shape・有限性・既定探索範囲と、画像の型・shape・値域・固定期待値・入力保持を確認する（rtol=0、atol=1e-4）。
@@ -18,6 +18,15 @@
 - 個別5は初回の不一致入力に対する深度0.1と更新後MSE=0、個別6は深度0.13819660112501053とMSE=0を確認する。個別7は本文の非自明なカーネルを実optimizeAIFImageへ直接渡し、正規方程式の固定解と次回210を確認する。統合1は実initAIFImageの画像を本関数へ直接渡し、0/255の2画像の平均127.5を確認する。
 - Python固有の入力異常とsys.settraceは適用しない。40周回の上限、MSE条件、初回200・次回回数の引き継ぎと内部の呼び出し順はソース目視で確認する。上限までの実行回数や周回ごとの内部状態を自動観測したとは報告しない。テストでは設定を変更しない。
 - 関連するoptimizeAIFImage・makeGaussianFullKernel・calcMSEの専用C++テストも実行する。depthFromDefocusからの実統合はdepthFromDefocusTest.cppで確認する。任意の実画像での深度精度・最適化収束は未検証。
+
+### 第6戻り値GSSiterationMap（2026-12-06確定）
+
+- 型はEigen::MatrixXd、shapeは(H,W)。各要素は最後に実行した_optimizeDepthMap()の黄金分割探索の完了反復回数であり、周回をまたいだ累積値ではない。最終AIF更新後の画像で再探索した値でもない。
+- 処理フロー1で(H,W)の行列を用意し、処理フロー4で_optimizeDepthMap()の第1・第5戻り値をdepthMap・GSSiterationMapとして取得する。処理フロー9で既存5要素の末尾へ追加して返す。
+- 専用C++テストの個別1・3・4・5および統合1では全要素100、個別2・6では全要素1の固定期待行列と完全一致を確認する。第6要素の型、shape、有限性、全整数値も確認する。個別7は_optimizeAIFImage()の専用ケースのため対象外。
+- Python拡張の_alternatingMinimization()も6要素tupleを返し、型スタブを同じ順序へ更新する。Pythonで実装されたsrc/modules/depthFromDefocus.pyの公開契約は変更しない。
+- 目視では深度更新の戻り値を同じ周回で取得し、最終周回の行列を末尾へ返す呼び出し順を確認する。
+- 完了確認: 既存5戻り値との不一致を解消し、C++専用8ケース、Pythonの6出力接続ケースが合格した。従来のC++版目視10項目に加えて、反復回数行列を同じ深度更新から取得し末尾へ返す順を確認済み。
 
 ## 使用外部ライブラリ・モジュール
 - NumPy: AIF画像の変形とボケ画像の行列積に使用する。

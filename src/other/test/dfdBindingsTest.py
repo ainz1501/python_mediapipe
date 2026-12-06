@@ -111,7 +111,7 @@ def main():
             compare(result[6:8], (0.0, 0.0))
             assert type(result[8]) is int and result[8] == 1
         add("個別テスト", "_goldenSectionSearch", "黄金分割9戻り値と既定引数", image, "dfd._goldenSectionSearch(0.1,0.2,image,stack,0,0)", lambda: dfd._goldenSectionSearch(0.1, 0.2, image, stack, 0, 0), "9要素tuple、深度0.13819660112501053、phi=1.618033988749895、MSE=0、iterationCount=1", check_golden)
-        add("個別テスト", "_optimizeDepthMap", "4戻り値", image, "dfd._optimizeDepthMap(image,stack)", lambda: dfd._optimizeDepthMap(image, stack), (np.array([[0.13819660112501053]]), 0.1, 0.2, 0.0))
+        add("個別テスト", "_optimizeDepthMap", "5戻り値", image, "dfd._optimizeDepthMap(image,stack)", lambda: dfd._optimizeDepthMap(image, stack), (np.array([[0.13819660112501053]]), 0.1, 0.2, 0.0, identity))
         add("個別テスト", "_makeGaussianFullKernel", "全体カーネル", identity, "dfd._makeGaussianFullKernel(identity,stack,maxKernelSize=1)", lambda: dfd._makeGaussianFullKernel(identity, stack, maxKernelSize=1), identity)
         zero = np.zeros(1)
         add("個別テスト", "_calcFISTAUpdate", "6戻り値の変換", image, "dfd._calcFISTAUpdate(image,identity,image,0.5)", lambda: dfd._calcFISTAUpdate(image, identity, image, 0.5), (image, np.array([6.0]), np.array([6.0]), zero, zero, np.array([6.0])))
@@ -125,7 +125,7 @@ def main():
         add("個別テスト", "_FISTA", "反復回数・加速係数・画像", image, "dfd._FISTA(image,image,identity,2.0,2,1.5)", lambda: dfd._FISTA(image, image, identity, 2.0, 2, 1.5), "4要素tuple、画像は入力同一、次回回数3、t>1", check_fista)
         add("個別テスト", "_optimizeAIFImage", "更新画像と補助出力", image, "dfd._optimizeAIFImage(identity,stack,image,2)", lambda: dfd._optimizeAIFImage(identity, stack, image, 2), (image, 2, image, image, image))
         # [統合テスト 1〜2] 主処理まで実際の補助関数を接続する。
-        add("統合テスト", "_alternatingMinimization", "交互最適化全戻り値", image, "dfd._alternatingMinimization(image,stack)", lambda: dfd._alternatingMinimization(image, stack), (np.array([[0.13819660112501053]]), image, np.array([[2.0], [6.0]]), np.array([[2.0], [6.0]]), 0.0))
+        add("統合テスト", "_alternatingMinimization", "交互最適化全戻り値", image, "dfd._alternatingMinimization(image,stack)", lambda: dfd._alternatingMinimization(image, stack), (np.array([[0.13819660112501053]]), image, np.array([[2.0], [6.0]]), np.array([[2.0], [6.0]]), 0.0, identity))
         add("統合テスト", "depthFromDefocus", "主処理とTensor3の返却", images, "dfd.depthFromDefocus(stack)", lambda: dfd.depthFromDefocus(stack), (np.array([[0.13819660112501053]]), image))
         # [個別テスト 21〜22] 実ファイルを読み、軸順・辞書順・各パラメータを確認する。
         rgb = np.array([[[1, 2, 3], [4, 5, 6]]], dtype=np.uint8)

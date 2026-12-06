@@ -8,6 +8,7 @@
 #include <opencv2/core/persistence.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#include <opencv2/core/utility.hpp>
 #include <filesystem>
 #include <cctype>
 #include <cmath>
@@ -597,52 +598,60 @@ _goldenSectionSearch(double optNear, double optFar, const Eigen::Tensor<double, 
         ++iterationCount;
         // 処理フロー 10: 反復上限またはMSE閾値に達したら終了する。
         if (iterationCount >= maxIteretionLim || std::min(e3, e4) <= comvergenceTolerance) {
-            // 反復を表示する
-            std::cout << "under comvergenceTolerance: " << (std::min(e3, e4) <= comvergenceTolerance) << std::endl;
-            std::cout << "iterationCount: " << iterationCount << std::endl;
             // 処理フロー 11: 深度、phi、更新後のZ1・Z2、最終Z3・Z4、e3・e4、反復回数iterationCountの順で返す。同点はZ3を選ぶ。
             return {e4 < e3 ? Z4 : Z3, phi, Z1, Z2, Z3, Z4, e3, e4, iterationCount};
         }
     }
 }
 
-std::tuple<Eigen::MatrixXd, double, double, double> 
+std::tuple<Eigen::MatrixXd, double, double, double, Eigen::MatrixXd>
 _optimizeDepthMap(const Eigen::Tensor<double, 3>& AIFImage, const FocalStack& focalStack) {
-    // これまでのC++変換方針に合わせ、入力チェックは行わない。
-
-    // 処理フロー 1: H、Wを取得し、深度マップを0で初期化する。
+    // 処理フロー 1: H・W・pixelCountを取得し、出力配列・返却用スカラーと探索条件を用意する。
     const Eigen::Index imageHeight = focalStack.img.dimension(2);
     const Eigen::Index imageWidth = focalStack.img.dimension(3);
+    // ===== 入力チェック開始 =====
+    // cv::Rangeのint端点に収まることだけを、積を計算する前に確認する。
+    // その他の画像・光学値・探索条件は従来どおり呼び出し側が保証する。
+    if (imageHeight <= 0 || imageWidth <= 0 || imageHeight > std::numeric_limits<int>::max() / imageWidth) {
+        throw std::invalid_argument("画像の高さと幅は正で、画素数はintの最大値以下である必要があります");
+    }
+    // ===== 入力チェック終了 =====
+    const int pixelCount = static_cast<int>(imageHeight * imageWidth);
     Eigen::MatrixXd depthMap = Eigen::MatrixXd::Zero(imageHeight, imageWidth);
-    // 最後の画素で取得したグリッドサーチの区間を返すため、ループ外で保持する。
+    Eigen::MatrixXd iterationMat = Eigen::MatrixXd::Zero(imageHeight, imageWidth);
     double optNear = 0.0;
     double optFar = 0.0;
-    // テスト用
     double MSE = 0.0;
-    // 処理フロー 2: 各画素位置(y, x)を取り出し、処理フロー3から5を行う。
-    for (Eigen::Index y = 0; y < imageHeight; ++y) {
-        for (Eigen::Index x = 0; x < imageWidth; ++x) {
-            // 処理フロー 3: _gridSearch()から最適候補の前後の深度を取得する。
-            const auto gridResult = _gridSearch(
-                AIFImage, focalStack, y, x,
-                DfDDefaults::maxKernelSize,
-                DfDDefaults::nearDepth, DfDDefaults::farDepth,
-                DfDDefaults::depthSamplingNum);
-            optNear = std::get<0>(gridResult);
-            optFar = std::get<1>(gridResult);
-            // 処理フロー 4: _goldenSectionSearch()から1画素の深度を取得する。
-            const auto searchResult = _goldenSectionSearch(
-                optNear, optFar, AIFImage, focalStack, y, x,
-                DfDDefaults::goldenSectionMaxIteration,
-                DfDDefaults::goldenSectionTolerance);
-            // 処理フロー 5: 取得した深度を対応する画素へ格納する。
+    const int maxKernelSize = DfDDefaults::maxKernelSize;
+    const double nearDepth = DfDDefaults::nearDepth;
+    const double farDepth = DfDDefaults::farDepth;
+    const int depthSamplingNum = DfDDefaults::depthSamplingNum;
+    const int maxIteration = DfDDefaults::goldenSectionMaxIteration;
+    const double tolerance = DfDDefaults::goldenSectionTolerance;
+    // 処理フロー 2: 担当範囲の画素番号pを取り出し、y・xへ変換して処理フロー3〜5を行う。
+    // 入力と公開設定は処理中に変更しない。出力配列の再確保も行わない。
+    cv::parallel_for_(cv::Range(0, pixelCount), [&](const cv::Range& range) {
+        for (int p = range.start; p < range.end; ++p) {
+            const Eigen::Index y = p / imageWidth;
+            const Eigen::Index x = p % imageWidth;
+            // 処理フロー 3: _gridSearch()からこの画素専用の探索区間を取得する。
+            const auto gridResult = _gridSearch(AIFImage, focalStack, y, x, maxKernelSize, nearDepth, farDepth, depthSamplingNum);
+            const double localOptNear = std::get<0>(gridResult);
+            const double localOptFar = std::get<1>(gridResult);
+            // 処理フロー 4: 同じ画素の区間と入力を_goldenSectionSearch()へ渡す。
+            const auto searchResult = _goldenSectionSearch(localOptNear, localOptFar, AIFImage, focalStack, y, x, maxIteration, tolerance);
+            // 処理フロー 5: 担当要素へ深度・反復回数を格納し、右下画素だけが返却用スカラーを保存する。
             depthMap(y, x) = std::get<0>(searchResult);
-            // テスト用
-            MSE = std::min(std::get<6>(searchResult), std::get<7>(searchResult));
+            iterationMat(y, x) = std::get<8>(searchResult);
+            if (p == pixelCount - 1) {
+                optNear = localOptNear;
+                optFar = localOptFar;
+                MSE = std::min(std::get<6>(searchResult), std::get<7>(searchResult));
+            }
         }
-    }
-    // 処理フロー 6: 全画素の処理後、深度マップと最後の画素の探索区間を返す。
-    return std::make_tuple(depthMap, optNear, optFar, MSE);
+    });
+    // 処理フロー 6: 全範囲の完了後、depthMap・optNear・optFar・MSE・iterationMatの順で返す。
+    return std::make_tuple(std::move(depthMap), optNear, optFar, MSE, std::move(iterationMat));
 }
 
 Eigen::MatrixXd _makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const FocalStack& focalStack, int maxKernelSize) {
@@ -831,7 +840,7 @@ _optimizeAIFImage(const Eigen::MatrixXd& gaussianFullKernel, const FocalStack& f
     return std::make_tuple(std::move(updatedAIFImage), std::get<1>(result), J, I, std::get<0>(result));
 }
 
-std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double> 
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd, Eigen::MatrixXd, double, Eigen::MatrixXd>
 _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 初期AIF画像を取得し、画像枚数・チャネル数・高さ・幅を取得する。
@@ -848,10 +857,13 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
     Eigen::MatrixXd I = Eigen::MatrixXd::Zero(C, H * W);
     Eigen::MatrixXd blurStack = Eigen::MatrixXd::Zero(C, K * H * W);
     double MSE = 0.0;
+    Eigen::MatrixXd GSSiterationMap = Eigen::MatrixXd::Zero(H, W);
     // 処理フロー 3: 深度更新からMSE判定までを最大epoch回繰り返す。
     for (int epoch = 0; epoch < DfDDefaults::epoch; ++epoch) {
-        // 処理フロー 4: 現在のAIF画像から深度マップを更新する。
-        depthMap = std::get<0>(_optimizeDepthMap(AIFImage, focalStack));
+        // 処理フロー 4: 現在のAIF画像から深度マップと黄金分割探索の反復回数行列を取得する。
+        const auto optimizeDepthMapResult = _optimizeDepthMap(AIFImage, focalStack);
+        depthMap = std::get<0>(optimizeDepthMapResult);
+        GSSiterationMap = std::get<4>(optimizeDepthMapResult);
         // 処理フロー 5: 更新した深度からGaussianカーネル行列を生成する。
         const Eigen::MatrixXd gaussianFullKernel = _makeGaussianFullKernel(depthMap, focalStack);
         // 処理フロー 6: AIF画像を更新し、次回用反復数を次の周回へ保持する。
@@ -872,8 +884,8 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
             break;
         }
     }
-    // 処理フロー 9: 最後の深度・AIF画像・I・blurStack・MSEの順で返す。
-    return std::make_tuple(std::move(depthMap), std::move(AIFImage), std::move(I), std::move(blurStack), MSE);
+    // 処理フロー 9: 最後の深度・AIF画像・I・blurStack・MSE・GSSiterationMapの順で返す。
+    return std::make_tuple(std::move(depthMap), std::move(AIFImage), std::move(I), std::move(blurStack), MSE, std::move(GSSiterationMap));
 }
 
 std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack) {

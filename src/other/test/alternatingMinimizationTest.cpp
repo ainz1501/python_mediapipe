@@ -30,8 +30,7 @@ bool equal(const Eigen::Tensor<double,3>& a,const Eigen::Tensor<double,3>& b) {
     return true;
 }
 // 実主関数へ直接入力し、既知解・深度条件・返却後の実ボケ生成を確認する。
-bool run(const char* category,int number,const char* name,const Eigen::Tensor<double,3>& input,
-         const DfD::FocalStack& s,const Eigen::Tensor<double,3>& expected,double expectedMSE,double expectedDepth=-1) {
+bool run(const char* category,int number,const char* name,const Eigen::Tensor<double,3>& input, const DfD::FocalStack& s,const Eigen::Tensor<double,3>& expected,double expectedMSE,double expectedDepth=-1,int expectedIterations=100) {
     std::cout<<"\n["<<category<<' '<<number<<"] "<<name<<"\n対象関数: DfD::_alternatingMinimization\n概要: "<<name<<'\n';
     show("入力 initialAIFImage",input);
     for(Eigen::Index k=0;k<s.img.dimension(0);++k) {Eigen::Tensor<double,3> t=s.img.chip(k,0);std::cout<<"入力焦点画像 K="<<k<<'\n';show("img",t);}
@@ -39,19 +38,24 @@ bool run(const char* category,int number,const char* name,const Eigen::Tensor<do
              <<"\n入力合焦距離:\n"<<s.focusDistance<<"\n入力 imageHeight="<<s.imageHeight<<"、imageWidth="<<s.imageWidth
              <<"\n設定 初回回数="<<DfD::DfDDefaults::fistaInitialIterationTimes<<"、epoch="<<DfD::DfDDefaults::epoch
              <<"、goalMSE="<<DfD::DfDDefaults::goalMSE<<"、倍率="<<DfD::DfDDefaults::fistaIterationMagnification
-             <<"\n実行コード: DfD::_alternatingMinimization(input,stack);\n期待条件: tuple(depthMap,AIFImage,I,blurStack,MSE)、有限、深度は既定探索範囲内、画像[0,255]、入力保持、rtol=0,atol=1e-4\n";
+             <<"\n実行コード: DfD::_alternatingMinimization(input,stack);\n期待条件: tuple(depthMap,AIFImage,I,blurStack,MSE,GSSiterationMap)、有限、深度は既定探索範囲内、画像[0,255]、入力保持、rtol=0,atol=1e-4\n";
     if(expectedDepth>=0) std::cout<<"期待出力 深度全要素: "<<expectedDepth<<'\n';
     else std::cout<<"期待出力 深度: shape(H,W)、有限・[0.1,10]\n";
     show("期待出力 AIFImage",expected);
     const auto before=input;const DfD::FocalStack original=s;
     const auto result=DfD::_alternatingMinimization(input,s);
-    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double>>);
+    static_assert(std::is_same_v<std::remove_cv_t<decltype(result)>,std::tuple<Eigen::MatrixXd,Eigen::Tensor<double,3>,Eigen::MatrixXd,Eigen::MatrixXd,double,Eigen::MatrixXd>>);
     const auto& depth=std::get<0>(result);const auto& actual=std::get<1>(result);
     const auto& outI=std::get<2>(result);const auto& outBlur=std::get<3>(result);const double outMSE=std::get<4>(result);
     std::cout<<"実際の返却I:\n"<<outI<<"\n実際の返却blurStack:\n"<<outBlur<<"\n実際の返却MSE: "<<outMSE<<'\n';
     std::cout<<"実際の出力 depthMap:\n"<<depth<<'\n';show("実際の出力 AIFImage",actual);
     const Eigen::Index K=s.img.dimension(0),C=s.img.dimension(1),H=s.img.dimension(2),W=s.img.dimension(3);
-    bool passed=depth.rows()==H && depth.cols()==W && depth.allFinite() && (depth.array()>=0.1).all() && (depth.array()<=10).all()
+    // 第6戻り値は最終深度更新の反復回数。固定期待行列と整数値を完全比較する。
+    const auto& iterationMap=std::get<5>(result);
+    const Eigen::MatrixXd expectedMap=Eigen::MatrixXd::Constant(H,W,expectedIterations);
+    std::cout << "期待出力 GSSiterationMap:\n" << expectedMap << "\n実際の出力 GSSiterationMap:\n" << iterationMap << '\n';
+    bool passed=iterationMap.rows()==H && iterationMap.cols()==W && iterationMap.allFinite()
+        && (iterationMap.array()==expectedMap.array()).all() && depth.rows()==H && depth.cols()==W && depth.allFinite() && (depth.array()>=0.1).all() && (depth.array()<=10).all()
         && actual.dimensions()==expected.dimensions() && actual.dimensions()==input.dimensions();
     if(expectedDepth>=0) passed=passed && (depth.array()-expectedDepth).abs().maxCoeff()<=1e-4;
     if(passed) for(Eigen::Index i=0;i<actual.size();++i) passed=passed && std::isfinite(actual.data()[i])
@@ -101,7 +105,7 @@ int main() {
     // [個別テスト 2] DfD::_alternatingMinimization: 単一画像の境界画素を復元。
     Eigen::Tensor<double,4> edge(1,1,1,2);edge.setValues({{{{0,255}}}});Eigen::VectorXd focus(1);focus<<1;
     DfD::FocalStack edgeStack(edge,0.05,focus,0.01,1);Eigen::Tensor<double,3> edgeImage=edge.chip(0,0);
-    if(!run("個別テスト",2,"0と255の境界",edgeImage,edgeStack,edgeImage,0,0.13819660112501053)) return finish();++individual;
+    if(!run("個別テスト",2,"0と255の境界",edgeImage,edgeStack,edgeImage,0,0.13819660112501053,1)) return finish();++individual;
     // [個別テスト 3] DfD::_alternatingMinimization: 別初期画像から同じ平均を得る。
     if(!run("個別テスト",3,"別の初期AIF画像",image(2,1,2,20),base,mean,4)) return finish();++individual;
     // [個別テスト 4] DfD::_alternatingMinimization: 縦長でも画像順を保持。
@@ -111,7 +115,7 @@ int main() {
     // [個別テスト 6] DfD::_alternatingMinimization: ゼロ1画素の実MSE終了。
     Eigen::Tensor<double,4> zero(1,1,1,1);zero.setZero();DfD::FocalStack zeroStack(zero,0.05,focus,0.01,1);
     Eigen::Tensor<double,3> zeroImage=zero.chip(0,0);
-    if(!run("個別テスト",6,"ゼロ1画素",zeroImage,zeroStack,zeroImage,0,0.13819660112501053)) return finish();++individual;
+    if(!run("個別テスト",6,"ゼロ1画素",zeroImage,zeroStack,zeroImage,0,0.13819660112501053,1)) return finish();++individual;
     // [個別テスト 7] DfD::_optimizeAIFImage: 非自明なカーネルの正規方程式の既知解。
     Eigen::MatrixXd A(4,2);A<<1,0,0,1,0.5,0.5,0.25,0.75;
     Eigen::Tensor<double,3> expected(2,1,2);expected.setValues({{{82.0/35,154.0/35}},{{152.0/35,224.0/35}}});
