@@ -45,7 +45,7 @@ Python
 ## 使用独自クラス
 
 - `FocalStack`: 焦点スタック画像と光学パラメータを保持する。
-- 仕様書: [myUniqueClass.md](myUniqueClass.md)。本関数で必要な情報は画像枚数・画像サイズと撮影条件である。
+- 仕様書: [FocalStack.md](FocalStack.md)。本関数で必要な情報は画像枚数・画像サイズと撮影条件である。
 
 ## 引数
 
@@ -136,7 +136,7 @@ for c in range(C):
 
 - depthMapは画像サイズに対応する(H, W)の浮動小数点配列、focalStackはFocalStackとする。
 - depthMapの全要素は有限かつ0より大きいものとし、0・負値・NaN・正負の無限大を拒否する。shapeはfocalStack.imgの(H, W)と一致させる。
-- FocalStackの画像・光学属性はmyUniqueClass.mdとmakeGaussianBlurKernel.mdの条件に従って検証する。既存インスタンスであっても条件を満たすことを確認する。
+- FocalStackの画像・光学属性はFocalStack.mdとmakeGaussianBlurKernel.mdの条件に従って検証する。既存インスタンスであっても条件を満たすことを確認する。
 - 入力のdepthMapおよびfocalStackとその属性配列は変更しない。
 - 日本語例外メッセージは、型違反では「対象名はnp.ndarray型である必要があります」「対象名の要素は浮動小数点型である必要があります」など、有限性違反では「対象名の要素は有限値である必要があります」とする。全条件の具体的なメッセージは専用テストの期待出力と対応させる。
 - 入力チェックを実装する場合、共通規則に従い、型違反・NoneはTypeError、shape・数値条件違反はValueErrorを日本語メッセージ付きで送出する。

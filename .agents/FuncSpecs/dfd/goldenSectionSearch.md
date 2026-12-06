@@ -54,7 +54,7 @@ Python
 ## 使用独自クラス
 
 - `FocalStack`: K枚の焦点スタック画像と撮影時の光学パラメータを保持する。
-- 詳細は親仕様が参照する[myUniqueClass.md](myUniqueClass.md)に従う。本仕様では独自クラスを追加・変更しない。
+- 詳細は親仕様が参照する[FocalStack.md](FocalStack.md)に従う。本仕様では独自クラスを追加・変更しない。
 
 ## 引数
 

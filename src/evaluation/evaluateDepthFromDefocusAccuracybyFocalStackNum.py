@@ -8,7 +8,6 @@ import sys
 import numpy as np
 from PIL import Image
 
-
 # resolve()で絶対パスにし、parents[0]=evaluation、[1]=src、[2]=プロジェクト直下を取得する。
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # スクリプトを直接実行した場合もsrc.modulesをimportできるよう、モジュール検索先へ追加する。
@@ -17,6 +16,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.modules.depthFromDefocus import FocalStack, depthFromDefocus
 
+# 生成した.soの保存先を検索パスへ追加する。
+module_dir = Path(
+    "/Users/tokudataichi/VScode_projects/python_mediapipe/src/convertC++"
+)
+sys.path.insert(0, str(module_dir))
+
+import dfd_cpp
 
 DATASET_NAME = "focusRange_1.00-1.40m_step_0.10m"
 
@@ -227,3 +233,4 @@ def evaluateDepthFromDefocusAccuracybyFocalStackNum() -> None:
 
 if __name__ == "__main__":
     evaluateDepthFromDefocusAccuracybyFocalStackNum()
+

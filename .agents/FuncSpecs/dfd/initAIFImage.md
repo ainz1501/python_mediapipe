@@ -42,7 +42,7 @@
 ## 使用独自クラス
 
 - クラス名: `FocalStack`
-- 仕様書: `myUniqueClass.md`
+- 仕様書: [FocalStack.md](FocalStack.md)
 - 用途: 焦点設定の異なるK枚の画像と撮影時の光学パラメータを保持する。
 
 ## 引数

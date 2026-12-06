@@ -97,7 +97,7 @@ FocalStack [クラス]
 |calcFISTAUpdate()|depthFromDefocus.py|[calcFISTAUpdate.md](calcFISTAUpdate.md)。チャネル別の勾配・近接演算|
 |calcLipschitz()|depthFromDefocus.py|[calcLipschitz.md](calcLipschitz.md)|
 |GaussianPSF()|未確定（配置先の明示なし）|[optimizeDepthMap.md](optimizeDepthMap.md)、[optimizeAIFImage.md](optimizeAIFImage.md)|
-|FocalStackのメソッド|depthFromDefocus.py|[myUniqueClass.md](myUniqueClass.md)|
+|FocalStackのメソッド|depthFromDefocus.py|[FocalStack.md](FocalStack.md)|
 
 ## 仕様書内の表記差
 

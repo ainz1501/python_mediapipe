@@ -30,9 +30,11 @@ int main() {
 
         // 処理フロー 5: 読み込んだ画像群と各光学パラメータをDfD::FocalStack()へ渡し、インスタンスfocalStackを作成する。
         const DfD::FocalStack focalStack(images, focalLength, focusDistance, apertureDiameter, pixelSize);
+        std::cout << "Input OK" << std::endl;
 
         // 処理フロー 6: DfD::depthFromDefocus(focalStack)を呼び出し、depthMap、AIFImageの順に戻り値を取得する。
-        const auto [depthMap, AIFImage] = DfD::depthFromDefocus(focalStack);
+        const auto [depthMap, AIFImage, GSSiterationMap] = DfD::depthFromDefocus(focalStack);
+        std::cout << "DfD OK" << std::endl;
 
         // 処理フロー 7: DfD::Output::saveDepthFromDefocusImages(depthMap, AIFImage, outputDirectoryPath)を呼び出し、指定出力ディレクトリにAIF画像と深度マップのTURBOカラー画像を保存する。
         DfD::Output::saveDepthFromDefocusImages(depthMap, AIFImage, outputDirectoryPath);

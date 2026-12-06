@@ -97,7 +97,7 @@ gridSearch()は実MSEで最小となる候補の前後の深度を返し、golde
 ## 使用独自クラス
 
 - `FocalStack`: K枚の焦点スタック画像と撮影時の光学パラメータを保持する。
-- 仕様書: [myUniqueClass.md](myUniqueClass.md)
+- 仕様書: [FocalStack.md](FocalStack.md)
 
 ## 引数
 

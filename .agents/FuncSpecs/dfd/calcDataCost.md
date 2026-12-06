@@ -51,7 +51,7 @@ auto [dataCost, sharpness] = calcDataCost(focalStack);
 ## 使用独自クラス
 
 - クラス名: `FocalStack`
-- 仕様書: `myUniqueClass.md`
+- 仕様書: [FocalStack.md](FocalStack.md)
 - 用途: データコストを計算するK枚の焦点スタック画像を保持する。
 
 ## 引数

@@ -1,9 +1,12 @@
-# 独自クラス仕様
+# FocalStack クラス
 
-本ファイルは、プロジェクト内で共通して使用する独自クラスの仕様を定義する。
-各関数の仕様書ではクラスの定義を重複して記載せず、本ファイルの該当クラスを参照する。
+焦点スタックの各画像と撮影時の光学パラメータを保持するFocalStackクラスの仕様を定義する。
+このクラスを使用する関数の仕様書では、概要・入出力・呼び出し方だけを記述し、クラスの詳細は本ファイルを参照する。
 
-## 共通規則
+配置ファイル名: `depthFromDefocus.py`
+使用言語: Python（C++版は「C++版」の項目を参照）
+
+## 表記規則
 
 - 配列型には`np.ndarray`を使用する。
 - shapeの各アルファベットは以下の内容を示す。
@@ -22,15 +25,6 @@
 - 未決定の項目は推測せず空欄にする。
 - 表の`-`は関連しない項目であることを示す。
 - クラス名はパスカルケース、変数名や関数名はキャメルケースで記述する
-
-## クラス一覧
-
-|クラス名|配置ファイル|概要|
-|---|---|---|
-|`FocalStack`|`depthFromDefocus.py`|焦点スタックの各画像と撮影時の光学パラメータを保持する|
-|`ExtrinsicParameterMats`|`eightPointAlgorithm.py`|回転行列と並進ベクトルを保持する|
-
-# `FocalStack` クラス
 
 ## C++版（2026-11-23）
 
@@ -85,7 +79,7 @@ Eigen::MatrixXd getFlattenedImage(Eigen::Index imageIndex) const;
 
 ## 配置・インポート
 - 配置ファイル: `depthFromDefocus.py`
-- インポート方法: 
+- インポート方法:
 ```python
 from depthFromDefocus import FocalStack
 ```
@@ -102,7 +96,9 @@ from depthFromDefocus import FocalStack
 |imageHeight|int|-|-|pixel|検証済みの`img.shape[2]`から取得した焦点スタック画像の高さH|
 |imageWidth|int|-|-|pixel|検証済みの`img.shape[3]`から取得した焦点スタック画像の幅W|
 
-## 初期化引数
+## __init__ メソッド
+
+### 引数
 
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
@@ -112,7 +108,7 @@ from depthFromDefocus import FocalStack
 |apertureDiameter|float|-|-|レンズ開口径|
 |pixelSize|float|-|-|1ピクセルの実寸幅|
 
-## 初期化処理
+### 処理フロー
 1. 引数の型がプロパティと正しいかを検証する
     - `img`と`focusDistance`の要素の型は浮動小数点型とする
 2. `img`がshape `(K, C, H, W)`の4次元配列であり、K、C、H、Wがすべて1以上であることを検証する
@@ -124,21 +120,21 @@ from depthFromDefocus import FocalStack
 8. 検証済みの`img.shape[2]`を`imageHeight`、`img.shape[3]`を`imageWidth`へ保存する
 9. `allImg`へ`makeAllImage`メソッドの戻り値を保存する
 
-## makeAllImage メソッド 
+## makeAllImage メソッド
 `self.img`内のK枚の`(C, H, W)`画像を`getFlattenedImage`でそれぞれ`(C, HW)`へ変形し、チャネルごとに画素方向へ連結する。
 最終的に`(C, KHW)`の行列を返す。
 
-入力
+### 入力
 |引数名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |self|FocalStack|-|-|`img`プロパティを持つ自身のインスタンス|
 
-出力
+### 出力
 |戻り値名|型|shape|要素の型|説明|
 |---|---|---|---|---|
 |allImage|np.ndarray|(C, KHW)|float|`self.img`内のK枚の画像をチャネルごとに画素方向へ連結した行列|
 
-処理フロー
+### 処理フロー
 1. shape `(C, 0)`の空配列`J`を作成する
 2. 以下をK回ループする
 3. `getFlattenedImage(i)`を呼び出し、指定画像をshape `(C, HW)`へ変形した`flattenedImage`を取得する
@@ -254,4 +250,3 @@ from depthFromDefocus import FocalStack
 - [ ] `getFlattenedImage(i)`の戻り値を`flattenedImage`として受け取っている。
 - [ ] `flattenedImage`を画素方向へ結合している。
 - [ ] 最後に結合済みの画像を返している。
-

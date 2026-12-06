@@ -191,7 +191,8 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
 
 // 焦点スタックを初期化・交互最適化し、depthMap(H,W)とAIF画像(C,H,W)を返す。
 // 入力は変更しない。画像・光学値・設定の前提条件は各補助関数と同じで呼び出し側が保証する。
-std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack);
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd> 
+depthFromDefocus(const FocalStack& focalStack);
 
 namespace Input {
 

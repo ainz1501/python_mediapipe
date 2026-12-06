@@ -5,10 +5,6 @@ import sys
 moduleDirectory = Path(__file__).resolve().parents[1] / "convertC++"
 sys.path.insert(0, str(moduleDirectory))
 
-import dfd_cpp
+import dfd_cpp as dfd
 
 
-if __name__ == "__main__":
-    # C++でGaussian重みを計算し、行列として表示する。
-    gaussianWeight = dfd_cpp._makeGaussianWeight(mu=0.5)
-    print(gaussianWeight)

@@ -697,7 +697,8 @@ Eigen::MatrixXd _makeGaussianFullKernel(const Eigen::MatrixXd& depthMap, const F
     return gaussianFullKernel;
 }
 
-std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> _calcFISTAUpdate(const Eigen::Tensor<double, 3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double, 3>& J, double stepSize) {
+std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd, Eigen::VectorXd> 
+_calcFISTAUpdate(const Eigen::Tensor<double, 3>& y, const Eigen::MatrixXd& A, const Eigen::Tensor<double, 3>& J, double stepSize) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: チャネル数を取得し、入力とメモリを共有しない出力配列を用意する。
     const Eigen::Index C = y.dimension(0);
@@ -729,7 +730,8 @@ std::tuple<Eigen::Tensor<double, 3>, Eigen::VectorXd, Eigen::VectorXd, Eigen::Ve
     return std::make_tuple(xNext, yc, jc, residual, gradient, candidate);
 }
 
-std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> _calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {
+std::tuple<double, Eigen::MatrixXd, Eigen::VectorXd, double> 
+_calcLipschitz(const Eigen::MatrixXd& gaussianFullKernel, int powerIterationTimes) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: カーネル行列Aを受け取り、列数Nを取得する。
     const Eigen::MatrixXd& A = gaussianFullKernel;
@@ -861,12 +863,14 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
     // 処理フロー 3: 深度更新からMSE判定までを最大epoch回繰り返す。
     for (int epoch = 0; epoch < DfDDefaults::epoch; ++epoch) {
         // 処理フロー 4: 現在のAIF画像から深度マップと黄金分割探索の反復回数行列を取得する。
+        std::cout << "optimizing depth map... now epoch: " << epoch << std::endl;
         const auto optimizeDepthMapResult = _optimizeDepthMap(AIFImage, focalStack);
         depthMap = std::get<0>(optimizeDepthMapResult);
         GSSiterationMap = std::get<4>(optimizeDepthMapResult);
         // 処理フロー 5: 更新した深度からGaussianカーネル行列を生成する。
         const Eigen::MatrixXd gaussianFullKernel = _makeGaussianFullKernel(depthMap, focalStack);
         // 処理フロー 6: AIF画像を更新し、次回用反復数を次の周回へ保持する。
+        std::cout << "optimizing AIF image... now epoch: " << epoch << std::endl;
         auto update = _optimizeAIFImage(gaussianFullKernel, focalStack, AIFImage, iterationTimes);
         AIFImage = std::move(std::get<0>(update));
         iterationTimes = std::get<1>(update);
@@ -879,8 +883,6 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
         // 処理フロー 8: 実MSEを取得し、目標値以下なら反復を終了する。
         MSE = std::get<0>(_calcMSE(blurStack, J));
         if (MSE <= DfDDefaults::goalMSE) {
-            // 反復回数を表示
-            std::cout << "epoch: " << epoch << std::endl;
             break;
         }
     }
@@ -888,15 +890,19 @@ _alternatingMinimization(const Eigen::Tensor<double, 3>& initialAIFImage, const 
     return std::make_tuple(std::move(depthMap), std::move(AIFImage), std::move(I), std::move(blurStack), MSE, std::move(GSSiterationMap));
 }
 
-std::pair<Eigen::MatrixXd, Eigen::Tensor<double, 3>> depthFromDefocus(const FocalStack& focalStack) {
+std::tuple<Eigen::MatrixXd, Eigen::Tensor<double, 3>, Eigen::MatrixXd> 
+depthFromDefocus(const FocalStack& focalStack) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。
     // 処理フロー 1: 焦点スタックから初期AIF画像を作成する。
     const auto initialResult = _initAIFImage(focalStack);
     const Eigen::Tensor<double, 3>& initialAIFImage = initialResult.first;
+    std::cout << "initAIFImage OK" << std::endl;
     // 処理フロー 2: 初期AIF画像から深度マップとAIF画像を交互に最適化する。
     auto result = _alternatingMinimization(initialAIFImage, focalStack);
+    // MSEを表示する
+    std::cout << "final MSE: " << std::get<4>(result) << std::endl;
     // 処理フロー 3: 深度マップとAIF画像をこの順で返す。
-    return {std::move(std::get<0>(result)), std::move(std::get<1>(result))};
+    return {std::move(std::get<0>(result)), std::move(std::get<1>(result)), std::move(std::get<5>(result))};
 }
 
 
@@ -1032,10 +1038,7 @@ makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eig
 
 namespace Output {
 
-void saveDepthFromDefocusImages(
-    const Eigen::MatrixXd& depthMap,
-    const Eigen::Tensor<double, 3>& AIFImage,
-    const std::string& directoryPath) {
+void saveDepthFromDefocusImages(const Eigen::MatrixXd& depthMap, const Eigen::Tensor<double, 3>& AIFImage, const std::string& directoryPath) {
     // 処理フロー 1: DfDDefaultsからnearDepthとfarDepthを取得する。
     const double nearDepth = DfDDefaults::nearDepth;
     const double farDepth = DfDDefaults::farDepth;
@@ -1153,9 +1156,8 @@ void saveDepthFromDefocusImages(
     // 処理フロー 10: 両画像の保存に成功したら正常終了する。
 }
 
-std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi,
-           Eigen::Tensor<std::uint8_t, 3>> _makeDepthColorImage(
-    const Eigen::MatrixXd& depthMap, double nearDepth, double farDepth) {
+std::tuple<Eigen::Tensor<std::uint8_t, 3>, Eigen::MatrixXi, Eigen::Tensor<std::uint8_t, 3>> 
+_makeDepthColorImage(const Eigen::MatrixXd& depthMap, double nearDepth, double farDepth) {
     // ===== 入力チェック開始 =====
     // 処理フロー 1: 深度マップのshape・値、nearDepth・farDepthの条件を確認する。
     if (depthMap.rows() < 1 || depthMap.cols() < 1) {

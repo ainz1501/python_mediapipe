@@ -46,7 +46,7 @@ nearからfarまで等間隔に並べた深度候補について、対象画素(
 ## 使用独自クラス
 
 - `FocalStack`: K枚の焦点スタック画像と撮影時の光学パラメータを保持する。
-- 仕様書: [myUniqueClass.md](myUniqueClass.md)
+- 仕様書: [FocalStack.md](FocalStack.md)
 
 ## 引数
 
@@ -232,7 +232,7 @@ optNear, optFar, _ = gridSearch(
 
 ## 前提条件・例外
 
-- 画像の型・shape・値域とFocalStackの光学パラメータは`optimizeDepthMap.md`および`myUniqueClass.md`の条件を参照する。
+- 画像の型・shape・値域とFocalStackの光学パラメータは`optimizeDepthMap.md`および`FocalStack.md`の条件を参照する。
 - y・xはint型で、それぞれ画像内の行・列を指す。画像を変更しない。
 - near・farは有限値であり、`0 < near < far`を満たす。near=0、near=far、near>farは許容しない。
 - SamplingNumは2以上の整数とする。2候補の場合は先頭・末尾のどちらが最適でも、その2候補を近側・遠側の順に返す。

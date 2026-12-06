@@ -19,7 +19,7 @@ Depth from Defocusモジュールについて、入力する焦点スタック�
 |名称|用途|配置・関連仕様|
 |---|---|---|
 |depthFromDefocusモジュール|深度マップ・AIF画像の推定|`src/modules/depthFromDefocus.py`、[depthFromDefocus.md](../../FuncSpecs/depthFromDefocus.md)|
-|FocalStackクラス|画像と光学パラメータの保持|同モジュール、[myUniqueClass.md](../../FuncSpecs/myUniqueClass.md)|
+|FocalStackクラス|画像と光学パラメータの保持|同モジュール、[FocalStack.md](../../FuncSpecs/dfd/FocalStack.md)|
 |NumPy|画像・深度・合焦距離の配列表現|`import numpy as np`|
 
 画像・JSONの読み込み、CSV・PNGの保存、パス操作に使用する具体的なライブラリ・関数は実装時に整理する。画像はRGBへ変換してから軸順を変更する。PNG保存前には、推定画像を(H, W, 3)へ転置し、uint8型へ直接変換する。

@@ -35,7 +35,7 @@
 ## 使用独自クラス
 
 - クラス名: `FocalStack`
-- 仕様書: `myUniqueClass.md`
+- 仕様書: [FocalStack.md](FocalStack.md)
 - 用途: 焦点スタック画像、連結済み行列`allImg`、撮影時の光学パラメータを保持する。
 
 ## 引数
@@ -167,7 +167,7 @@ AIFImage, iterationTimes = optimizeAIFImage(
 ## 前提条件・例外
 
 - 入力画像・カーネルのshapeは上記の引数・戻り値と一致する。深度マップは本関数へ入力しない。
-- 焦点スタックは`FocalStack`であり、画像と光学パラメータの条件は`myUniqueClass.md`を参照する。
+- 焦点スタックは`FocalStack`であり、画像と光学パラメータの条件は`FocalStack.md`を参照する。
 - 入力検証は主に型とshapeを確認する。以下の値域・有限性の条件も検証する。型違反・NoneはTypeError、shape・数値条件違反はValueErrorを日本語メッセージ付きで送出する。個別のメッセージは実装時に整理する。
 - gaussianFullKernelはfloat要素のnp.ndarray、shape (K * H * W, H * W)、全要素が有限かつ非負とする。
 - 全要素0のカーネルや、Lの計算途中に非有限値・ゼロノルムが発生する場合はcalcLipschitz()がValueErrorを送出する。主関数は例外を置換せず伝播する。
@@ -263,7 +263,7 @@ AIFImage, iterationTimes = optimizeAIFImage(
 
 - [alternatingMinimization.md](alternatingMinimization.md): 公開呼び出しと戻り値の使用方法。
 - [makeGaussianFullKernel.md](makeGaussianFullKernel.md): 入力カーネル行列の生成仕様。
-- [myUniqueClass.md](myUniqueClass.md): FocalStack。
+- [FocalStack.md](FocalStack.md): FocalStack。
 - [functionTree.md](functionTree.md): 全体の関数構成。
 
 ## 参考内容（旧記述）
