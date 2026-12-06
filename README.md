@@ -1,5 +1,41 @@
 # 更新履歴
 
+## v12.1.0（2026-12-06）
+
+- `v12.0.0`以降のコミット済みコード（`c3ccd18`・`c30bc69`）を反映。既存ファイル内の戻り値追加と比較デモの変更に伴い、マイナーバージョンを更新。
+
+### `src/convertC++/include/depthFromDefocus.hpp`
+
+- `DfD::_goldenSectionSearch`の戻り値を9要素tupleへ変更し、末尾に`int`型の反復回数`iterationCount`を追加。従来の8要素の順序は維持。
+
+### `src/convertC++/modules/depthFromDefocus.cpp`
+
+- `DfD::_goldenSectionSearch`の終了時に、完了した反復回数を第9戻り値として返すよう変更。深度・区間・MSEの計算と停止条件の変更なし。
+
+### `src/convertC++/dfd_cpp.pyi`
+
+- `_goldenSectionSearch`のPython型スタブを、末尾に`int`を持つ9要素tupleへ更新。既存の関数ポインタ登録を通じてPython側にも追加戻り値を公開。
+
+### `src/other/test/goldenSectionSearchTest.cpp`
+
+- tupleの要素数と第9要素の型を確認し、MSE閾値による停止・反復上限による停止の反復回数を固定期待値と比較するテストを追加。
+
+### `src/other/test/dfdBindingsTest.py`
+
+- 黄金分割探索の検証を9要素tupleへ更新し、従来のMSE2値に加えて、追加要素が`int`型で期待反復回数1であることを確認。
+
+### `src/convertC++/test.cpp`
+
+- 画像保存の確認デモを、実焦点スタック画像1枚のリサイズ比較へ変更。`cv::resize`の面積補間`INTER_AREA`を使い、幅640・高さ480へ縮小。
+- 元画像と縮小画像を実寸のまま左右へ並べ、画像サイズの注記を付けた`comparison.png`と、縮小画像`resized_640x480.png`を`data/outputs/resizeComparison/`へ保存。
+
+### 動作確認
+
+- 保存済み記録では、黄金分割探索12/12件・候補深度MSE10/10件・深度最適化6/6件・Pythonバインディング31/31件の計59/59件が合格（個別43、統合13、異常系3）。構文確認・ビルド・更新した拡張モジュールのimportも成功。証跡は`data/test_results/goldenSectionSearch/v12.0.0_c3ccd18_20261205_191702.txt`。
+- リサイズ比較では、構文確認・ビルド・実行と統合テスト1/1件が合格。640×480・8bit3チャネル、比較画像の左右全画素と各元画像の完全一致、入力画像のSHA-256保持を確認し、比較PNGを目視確認。証跡は`data/test_results/resizeComparisonCpp/v12.0.0_c30bc69_20261206_183129.txt`。
+- これらは各コミット・実行条件に対応する過去の結果。今回のREADME更新ではC++・Pythonテストを再実行していない。OpenCVの補間アルゴリズム自体の精度、GUIウィンドウ表示、実画像の深度推定精度は未検証。
+- 現在作業中の画素単位の並列化、仕様書の移動、その他の未コミット変更は本項に含めていない。
+
 ## v12.0.0（2026-12-05）
 
 ### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`
