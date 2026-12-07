@@ -459,6 +459,29 @@ Eigen::VectorXd _calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage, const E
     return blurPixel;
 }
 
+double
+_calcLinearBlurPixel(const Eigen::VectorXd& inputVector, const Eigen::MatrixXd& blurKernel, Eigen::Index H, Eigen::Index W, Eigen::Index x, Eigen::Index y) {
+    // 仕様に従い入力チェックは行わず、型・寸法・要素数・値域は呼び出し側が保証する。
+    // 処理フロー 1: blurPixelを0で初期化し、r=blurKernel.rows()/2を取得する。
+    double blurPixel = 0.0;
+    const Eigen::Index r = blurKernel.rows() / 2;
+    // 処理フロー 2: for文で相対座標v・uを-rからrまで取り出す。
+    for (Eigen::Index v = -r; v <= r; ++v) {
+        for (Eigen::Index u = -r; u <= r; ++u) {
+            // 処理フロー 3: 参照座標refY=y+v、refX=x+uを取得する。
+            const Eigen::Index refY = y + v;
+            const Eigen::Index refX = x + u;
+            // 処理フロー 4: 範囲内だけベクトルを参照し、同じ相対位置のカーネルとの積を加算する。
+            // 範囲外は画素値0との積として扱い、配列を参照しない。
+            if (refY >= 0 && refY < H && refX >= 0 && refX < W) {
+                blurPixel += blurKernel(v + r, u + r) * inputVector(refY * W + refX);
+            }
+        }
+    }
+    // 処理フロー 5: 全積和の完了後、blurPixelをそのまま返す。
+    return blurPixel;
+}
+
 std::tuple<Eigen::MatrixXd, double, double, Eigen::MatrixXd> 
 _makeGaussianBlurKernel(double depth, double focalLength, double focusDistance, double apertureDiameter, double pixelSize, int maxKernelSize, int minBlurRadius) {
     // これまでのC++変換方針に合わせ、入力チェックは行わない。

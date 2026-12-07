@@ -110,6 +110,12 @@ Eigen::VectorXd _calcBlurPixel(const Eigen::Tensor<double, 3>& AIFImage,
                              const Eigen::MatrixXd& blurKernel,
                              Eigen::Index x, Eigen::Index y);
 
+// 行優先の1チャネル内部ベクトルから、指定座標(x,y)の線形な局所積和を返す。
+// 画像外は0。カーネルの反転・境界再正規化・クリッピングは行わない。
+// ベクトルHW要素、正のH・W、画像内座標、正の奇数正方形カーネル等は呼び出し側が保証する。
+double
+_calcLinearBlurPixel(const Eigen::VectorXd& inputVector, const Eigen::MatrixXd& blurKernel, Eigen::Index H, Eigen::Index W, Eigen::Index x, Eigen::Index y);
+
 // 局所Gaussianカーネル、錯乱円直径b、半径sigma、正規化前カーネルの順で返す。
 // 光学値・深度は有限かつ正、focusDistance>focalLength。
 // サイズは正の奇数、閾値は非負。入力条件は呼び出し側が保証する。
