@@ -32,9 +32,26 @@ int main() {
     const auto [imgs, K, C, imageHeight, imageWidth] =
         DfD::Input::makeVirtualFocalStackImages(trueAIFImage, trueDepthMap, focalLength, focusDistance, apertureDiameter, pixelSize, kernelSize);
 
-    // 保存: KCHWのRGB画素をOpenCV用のBGR画像へコピーし、9×9のPNGで保存する。
-    const std::filesystem::path outputDirectory = "data/test_outputs";
+    const std::filesystem::path outputDirectory = "data/outputs/test_outputs";
     std::filesystem::create_directories(outputDirectory);
+
+    // 元のAIF画像もRGBのCHW形式からBGRへコピーし、9×9のPNGで保存する。
+    cv::Mat aifImage(static_cast<int>(H), static_cast<int>(W), CV_8UC3);
+    for (Eigen::Index y = 0; y < H; ++y) {
+        for (Eigen::Index x = 0; x < W; ++x) {
+            auto& pixel = aifImage.at<cv::Vec3b>(static_cast<int>(y), static_cast<int>(x));
+            for (Eigen::Index c = 0; c < 3; ++c) {
+                pixel[2 - c] = static_cast<std::uint8_t>(trueAIFImage(c, y, x));
+            }
+        }
+    }
+    const auto aifPath = outputDirectory / "trueAIFImage.png";
+    if (!cv::imwrite(aifPath.string(), aifImage)) {
+        throw std::runtime_error("AIF画像を保存できません: " + aifPath.string());
+    }
+    std::cout << aifPath.string() << '\n';
+
+    // 焦点スタックもKCHWのRGB画素をBGRへコピーし、9×9のPNGで保存する。
     for (Eigen::Index k = 0; k < K; ++k) {
         cv::Mat image(static_cast<int>(imageHeight), static_cast<int>(imageWidth), CV_8UC3);
         for (Eigen::Index y = 0; y < imageHeight; ++y) {
