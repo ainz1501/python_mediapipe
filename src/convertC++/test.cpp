@@ -1,35 +1,57 @@
-#include "include/depthFromDefocus.hpp"
+#include "depthFromDefocus.hpp"
+#include <opencv2/imgcodecs.hpp>
+#include <cstdint>
+#include <filesystem>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 int main() {
-    // 入力準備: 2チャネルの3×3画像をCHW形式で用意する。
-    Eigen::Tensor<double, 3> image(2, 3, 3);
-    image.setValues({
-        {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},        // C=0
-        {{10, 11, 12}, {13, 14, 15}, {16, 17, 18}} // C=1
-    });
-    const Eigen::Index H = image.dimension(1);
-    const Eigen::Index W = image.dimension(2);
+    // 仮想入力: 9×9の深度を、上・中・下の3段で1m・2m・3mとする。
+    const Eigen::Index H = 9;
+    const Eigen::Index W = 9;
+    Eigen::MatrixXd trueDepthMap(H, W);
+    Eigen::Tensor<double, 3> trueAIFImage(3, H, W);
+    trueAIFImage.setZero();
+    for (Eigen::Index y = 0; y < H; ++y) {
+        for (Eigen::Index x = 0; x < W; ++x) {
+            trueDepthMap(y, x) = 1.0 + y / 3;
+            // RGBの各段に明暗の模様を入れ、ぼけの違いを追いやすくする。
+            trueAIFImage(y / 3, y, x) = (x + y) % 2 == 0 ? 255.0 : 64.0;
+        }
+    }
 
-    // 入力準備: 総和1の3×3カーネルを作成する。
-    Eigen::MatrixXd blurKernel(3, 3);
-    blurKernel << 1, 2, 1,
-                  2, 4, 2,
-                  1, 2, 1;
-    blurKernel /= 16.0;
+    // 仮想光学パラメータ: 合焦距離の異なる5枚を生成する。
+    const double focalLength = 0.05;         // m
+    Eigen::VectorXd focusDistance(5);
+    focusDistance << 1.0, 1.5, 2.0, 2.5, 3.0; // m
+    const double apertureDiameter = 0.00625; // m
+    const double pixelSize = 0.000012;       // m/pixel
+    const int kernelSize = 9;
+    const auto [imgs, K, C, imageHeight, imageWidth] =
+        DfD::Input::makeVirtualFocalStackImages(trueAIFImage, trueDepthMap, focalLength, focusDistance, apertureDiameter, pixelSize, kernelSize);
 
-    // 実関数は1チャネルずつ受け取るため、チャネルごとに平坦化して呼び出す。
-    for (Eigen::Index c = 0; c < image.dimension(0); ++c) {
-        Eigen::VectorXd inputVector(H * W);
-        for (Eigen::Index y = 0; y < H; ++y) {
-            for (Eigen::Index x = 0; x < W; ++x) {
-                inputVector(y * W + x) = image(c, y, x);
+    // 保存: KCHWのRGB画素をOpenCV用のBGR画像へコピーし、9×9のPNGで保存する。
+    const std::filesystem::path outputDirectory = "data/test_outputs";
+    std::filesystem::create_directories(outputDirectory);
+    for (Eigen::Index k = 0; k < K; ++k) {
+        cv::Mat image(static_cast<int>(imageHeight), static_cast<int>(imageWidth), CV_8UC3);
+        for (Eigen::Index y = 0; y < imageHeight; ++y) {
+            for (Eigen::Index x = 0; x < imageWidth; ++x) {
+                auto& pixel = image.at<cv::Vec3b>(static_cast<int>(y), static_cast<int>(x));
+                for (Eigen::Index c = 0; c < C; ++c) {
+                    pixel[2 - c] = static_cast<std::uint8_t>(imgs(k, c, y, x));
+                }
             }
         }
-
-        // 左上(x,y)=(0,0)を計算する。画像外は0、境界で再正規化しない。
-        const double blurPixel = DfD::_calcLinearBlurPixel(inputVector, blurKernel, H, W, 0, 0);
-        std::cout << "C=" << c << ": " << blurPixel << '\n';
+        std::ostringstream filename;
+        filename << "focalStack_" << std::setw(4) << std::setfill('0') << k + 1 << ".png";
+        const auto outputPath = outputDirectory / filename.str();
+        if (!cv::imwrite(outputPath.string(), image)) {
+            throw std::runtime_error("焦点スタック画像を保存できません: " + outputPath.string());
+        }
+        std::cout << outputPath.string() << '\n';
     }
     return 0;
 }
