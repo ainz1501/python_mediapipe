@@ -55,6 +55,23 @@ int main() {
     }
     std::cout << aifPath.string() << '\n';
 
+    // 真値深度を1〜3mの範囲でカラー化し、近端は青系・遠端は赤系で保存する。
+    const auto depthColorImage = std::get<0>(DfD::Output::_makeDepthColorImage(trueDepthMap, 1.0, 3.0));
+    cv::Mat depthImage(static_cast<int>(H), static_cast<int>(W), CV_8UC3);
+    for (Eigen::Index y = 0; y < H; ++y) {
+        for (Eigen::Index x = 0; x < W; ++x) {
+            auto& pixel = depthImage.at<cv::Vec3b>(static_cast<int>(y), static_cast<int>(x));
+            for (Eigen::Index c = 0; c < 3; ++c) {
+                pixel[2 - c] = depthColorImage(c, y, x);
+            }
+        }
+    }
+    const auto depthPath = outputDirectory / "trueDepthMap.png";
+    if (!cv::imwrite(depthPath.string(), depthImage)) {
+        throw std::runtime_error("真値深度マップ画像を保存できません: " + depthPath.string());
+    }
+    std::cout << depthPath.string() << '\n';
+
     // 焦点スタックもKCHWのRGB画素をBGRへコピーし、9×9のPNGで保存する。
     for (Eigen::Index k = 0; k < K; ++k) {
         cv::Mat image(static_cast<int>(imageHeight), static_cast<int>(imageWidth), CV_8UC3);
