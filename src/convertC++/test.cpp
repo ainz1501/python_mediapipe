@@ -17,8 +17,10 @@ int main() {
     for (Eigen::Index y = 0; y < H; ++y) {
         for (Eigen::Index x = 0; x < W; ++x) {
             trueDepthMap(y, x) = 1.0 + y / 3;
-            // RGBの各段に明暗の模様を入れ、ぼけの違いを追いやすくする。
-            trueAIFImage(y / 3, y, x) = (x + y) % 2 == 0 ? 255.0 : 64.0;
+            // 各段の赤・緑・青と白を市松模様状に配置する。
+            for (Eigen::Index c = 0; c < 3; ++c) {
+                trueAIFImage(c, y, x) = ((x + y) % 2 != 0 || c == y / 3) ? 255.0 : 0.0;
+            }
         }
     }
 
