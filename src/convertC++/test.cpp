@@ -1,5 +1,6 @@
 #include "depthFromDefocus.hpp"
 #include <opencv2/imgcodecs.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <iomanip>
@@ -17,9 +18,10 @@ int main() {
     for (Eigen::Index y = 0; y < H; ++y) {
         for (Eigen::Index x = 0; x < W; ++x) {
             trueDepthMap(y, x) = 1.0 + y / 3;
-            // 各段の赤・緑・青と白を市松模様状に配置する。
+            // 各段の赤・緑・青と白を市松模様状に配置し、全チャネルを50下げる。
             for (Eigen::Index c = 0; c < 3; ++c) {
-                trueAIFImage(c, y, x) = ((x + y) % 2 != 0 || c == y / 3) ? 255.0 : 0.0;
+                const double value = ((x + y) % 2 != 0 || c == y / 3) ? 255.0 : 0.0;
+                trueAIFImage(c, y, x) = std::max(0.0, value - 50.0);
             }
         }
     }
