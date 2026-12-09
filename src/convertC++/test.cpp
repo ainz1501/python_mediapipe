@@ -1,5 +1,7 @@
 #include "depthFromDefocus.hpp"
 #include <opencv2/imgcodecs.hpp>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <iomanip>
@@ -19,7 +21,7 @@ int main() {
             trueDepthMap(y, x) = 1.0 + y / 3;
             // 市松模様の全チャネルを前回より25上げ、205/0を230/25へ変更する。
             for (Eigen::Index c = 0; c < 3; ++c) {
-                trueAIFImage(c, y, x) = ((x + y) % 2 != 0 || c == y / 3) ? 230.0 : 25.0;
+                trueAIFImage(c, y, x) = ((x + y) % 2 != 0 || c == y / 3) ? 240.0 : 25.0;
             }
         }
     }
@@ -71,6 +73,31 @@ int main() {
             throw std::runtime_error("焦点スタック画像を保存できません: " + outputPath.string());
         }
         std::cout << outputPath.string() << '\n';
+    }
+    // 現在のスタックで使用するカーネルから、ぼけなし・弱・強の3例を生成する。
+    const double kernelFocusDistance = focusDistance(2); // 2m
+    const std::array<double, 3> kernelDepths{2.0, 3.0, 1.0};
+    const std::array<const char*, 3> kernelNames{
+        "blurKernel_noBlur.png", "blurKernel_weak.png", "blurKernel_strong.png"
+    };
+    for (std::size_t i = 0; i < kernelDepths.size(); ++i) {
+        const auto kernelResult = DfD::_makeGaussianBlurKernel(kernelDepths[i], focalLength, kernelFocusDistance, apertureDiameter, pixelSize, kernelSize);
+        const Eigen::MatrixXd& kernel = std::get<0>(kernelResult);
+
+        // 可視化用コピーのみ最大値を255へ揃える。ぼかし計算用の重みは変更しない。
+        const double maxWeight = kernel.maxCoeff();
+        cv::Mat grayKernel(kernelSize, kernelSize, CV_8UC1);
+        for (int y = 0; y < kernelSize; ++y) {
+            for (int x = 0; x < kernelSize; ++x) {
+                grayKernel.at<std::uint8_t>(y, x) =
+                    static_cast<std::uint8_t>(std::lround(255.0 * kernel(y, x) / maxWeight));
+            }
+        }
+        const auto kernelPath = outputDirectory / kernelNames[i];
+        if (!cv::imwrite(kernelPath.string(), grayKernel)) {
+            throw std::runtime_error("ぼかしカーネル画像を保存できません: " + kernelPath.string());
+        }
+        std::cout << kernelPath.string() << '\n';
     }
     return 0;
 }
