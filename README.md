@@ -1,5 +1,82 @@
 # 更新履歴
 
+## v13.0.0（2026-12-09）
+
+- `v12.1.0`以降のコミット済みコード（2026-12-06〜2026-12-09、最終コミット`bf9c7f0`）を反映。新規評価コード・専用テストの追加に伴い、メジャーバージョンを更新。
+
+### `src/convertC++/include/depthFromDefocus.hpp`
+
+- `_calcLinearBlurPixel`の宣言を追加。
+- `_optimizeDepthMap`を5要素tupleへ変更し、画素ごとの黄金分割探索反復回数を第5戻り値`iterationMat(H, W)`へ追加。`_alternatingMinimization`の第6戻り値と`depthFromDefocus`の第3戻り値にも反復回数マップを追加。
+
+### `src/convertC++/modules/depthFromDefocus.cpp`
+
+- `_optimizeDepthMap`を`cv::parallel_for_`による画素単位の並列探索へ変更。画素番号から座標を復元し、探索区間を画素ごとのローカル変数で保持して、担当する深度と反復回数の要素へ書き込む。
+- 最後の画素だけが返却用の探索区間・MSEを保存する構成とし、高さ・幅が正で画素数が`int`上限以下であることを、積の計算前に検証する入力チェックを追加。
+- `_alternatingMinimization`から最終周回の反復回数マップを返し、`depthFromDefocus`へ引き継ぐ。黄金分割探索ごとの進捗表示を削除し、初期化・深度更新・AIF更新・最終MSEの表示を追加。
+- `_calcLinearBlurPixel`を実装。行優先の1チャネルベクトルと局所カーネルから指定座標の積和を返す。画像外を0とし、カーネル反転・境界再正規化・クリッピングを行わず、負値や255を超える結果も保持する。
+- 行列フリー方式は移行途中で未完成。今回のコミット済み実装では、全体カーネル行列・Gram行列を使う既存の最適化処理を保持しており、`applyA`との統合は未実装。
+
+### `src/convertC++/dfd_cpp.pyi`
+
+- Python型スタブの`_optimizeDepthMap`を5要素、`_alternatingMinimization`を6要素tupleへ更新し、反復回数マップの型を追加。
+
+### `src/convertC++/evaluateDepthFromDefocusAccuracy.cpp`
+
+- C++版`depthFromDefocus`の3出力を受け取るよう変更し、読み込み・推定完了の進捗表示を追加。保存処理には従来どおり深度マップとAIF画像を渡す。
+
+### `src/convertC++/evavluteDepthFromDefocusAccuracybyVirtualParams.cpp`
+
+- 既知AIF・深度・光学値から仮想焦点スタックを生成し、推定深度とチャネル別AIFを表示する評価コードを追加。
+- コミット済みコードでは`depthFromDefocus`の受け取りが旧2出力のままで、現行C++宣言の3出力との整合は未完成。
+
+### `src/convertC++/test.cpp`
+
+- 線形積和の確認段階では、3×3画像の左上画素を1チャネル・2チャネルで計算して表示。最終版は仮想画像の生成・保存デモへ変更。
+- 深度が上・中・下で1m・2m・3mとなる9×9画像、RGB市松模様のAIF、合焦距離1・1.5・2・2.5・3mから、9×9カーネルを使って焦点スタック5枚を生成。最終版のAIF成分は240または25。
+- `data/outputs/test_outputs/`へ`trueAIFImage.png`、`focalStack_0001.png`〜`focalStack_0005.png`を保存。RGB・チャネル優先配列からOpenCVのBGR画像へコピーして出力する。
+- ぼけなし・弱・強の3カーネルを、可視化用コピーだけ最大値255へ揃えてグレースケールPNGへ保存。真値深度も既存の色変換関数でカラー化し、`trueDepthMap.png`へ保存する。
+
+### `src/evaluation/evaluateDepthFromDefocusAccuracybyFocalStackNum.py`
+
+- C++拡張の配置先をモジュール検索パスへ追加し、`dfd_cpp`のimportを追加。既存の評価処理は引き続きPython版を呼び出すため、C++版への切り替えは未実施。
+
+### `src/other/test.py`
+
+- C++拡張を`dfd`という別名でimportするよう変更し、Gaussian重みを直接計算・表示する実行処理を削除。
+
+### `src/other/test/_calcLinearBlurPixelTest.cpp`
+
+- 符号付き入力、クリッピングなしの結果、画像境界、カーネル非反転、非正方形の座標対応と入力保持を確認する専用テストを追加。
+
+### `src/other/test/optimizeDepthMapTest.cpp`
+
+- 5戻り値に合わせ、反復回数マップの形状・固定期待値と、縦長入力・画素ごとの停止条件の違いを確認するテストを追加。
+
+### `src/other/test/optimizeDepthMapParallelTest.cpp`
+
+- 実逐次版と1スレッド・4スレッドの並列版について、全5出力の一致と小規模入力での実行性能を確認するテストを追加。
+
+### `src/other/test/optimizeDepthMapBindingsTest.py`
+
+- Pythonから並列探索の5出力・座標対応・反復回数マップ・入力保持を確認する専用テストを追加。
+
+### `src/other/test/alternatingMinimizationTest.cpp`
+
+- 追加された第6戻り値の反復回数マップを、深度・画像・内部行列・MSEと合わせて検証するよう更新。
+
+### `src/other/test/dfdBindingsTest.py`
+
+- `_optimizeDepthMap`と`_alternatingMinimization`の期待出力へ反復回数マップを追加。
+
+### 動作確認
+
+- 並列探索の保存済み記録では、当時の作業ツリー関連81/81件とコミット対象版のバインディング31/31件が合格。主要C++15件もコミット候補で再確認。実逐次版との5出力一致、実4スレッドの使用を確認し、小規模測定では約2.84倍の速度を記録した。入力・環境に依存する測定であり、実写サイズの性能は未検証。証跡は`data/test_results/optimizeDepthMap/v12.1.0_c4f8017_20261206_213744.txt`と`data/test_results/alternatingMinimization/v12.1.0_c4f8017_20261206_213744.txt`。両ファイルの同じ結果は重複集計しない。
+- 線形積和は構文確認・ビルドと個別5/5件が合格。2チャネル表示確認時は専用5件と表示1件の6/6件が合格。証跡は`data/test_results/_calcLinearBlurPixel/v12.1.0_2454b6d_20261207_151502.txt`と`data/test_results/_calcLinearBlurPixel/v12.1.0_66f3abc_20261208_184718.txt`。親`applyA`との統合は未検証。
+- カーネルPNG保存は専用16件と保存確認3件の19/19件、真値深度PNG保存は専用23件と保存確認1件の24/24件が合格。型・寸法・保存全画素の固定期待値との一致を確認し、真値深度保存時には既存PNGのハッシュ保持も確認。証跡は`data/test_results/blurKernelGrayscale/v12.1.0_1048ad5_20261209_135657.txt`と`data/test_results/virtualTrueDepthMap/v12.1.0_bf9c7f0_20261209_225556.txt`。
+- 上記は各コミット・実行条件に対応する保存済み結果。今回のREADME更新ではC++・Pythonテストを再実行していない。関連する重複ケースは合算せず、現在の未コミット変更の合格とは扱わない。
+- 未検証: 実写サイズの速度・深度精度、仮想生成の物理的妥当性・復元精度、巨大Tensorによる画素数上限超過、再現不能なOpenCV内部例外。現在の未コミットの画像リサイズ読み込み処理と生成物変更は本項に含めていない。
+
 ## v12.1.0（2026-12-06）
 
 - `v12.0.0`以降のコミット済みコード（`c3ccd18`・`c30bc69`）を反映。既存ファイル内の戻り値追加と比較デモの変更に伴い、マイナーバージョンを更新。
