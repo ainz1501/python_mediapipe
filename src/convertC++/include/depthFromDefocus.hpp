@@ -213,6 +213,8 @@ std::pair<Eigen::Tensor<double, 4>, std::vector<std::string>> loadImagesFromDire
 std::tuple<double, Eigen::VectorXd, double, double>
 loadOpticalParametersFromDirectory(const std::string& directoryPath);
 
+std::__1::pair<Eigen::Tensor<double, 4>, std::__1::vector<std::__1::string>> 
+loadResizeImagesFromDirectory(const std::__1::string &directoryPath, const std::__1::string &extension);
 
 std::tuple <Eigen::Tensor<double, 4>, Eigen::Index, Eigen::Index, Eigen::Index, Eigen::Index>
 makeVirtualFocalStackImages (const Eigen::Tensor<double, 3>& AIFImage, const Eigen::MatrixXd& trueDepthMap, double focalLength, const Eigen::VectorXd& focusDistance, double apertureDiameter, double pixelSize, int kernelSize) ;
